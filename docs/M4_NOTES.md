@@ -24,6 +24,9 @@ A private test build. Every check was made in the Ymir emulator. Nothing here is
 
 ## Known faults
 
+- A short noise can repeat under the music for long stretches, from the
+  character select on. Found after the build was finished; older builds have
+  it too.
 - Attract demos: fighters can be partly missing at the start of a demo, and
   a few yellow, brown or white squares can show for a moment.
 - ARCADE MODE chosen after START in a demo: pink and grey blocks can show for
