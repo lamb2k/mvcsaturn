@@ -10,7 +10,7 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 
 ![Arcade fight](docs/images/fight.jpg)
 
-[Notes on the M4 test build](docs/M4_NOTES.md)
+[Early test videos](https://github.com/lamb2k/mvcsaturn/releases/tag/early-demos-1) | [Notes on the M4 test build](docs/M4_NOTES.md)
 
 - **What works:** the whole arcade game with all fighters and helpers, Onslaught, endings and credits, music and
   sound.
