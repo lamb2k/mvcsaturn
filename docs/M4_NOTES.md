@@ -46,7 +46,7 @@ A private test build. Every check was made in the Ymir emulator. Nothing here is
   seconds late. If both players choose at once, they may not come at all.
 - When you beat the game, the ending's first picture can come up for about
   half a second without the characters and with a wrong floor; then it is
-  right. Older discs do this too. Seen in Chun-Li's ending; the other
+  right. M3 does this too. Seen in Chun-Li's ending; the other
   endings are still being checked.
 - On the very last credits card, the CAPCOM logo can appear a few seconds
   after the rest of the picture. (Should be fixed; tell us if you see it.)
