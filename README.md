@@ -2,6 +2,10 @@
 
 Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running natively on the Sega Saturn.
 
+![Marvel vs. Capcom, Sega Saturn cover mock-up](docs/images/cover/mvc-saturn-cover.jpg)
+
+*Cover mock-up for this fan project, not an official product. The artwork and logos belong to Capcom, Marvel and Sega.*
+
 **There is no public release yet.** The game is playable in private test builds. This page shows where it stands.
 
 ![Arcade fight](docs/images/fight.jpg)
