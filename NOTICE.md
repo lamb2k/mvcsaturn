@@ -7,7 +7,7 @@ Marvel vs. Capcom, its code, graphics, audio and text belong to Capcom. The Marv
 Marvel. This project is not affiliated with or endorsed by either company, or by Sega.
 
 This repository does not include ROM files, decryption keys, the translated program, extracted graphics or audio,
-memory dumps or disc images. The four pictures in `docs/images/` are screenshots. Build only from a ROM set you are
+memory dumps or disc images. The pictures in `docs/images/` are screenshots. Build only from a ROM set you are
 entitled to use.
 
 ## Licence

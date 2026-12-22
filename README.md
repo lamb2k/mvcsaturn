@@ -9,7 +9,9 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 [Notes on the M3 test build](docs/M3_NOTES.md)
 
 - **What works:** the whole arcade game with all fighters and helpers, Onslaught, endings and credits, music and
-  sound, plus a home menu with Versus, Practice and Options.
+  sound.
+- **New on the Saturn:** a practice mode with record and replay, a pause menu with move lists, and more
+  ([see below](#what-the-arcade-doesnt-have)).
 - **How it was tested:** in the Ymir emulator only. Tests on a real Saturn are still to come.
 - **What you'll need when it's ready:** a Saturn with the 4 MB RAM cartridge, or an emulator that supports it.
 - **What's rough:** it slows down in busy fights, and some pictures load late.
@@ -18,11 +20,24 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 - **Before a release:** tests on a real Saturn, and a way to make the disc from your own arcade ROM. The disc image
   itself isn't offered here, because it contains the whole game.
 
-| Title menu | Character select | Versus |
-|---|---|---|
-| ![Title menu](docs/images/title-menu.jpg) | ![Character select](docs/images/character-select.jpg) | ![Versus fight](docs/images/versus.jpg) |
+| Title menu | Character select |
+|---|---|
+| ![Title menu](docs/images/title-menu.jpg) | ![Character select](docs/images/character-select.jpg) |
 
-*Pictures from test build M3 in the Ymir emulator.*
+## What the arcade doesn't have
+
+| Practice mode | Pause menu |
+|---|---|
+| ![Practice settings over a fight between Ryu and Spider-Man](docs/images/practice.jpg) | ![Pause menu](docs/images/pause-menu.jpg) |
+
+- **Practice mode:** normal or unlimited health and super meter. The dummy stands, crouches, jumps, blocks, or is
+  played on the second pad. You can record what it does and play it back once or in a loop.
+- **Pause menu:** a move list for each fighter, the controls, restart, and a way back to character select or the main
+  menu.
+- **Options:** switch the secret characters on without codes, and set the buttons for each pad.
+- **After a two-player match:** rematch, change teams, change the stage, or play to a set number of wins.
+
+*Pictures from private test builds in the Ymir emulator.*
 
 Found a problem or have a question? [Open an issue](https://github.com/lamb2k/mvcsaturn/issues).
 
