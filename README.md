@@ -10,7 +10,7 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 
 ![Arcade fight](docs/images/fight.jpg)
 
-[Notes on the M3 test build](docs/M3_NOTES.md)
+[Notes on the M4 test build](docs/M4_NOTES.md)
 
 - **What works:** the whole arcade game with all fighters and helpers, Onslaught, endings and credits, music and
   sound.
@@ -19,8 +19,8 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 - **How it was tested:** in the Ymir emulator only. Tests on a real Saturn are still to come.
 - **What you'll need when it's ready:** a Saturn with the 4 MB RAM cartridge, or an emulator that supports it.
 - **What's rough:** it slows down in busy fights, and some pictures load late.
-- **Coming next:** test build M4, with fewer waits for the disc in fights and fixes for most of the known picture
-  faults.
+- **Coming next:** a test build that shows its own speed on screen and reports crashes and most freezes, for the first
+  tests on a real Saturn.
 - **Before a release:** tests on a real Saturn, and a way to make the disc from your own arcade ROM. The disc image
   itself isn't offered here, because it contains the whole game.
 
@@ -74,7 +74,7 @@ The sources here don't build on their own yet, because the parts that come from 
 | `linux/` | scripts that set up Ymir on CachyOS or Arch for a disc image you already have |
 | `saturn/` | headers, codecs, probes and tests for the Saturn side, from the working tree before M3 |
 | `tools/` | capture, conversion, build and test tools that run on a PC |
-| `docs/` | notes on the M3 build; `docs/notes/` has the design and measurement notes |
+| `docs/` | notes on the test builds; `docs/notes/` has the design and measurement notes |
 
 Left out because they are read from the game: the translated program, all pictures and sound, the menu letters
 (`menu_font.h`), the move list (`home_moves.inc`), and lists of addresses in the game's program. Some tools and notes refer
