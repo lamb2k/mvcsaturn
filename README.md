@@ -42,10 +42,13 @@ way is [Alien vs. Predator](https://github.com/lamb2k/avpsaturn).
 | `src/home/` | home menu, pause menu, practice, versus rules, options |
 | `src/tests/` | tests that run on a PC |
 | `linux/` | scripts that set up Ymir on CachyOS or Arch for a disc image you already have |
-| `docs/` | notes on the M3 build |
+| `saturn/` | headers, codecs, probes and tests for the Saturn side, from the working tree before M3 |
+| `tools/` | capture, conversion, build and test tools that run on a PC |
+| `docs/` | notes on the M3 build; `docs/notes/` has the design and measurement notes |
 
 Left out because they are read from the game: the translated program, all pictures and sound, the menu letters
-(`menu_font.h`) and the move list (`home_moves.inc`).
+(`menu_font.h`), the move list (`home_moves.inc`), and lists of addresses in the game's program. Some tools and notes refer
+to those files, so not everything here runs as it is.
 
 ## Legal
 
