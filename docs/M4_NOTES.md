@@ -27,7 +27,9 @@ A private test build. Every check was made in the Ymir emulator. Nothing here is
 - A short sound can get stuck and repeat, like a hum or a buzz, from the
   title or menu on, through the character select and in fights. Found after
   the build was finished; older builds do this too.
-- The character select has no music. The arcade does.
+- The character select and the VS card have no music. The arcade does.
+- Ten arcade sounds never play: among them coin, start, cursor, confirm and
+  the continue countdown.
 - After RESTART, or RECORD and PLAY in practice, words from before, such
   as 3 HIT or FIRST ATTACK, can stay on the screen.
 - Attract demos: fighters can be partly missing at the start of a demo, and
