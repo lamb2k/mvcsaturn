@@ -24,9 +24,11 @@ A private test build. Every check was made in the Ymir emulator. Nothing here is
 
 ## Known faults
 
-- A short noise can repeat under the music for long stretches, from the
-  character select on. Found after the build was finished; older builds have
-  it too.
+- A short sound can get stuck and repeat, like a hum or a buzz, from the
+  title or menu on, through the character select and in fights. Found after
+  the build was finished; older builds do this too.
+- Practice: after RECORD or PLAY restarts the fight, words from before, such
+  as 3 HIT or FIRST ATTACK, can stay on the screen.
 - Attract demos: fighters can be partly missing at the start of a demo, and
   a few yellow, brown or white squares can show for a moment.
 - ARCADE MODE chosen after START in a demo: pink and grey blocks can show for
@@ -47,10 +49,9 @@ A private test build. Every check was made in the Ymir emulator. Nothing here is
   that time.
 - On the character select screen after a fight, the big faces come a few
   seconds late. If both players choose at once, they may not come at all.
-- When you beat the game, the ending's first picture can come up for about
-  half a second without the characters and with a wrong floor; then it is
-  right. M3 does this too. Seen in Chun-Li's ending; the other
-  endings are still being checked.
+- When you beat the game, the ending's first picture can come up for up to
+  about a second without the characters and with a wrong floor; then it is
+  right. Several endings do this. M3 does this too.
 - On the very last credits card, the CAPCOM logo can appear a few seconds
   after the rest of the picture. (Should be fixed; tell us if you see it.)
 - Some fights slow down or pause briefly while the game loads; how often
