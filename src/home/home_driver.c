@@ -1,0 +1,327 @@
+#include "home_api.h"
+#include "pause_live.h"
+#include "home_moves.h"
+
+_Static_assert(sizeof(u32)==sizeof(uint32_t) && _Alignof(u32)==_Alignof(uint32_t),"memo ABI");
+#define HV(x) UNCACHED(box.x)
+#define WAKE() (R16(0x21000000u)=0xffff)
+extern volatile u32 sat_ld_hold_on,sat_loadind_frames,sat_loadind_closing;
+
+#ifdef HOME_KEYS
+extern uint32_t keys_pads(uint32_t);
+extern void keys_prompts(MVC_pause_bindings *);
+#endif
+static MVC_home_poll pad;
+static MVC_pause_live live;
+static MVC_pause_moves_request context;
+static MVC_live_sample sample;
+static u32 token, last, fresh, scene, initialized;
+volatile u32 home_freeze;
+volatile u32 home_parked;
+/* Each side of this exchange has one writer. Never access cached aliases
+ * of the mailbox. The slave purges at wake before reading immutable text. */
+struct home_box {
+    u32 request, hide, clean, done, result, started, menu;
+} __attribute__((aligned(16)));
+static struct home_box box;
+volatile u32 home_trace[16];
+volatile u32 home_drawing;
+static u32 verdict, serial;
+static u32 start_latch;
+
+void home_response(u32 busy)
+{
+    fresh=0;
+    if (!token || busy) return;
+    u8 raw[8];
+    for (unsigned i=0;i<8;i++) raw[i]=R8(0x20100021u+i*2u);
+    unsigned n=raw[0]==0xf0u ? 1u : 4u;
+    n+=raw[n]==0xf0u ? 1u : 4u;
+    fresh=mvc_home_poll_finish(&pad,1,token,0,R8(0x20100061u),raw,n,
+                               &sample.raw,&sample.connected)==MVC_HOME_POLL_OK;
+    token=0;
+    home_trace[0]+=fresh;
+    if (fresh) start_latch|=~sample.raw&0x08000800u;     /* a START seen by any poll (also one in a disc wait) reaches the next gate even if released by then */
+}
+void home_begin(void)
+{
+    token=mvc_home_poll_begin(&pad,1,0);
+}
+void home_video(SatVdp1 *v, u32 fight)
+{
+    home_trace[10]=UNCACHED(v->shown);
+    sample.started=UNCACHED(v->started);
+    sample.shown=UNCACHED(v->shown);
+    sample.since=UNCACHED(v->since);
+    scene=fight;
+    home_trace[1]++;
+    if (home_parked) home_trace[11]++;
+}
+
+/* Classic routes are fixed. Read the stable team only at the safe park.
+ * Unknown form is never treated as base. This path names the actor only. */
+volatile u32 home_identity[2];
+static void snapshot_actor(unsigned side)
+{
+    const u8 *p=RAMB+0x40c8+8*side;
+    const unsigned first=0x3000+side*0x400;
+    unsigned slot=first;
+    u8 id=0;
+    if (!RAMB[0x4104] && RAMB[0x4105]==8 &&
+        (!p[0] || p[0]==255) && p[1]==255 &&
+        (!p[4] || p[4]==255) && p[5]==255) {
+        slot=((unsigned)p[2]<<8)|p[3];
+        if ((slot==first || slot==first+0x800) &&
+            (((unsigned)p[6]<<8)|p[7])==(slot^0x800)) {
+            u8 actor=RAMB[slot+0x53];
+            if (mvc_pause_fighter_valid(actor)) id=actor;
+        }
+    }
+    home_identity[side]=id ? (slot<<8)|id : 0;
+    context.point[side]=(MVC_pause_point){id,0,0};
+    if (id) {       /* EASY mode, and the current form of Ryu and Zangief */
+        context.point[side].variant=RAMB[slot+0x2b9]!=0;
+        u32 form=id==0x12 ? RAMB[slot+0x385]/2u : id==0x1a ? RAMB[slot+0xeb]/2u : 0;
+        context.point[side].form=(u8)(form<(id==0x12 ? 3u : 2u) ? form : 0);
+    }
+}
+static void team_page(void)
+{
+    unsigned owner=live.state.owner;
+    if (live.clean || live.state.screen!=MVC_PAUSE_SCREEN_MOVES ||
+        owner>1 || !context.point[owner].fighter) return;
+#ifdef MVC_HOME_REMATCH
+    home_moves_text(&live.text,&context.point[owner],&context.bindings[owner],owner,live.state.page);
+#endif
+    home_trace[13]++;
+}
+static void publish(void)
+{
+    team_page();
+    HV(clean)=live.clean;
+    HV(done)=0;
+    HV(request)=live.request;
+    home_trace[5]++;
+    WAKE();
+}
+static void receive(void)
+{
+    u32 q=HV(request);
+    if (!q) return;
+    if (HV(done)!=q) { WAKE();return; }
+    u32 result=HV(result), started=HV(started);
+    home_trace[14]=result;
+    home_trace[15]=started;
+    HV(request)=0;
+    enum mvc_live_result a=mvc_live_ack(&live,q,result,started);
+    if (a==MVC_LIVE_DRAW) publish();
+    if (a==MVC_LIVE_ERROR) home_trace[12]++;
+    home_trace[6]++;
+}
+/* The game has its own all-codes byte in program ROM (0xc8, zero on the board): with it set, each secret fighter is one step off the
+ * edge of the select grid for either player's cursor. Only that one read is redirected here. Chosen in GAME OPTION (home_menu.c). */
+u8 home_secrets;
+extern volatile u32 match_open,match_raw;
+extern volatile u8 match_req;
+extern u8 practice_on;
+extern u32 practice_pads(u32), practice_tape(u32);
+extern u8 home_tape;
+char *home_text(void) { return live.text.row[0]; }
+u8 *mvc_home_secret(u32 a,u32 n)
+{
+    (void)a;(void)n;
+    return &home_secrets;
+}
+extern u32 menu_tick(u32 raw,u32 seen,u32 good,u32 parked,u32 *own);
+extern void menu_dark(u32 on);
+extern volatile u8 *menu_draw(volatile u8 *vram,u32 base,volatile u8 *end,u32 count,u32 *memo);
+extern volatile u8 *menu_text(volatile u8 *vram,u32 base,volatile u8 *end,u32 count,u32 *memo,const char *rows,u32 down);
+static u32 menu_seq=0x40000000u;
+static u8 dimmed;
+void home_menu_request(void)
+{
+    HV(clean)=0; HV(menu)=1; HV(done)=0; HV(request)=++menu_seq;
+    WAKE();
+}
+u32 home_menu_ready(void)
+{
+    const u32 q=HV(request);
+    if (HV(done)!=q) { WAKE(); return 0; }
+    if (HV(result)!=MVC_PLOT_OK) { home_menu_request(); return 0; }
+    return sample.shown==HV(started) && sample.since;
+}
+u32 home_menu_pad(u32 raw) { return mvc_pause_menu_from_saturn((u16)raw); }
+void home_menu_release(void)
+{
+    HV(request)=0; HV(menu)=0; HV(hide)=0;
+    home_freeze=0;
+}
+/* A Start admitted on a field interrupts no task body. Block NEW queue
+ * entries, and let older entries finish under the original cap policy.
+ * The scheduler parks at the end of a pass before a freeze can be safe. */
+static int irq_gate(u32 queued)
+{
+    u32 good=fresh;
+    fresh=0;
+    if (good) { sample.raw&=~start_latch; start_latch=0; }
+#ifdef MVC_HOME_REMATCH
+    if (good) match_raw=sample.raw;
+    if (match_open) {       /* the offer owns both pads, and the game gets them back when all is released */
+        initialized=0;
+        if (match_open==2u && good && sample.raw==0xffffffffu) match_open=0;
+        sat_pad_raw=0xffffffffu;
+        return 0;
+    }
+#endif
+    {
+        u32 own=0;
+        const u32 raw=menu_tick(sat_pad_raw,sample.raw,good,home_parked,&own);
+        if (own) {
+            initialized=0;
+            sat_pad_raw=raw;
+            if (own==2u) home_freeze=1;
+            return own==2u;
+        }
+    }
+    if (!home_freeze && (RAMB[0x4104] || RAMB[0x4105]!=8 || !scene)) {
+        initialized=0;
+#ifdef MVC_HOME_REMATCH
+        if (practice_on && RAMB[0x4105]) {
+            static u32 routed=0xffffffffu;
+            if (good) routed=practice_pads(sample.raw);
+            sat_pad_raw=routed;
+        }
+#endif
+        return 0;
+    }
+    if (home_parked) receive();
+    if (!good) {
+        if (home_freeze) return 1;
+        if (initialized) sat_pad_raw=last;
+        return 0;
+    }
+    if (!initialized) {
+        uint16_t held[2]={mvc_pause_menu_from_saturn((u16)sample.raw),
+                        mvc_pause_menu_from_saturn((u16)(sample.raw>>16))};
+        if (!mvc_live_init(&live,held)) return 0;
+#ifndef HOME_KEYS
+        for(unsigned i=0;i<2;i++) mvc_pause_bindings_default(&context.bindings[i]);
+#endif
+        initialized=1;
+    }
+    sample.openers=(RAMB[0x4104] || RAMB[0x4105]!=8 || !scene || RAMB[0x4102]) ? 0 : RAMB[0x4101]&3u;   /* m2i: 0x4102 is set from a join until the challenger select: no pause over HERE COMES A NEW CHALLENGER */   /* Start on a pad that is not in the fight still joins, as in the original */
+    if (home_parked && live.state.screen==MVC_PAUSE_SCREEN_PENDING) {
+        snapshot_actor(0);
+        snapshot_actor(1);
+    }
+    sample.safe=home_parked!=0;
+    sample.older=(u8)queued;
+    uint16_t out[2];
+#ifdef HOME_KEYS
+    if (home_parked) keys_prompts(context.bindings);
+#endif
+    enum mvc_live_result result=mvc_live_poll(&live,&sample,&context,out);
+    home_trace[2]=live.state.screen;
+    /* m2i: home_trace[3] (live.state.owner, diagnostic) left out too, for the same reason */
+    __asm__ volatile ("nop\n\tnop");      /* m2i: 4 bytes, so home_irq is exactly m2h's size and no HOME address moves */
+    /* m2i: home_trace[4] (live.timeouts, diagnostic) left out to pay for the 0x4102 test below, so home_irq keeps its size */
+    if (result==MVC_LIVE_PLAY) {
+        last=((u32)out[1]<<16)|out[0];
+#ifdef HOME_KEYS
+        last=keys_pads(last);
+#endif
+#ifdef MVC_HOME_REMATCH
+        last=practice_pads(last);
+#endif
+        sat_pad_raw=last;
+        if (home_freeze) {
+            if (dimmed) { dimmed=0; menu_dark(0); }
+            home_trace[7]++;
+            HV(hide)=0;
+            home_freeze=0;
+        }
+        return 0;
+    }
+    if (result==MVC_LIVE_ERROR) home_trace[12]++;
+    if (result==MVC_LIVE_DRAW) {
+        if (!dimmed && !live.clean) { dimmed=1; menu_dark(1); }
+        publish();
+    }
+    home_freeze=1;
+    return home_freeze!=0;
+}
+/* For rt.c: the low byte is how long a queued game interrupt may wait for a quiet pass, the top bit says: queue nothing. */
+u32 home_in = 0xffffffffu;      /* what the pads gave and what the game got at the last field (home_nested) */
+u32 home_out;
+extern void home_push(u32) __attribute__((weak));
+int home_irq(u32 queued)
+{
+    const u32 good=fresh;
+    const int paused=irq_gate(queued);
+#ifdef MVC_HOME_REMATCH
+    if (home_tape) {
+        if (paused || queued>1u) return (int)0x8000007fu;   /* never force one into a running update, drop the vblank instead */
+        sat_pad_raw=practice_tape(sat_pad_raw);
+        home_push(sat_pad_raw);
+        return 0x7f;
+    }
+#endif
+    if (paused) return (int)0x80000002u;
+    if (good) { home_in=sample.raw; home_out=sat_pad_raw; home_push(sat_pad_raw); }
+    return 2;
+}
+extern u32 sat_iq_n;
+void home_boundary(void)
+{
+    if (sat_iq_n || UNCACHED(sat_ld_hold_on) || UNCACHED(sat_ovl_req) ||
+        UNCACHED(sat_loadind_frames) || UNCACHED(sat_loadind_closing) ||
+        UNCACHED(sat_dbg.gfx_handed)!=UNCACHED(sat_dbg.gfx_done)) return;
+    HV(hide)=1;
+    home_parked=1;
+    home_trace[8]=*(const u16 *)(RAMB+0x448a);
+    __asm__ volatile ("ldc %0,sr" : : "r"(0u) : "memory");
+    while (home_freeze) __asm__ volatile ("nop":::"memory");
+    __asm__ volatile ("ldc %0,sr" : : "r"(0xf0u) : "memory");
+    home_parked=0;
+    home_trace[9]=*(const u16 *)(RAMB+0x448a);
+}
+/* Called only from the idle path after purging the slave cache. */
+u32 home_claim(void)
+{
+    u32 q=HV(request);
+    if (!q || HV(done)==q) return HV(hide) ? 1u : 0u;
+    home_drawing=q;
+    verdict=MVC_PLOT_RETRY;
+    return 2u;
+}
+volatile u8 *home_append(SatVdp1 *v,volatile u8 *end,u32 count,u32 *memo)
+{
+    const u32 offer=UNCACHED(match_open)==1u, base=v->table[v->cur];
+    volatile u8 *to;
+    if (!home_drawing && !offer) return end;
+    if (home_drawing && HV(clean)) {
+        verdict=MVC_PLOT_OK;
+        return end;
+    }
+    if (!home_palette_free() || end!=v->vram+base+96+32*count) { verdict=MVC_PLOT_REFUSED; return end; }
+    to=home_drawing && HV(menu) ? menu_draw(v->vram,base,end,count,memo) :
+        menu_text(v->vram,base,end,count,memo,home_drawing ? live.text.row[0] : (const char *)((u32)live.text.row[0]|0x20000000u),
+                  home_drawing ? 0 : 48u);     /* the offer stands below the game's own WINS, MAX COMBO and BEST TIME lines */
+    verdict=to==end ? MVC_PLOT_REFUSED : MVC_PLOT_OK;
+    return to;
+}
+void home_plotted(SatVdp1 *v,int ok)
+{
+    if (!home_drawing) return;
+    if (!ok) verdict=MVC_PLOT_RETRY;
+    serial=UNCACHED(v->started);
+}
+void home_complete(u32 key)
+{
+    (void)key;
+    HV(result)=verdict;
+    HV(started)=serial;
+    HV(done)=home_drawing;
+    home_drawing=0;
+}
+
