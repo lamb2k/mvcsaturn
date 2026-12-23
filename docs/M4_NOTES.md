@@ -37,6 +37,8 @@ A private test build. Every check was made in the Ymir emulator. Nothing here is
   a few yellow, brown or white squares can show for a moment.
 - ARCADE MODE chosen after START in a demo: pink and grey blocks can show for
   about a second before the character select comes.
+- After leaving a fight for the menu, START in the next demo can bring up the
+  title without the stars behind it.
 - START while a demo fight is loading: the menu can take up to about 40
   seconds to come. It is not a hang.
 - The team super's split-face picture can show as a few coloured squares
