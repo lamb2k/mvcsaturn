@@ -17,6 +17,10 @@ A private test build. Every check was made in the Ymir emulator. Nothing here is
 
 ## Known faults
 
+- After about nine minutes of play, the music of a fight can get stuck on
+  the same four seconds, and some sounds are then missing. The next fight
+  cures it. (Found in the code after the build was finished; not yet seen on
+  M5 itself. The next build gets the cure.)
 - There is no music on the character select screen and on the VS card. The
   select screen can be silent for half a minute, apart from your picks.
 - Ten small sounds never play: the coin, START, the cursor and the choice on
