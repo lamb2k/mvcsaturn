@@ -1,5 +1,8 @@
 # M4 test build, 22 December 2026
 
+The newer build is [M5](M5_NOTES.md). It fixes the stuck sounds, the first ending picture, the leftover words and
+the missing title stars listed below.
+
 A private test build. Every check was made in the Ymir emulator. Nothing here is a promise about real hardware.
 
 ## New since M3

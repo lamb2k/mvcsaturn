@@ -10,7 +10,7 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 
 ![Arcade fight](docs/images/fight.jpg)
 
-[Early test videos](https://github.com/lamb2k/mvcsaturn/releases/tag/early-demos-1) | [Notes on the M4 test build](docs/M4_NOTES.md)
+[Early test videos](https://github.com/lamb2k/mvcsaturn/releases/tag/early-demos-1) | [Notes on the M5 test build](docs/M5_NOTES.md)
 
 - **What works:** the whole arcade game with all fighters and helpers, Onslaught, endings and credits, music and
   sound.
@@ -18,7 +18,7 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
   ([see below](#what-the-arcade-doesnt-have)).
 - **How it was tested:** in the Ymir emulator only. Tests on a real Saturn are still to come.
 - **What you'll need when it's ready:** a Saturn with the 4 MB RAM cartridge, or an emulator that supports it.
-- **What's rough:** it slows down in busy fights, and some pictures load late.
+- **What's rough:** it slows down in busy fights, some pictures load late, and the character select has no music yet.
 - **Coming next:** a test build that shows its own speed on screen and reports crashes and most freezes, for the first
   tests on a real Saturn.
 - **Before a release:** tests on a real Saturn, and a way to make the disc from your own arcade ROM. The disc image
