@@ -72,6 +72,18 @@ u32 practice_tape(u32 raw)
     }
     return owner ? (u32)mine << 16 | other : (u32)other << 16 | mine;
 }
+/* Playing: the taped word of the update that the game interrupt just given begins (home_pads calls this behind the interrupt; 0x448a counts it already).
+ * Behind a wait up to two interrupts stand in the queue, and practice_tape, at the vblank, cannot tell which update each will feed: a change at the
+ * second one came an update late. The queue of home_push holds changes only, so another index there would bring it an update early. */
+__attribute__((noinline, section(".hometail"), optimize("Os"))) void tape_show(void);
+void tape_show(void)
+{
+    u16 u = W(0x448a);
+    if (home_tape < TAPE_PLAY) return;
+    if (u) u--;
+    while (u >= left && at_run != used) left += slot_n[at_run++];
+    W(0x444c + 2u * (owner ^ 1u)) = u < left ? slot_pad[at_run - 1u] : 0u;      /* behind the last run: nothing pressed, until practice_tape ends the tape */
+}
 /* The game's damage functions call this just before they take d5 from the health of fighter a6. */
 u32 practice_damage(u32 d5, const volatile u16 *health)
 {

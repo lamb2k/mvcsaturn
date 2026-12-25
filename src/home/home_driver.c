@@ -136,6 +136,21 @@ extern u32 menu_tick(u32 raw,u32 seen,u32 good,u32 parked,u32 *own);
 extern void menu_dark(u32 on);
 extern volatile u8 *menu_draw(volatile u8 *vram,u32 base,volatile u8 *end,u32 count,u32 *memo);
 extern volatile u8 *menu_text(volatile u8 *vram,u32 base,volatile u8 *end,u32 count,u32 *memo,const char *rows,u32 down);
+#ifdef HOME_MENU_SND
+/* The arcade's select sounds in HOME's own pages: pad 0 or 1, ok 0 = cursor (0x31, P2 0x34; the arcade's f_d3f5a), 1 = confirm (0x32, 0x35; f_d3f68).
+ * The game's own queue (0xffa7d8) is emptied by its interrupt handler (0xc54), which gets nothing while HOME holds the game, and it takes nothing
+ * outside a game (0x4100). So the block of 16 bytes goes straight to the driver, as that handler writes it; the driver looks at it in every field.
+ * Interrupts off: the handler writes the same block. */
+extern volatile u32 sat_snd_on; extern void mvc_audio_io_write8(unsigned long,unsigned long);
+__attribute__((noinline,optimize("Os"),section(".menu_text"))) void home_snd(u32 pad,u32 ok)
+{
+    u32 sr,a;
+    if (!sat_snd_on) return;
+    __asm__ volatile ("stc sr,%0\n\tldc %1,sr" : "=&r"(sr) : "r"(0xf0) : "memory");
+    for (a=0x618001u;a<=0x61801fu;a+=2) mvc_audio_io_write8(a,a==0x618003u ? 0x31u+3u*pad+ok : a==0x61800fu ? 0x10u : 0);
+    __asm__ volatile ("ldc %0,sr" : : "r"(sr) : "memory");
+}
+#endif
 static u32 menu_seq=0x40000000u;
 static u8 dimmed;
 void home_menu_request(void)
@@ -175,7 +190,16 @@ static int irq_gate(u32 queued)
 #endif
     {
         u32 own=0;
+#ifdef HOME_MENU_SND
+        /* the menu's own object is full (0x06011800): the sound is made here, when a press changed the page or closed it */
+        static u32 was,held; const u32 q=menu_seq,b=good ? ~sample.raw&~held : 0;
+        if (good) held=~sample.raw;
+#endif
         const u32 raw=menu_tick(sat_pad_raw,sample.raw,good,home_parked,&own);
+#ifdef HOME_MENU_SND
+        if (b && was==2u && (own!=2u || menu_seq!=q)) { const u32 p=!(b&0xffffu); home_snd(p,(b>>16*p&0x0e00u)!=0); }
+        was=own;
+#endif
         if (own) {
             initialized=0;
             sat_pad_raw=raw;
@@ -245,6 +269,9 @@ static int irq_gate(u32 queued)
     if (result==MVC_LIVE_ERROR) home_trace[12]++;
     if (result==MVC_LIVE_DRAW) {
         if (!dimmed && !live.clean) { dimmed=1; menu_dark(1); }
+#ifdef HOME_MENU_SND
+        else { const u32 o=live.state.owner&1u; home_snd(o,(~sample.raw>>16*o&0x0e00u)!=0); }
+#endif
         publish();
     }
     home_freeze=1;
@@ -253,11 +280,12 @@ static int irq_gate(u32 queued)
 /* For rt.c: the low byte is how long a queued game interrupt may wait for a quiet pass, the top bit says: queue nothing. */
 u32 home_in = 0xffffffffu;      /* what the pads gave and what the game got at the last field (home_nested) */
 u32 home_out;
-extern void home_push(u32) __attribute__((weak));
+extern void home_push(u32) __attribute__((weak)); extern void title_black(void);
 int home_irq(u32 queued)
 {
     const u32 good=fresh;
     const int paused=irq_gate(queued);
+    title_black();      /* once in each field, also when the game gets no interrupt */
 #ifdef MVC_HOME_REMATCH
     if (home_tape) {
         if (paused || queued>1u) return (int)0x8000007fu;   /* never force one into a running update, drop the vblank instead */

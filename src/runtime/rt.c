@@ -2426,6 +2426,13 @@ static u8 *hot_read(u32 a, u32 n)
    the usual way (the next slot, its old run's entries cleared), so the interrupt's next reads of them hit the ring as they did before IQB, not the disc again (G1d:
    up to 77 interrupt disc reads in a fight where m2fa made a few fills). Two runs are entered side by side (a read across them hits only so), as gl_fill does; a read into the piece tail is not entered. sat_dk[4] counts
    the copies made (it was the SAT_DKSHADOW diagnostic's). */
+#ifdef SAT_FLHOLD
+/* lane speed (PLAN9 HOLD): a fill used to write all 16 entries of its run, also over those of loaded blob pieces; the slot's eviction then cleared them, and loaded pieces were read from the disc again. Now a fill writes only empty
+   entries and the asked ones, and a read that misses although a slot (or two neighbours) still holds its run(s) is pointed at that slot: no disc, no eviction, nothing moves. A slot with an owner always holds the whole run. */
+static u32 fl_held(u32 key, u32 nr);
+static u32 fl_take(u32 nr);
+static void fl_enter(u16 *t, u32 key, u32 s, u32 nr);
+#endif
 static void iqb_adopt(void)      /* called by gl_fill outside the interrupt, after crit_in, rom_drain, fl_reset and FL_ADMIT */
 {
     u32 k = iqb_k & 0x7fffffffu, p, k0, nr, ti, s, i, j;
@@ -2440,6 +2447,14 @@ static void iqb_adopt(void)      /* called by gl_fill outside the interrupt, aft
 #endif
     if (!ti) return;
     t = gt_tab + (ti - 1u) * 64u + k0 * ROMG_FILL_U;
+#ifdef SAT_FLHOLD
+    i = p << 6 | k0 * ROMG_FILL_U;
+    if (fl_held(i, nr)) return;
+    s = fl_take(nr);
+    { u32 *d = (u32 *)(ROMG_FILL_BASE + s * (ROMG_FILL_U * 64u)); const u32 *q = (const u32 *)IQB_BASE; for (j = nr * ROMG_FILL_U * 16u; j; j--) *d++ = *q++; }
+    fl_enter(t, i, s, nr);
+    sat_dk[4]++;
+#else
     for (j = 0; j < nr * ROMG_FILL_U; j++) if (!t[0] || t[j] != (u16)(t[0] + j)) break;
     if (j == nr * ROMG_FILL_U) return;      /* every granule there already, side by side (a run can be partly in the arena from a blob, partly missing) */
     s = fl_next; if (s + nr > FL_LIMIT) s = 0;      /* as gl_fill: the next slots, their old runs lose their entries */
@@ -2456,6 +2471,7 @@ static void iqb_adopt(void)      /* called by gl_fill outside the interrupt, aft
     { u32 *d = (u32 *)(ROMG_FILL_BASE + s * (ROMG_FILL_U * 64u)); const u32 *q = (const u32 *)IQB_BASE; for (j = 0; j < nr * ROMG_FILL_U * 16u; j++) d[j] = q[j]; }
     for (j = 0; j < nr * ROMG_FILL_U; j++) t[j] = (u16)(FL_UNITS + s * ROMG_FILL_U + j + 1u);
     sat_dk[4]++;
+#endif
 }
 #endif
 static u8 *gl_fill(u32 a, u32 n)
@@ -2469,6 +2485,9 @@ static u8 *gl_fill(u32 a, u32 n)
     if (in_irq) {
         k0 = g / ROMG_FILL_U; nr = g1 / ROMG_FILL_U - k0 + 1u; i = (p << 2 | k0) << 1;
         if ((iqb_k & 0x7fffffffu) == (i | (nr - 1u)) + 1u || (iqb_k & 0x7fffffffu) == (i | 1u) + 1u) { sat_dk[6]++; goto iqb_hit; }
+#ifdef SAT_FLHOLD
+        s = fl_held(p << 6 | k0 * ROMG_FILL_U, nr); if (s) return (u8 *)(ROMG_FILL_BASE + ((s - 1u) << 10) + ((g & 15u) << 6) + r);      /* read in place; the index stays as it is */
+#endif
         sr = crit_in(); rom_drain(); iqb_k = 0; s = IQB_SLOT; goto iqb_fill;
     }
 #endif
@@ -2497,6 +2516,10 @@ static u8 *gl_fill(u32 a, u32 n)
     }
     t = gt_tab + (ti - 1u) * 64u;
     if (t[g] && (g1 == g || t[g1] == (u16)(t[g] + (g1 - g)))) { u8 *q = (u8 *)(ROMG_ARENA + ((t[g] - 1u) << 6) + r); dk_inv_call(); crit_out(sr); return q; }     /* an interrupt filled it first */
+#ifdef SAT_FLHOLD
+    s = fl_held(p << 6 | k0 * ROMG_FILL_U, nr);
+    if (s) { s--; goto fl_done; }
+#endif
 #ifdef DK_SEC
     if (sat_dk_sec) {
         u32 r0 = k0 / FL_RPS * FL_RPS, r1 = (k0 + nr - 1u) / FL_RPS * FL_RPS + FL_RPS, tot = r1 - r0, fr = 1;
@@ -2508,8 +2531,13 @@ static u8 *gl_fill(u32 a, u32 n)
             sat_dk[3]++;
             for (i = 0; i < tot; i++) {
                 u32 base = FL_UNITS + (s + i) * ROMG_FILL_U, rr = r0 + i, wanted = rr >= k0 && rr < k0 + nr;
+#ifdef SAT_FLHOLD
+                if (!i) t[g] = t[g1] = 0;
+                fl_enter(t + rr * ROMG_FILL_U, p << 6 | rr * ROMG_FILL_U, s + i, 1u); (void)base;
+#else
                 for (j = 0; j < ROMG_FILL_U; j++) { u16 *e = &t[rr * ROMG_FILL_U + j]; if (wanted || !*e) *e = (u16)(base + j + 1u); }
                 fl_own[s + i] = (u16)(p << 6 | rr * ROMG_FILL_U);
+#endif
                 if (!wanted) sat_dk[1]++;
             }
             if (tot > nr) sat_dk[0]++;
@@ -2520,6 +2548,9 @@ static u8 *gl_fill(u32 a, u32 n)
         }
     }
 #endif
+#ifdef SAT_FLHOLD
+    s = fl_take(nr);
+#else
     s = fl_next; if (s + nr > FL_LIMIT) s = 0;
     fl_next = s + nr >= FL_LIMIT ? 0 : s + nr;
     for (i = 0; i < nr; i++) {      /* free the slots: the run that was in one loses its entries (when they still point there) */
@@ -2530,6 +2561,7 @@ static u8 *gl_fill(u32 a, u32 n)
             fl_own[s + i] = 0xffffu; sat_gran[13]++;
         }
     }
+#endif
 #ifdef SAT_IQB
 iqb_fill:
 #endif
@@ -2545,11 +2577,25 @@ iqb_fill:
 iqb_hit:
         return (u8 *)(IQB_BASE + ((g & 15u) << 6) + r); }
 #endif
+#ifdef SAT_FLKEEP
+    /* lane speed (PLAN9 KEEP): an entry that already leads to its piece (a loaded blob, or another slot) stays, so that the slot's eviction, which clears only entries that point into it, cannot take a
+       loaded piece out of the table. Only empty entries and the asked ones are written (a read across two pieces needs them side by side). Masked (crit_in): nobody sees the asked ones empty. */
+    t[g] = t[g1] = 0;
+#endif
+#ifdef SAT_FLHOLD
+fl_done:      /* masked (crit_in): nobody sees the asked entries empty */
+    t[g] = t[g1] = 0; fl_enter(t + k0 * ROMG_FILL_U, p << 6 | k0 * ROMG_FILL_U, s, nr);
+#else
     for (i = 0; i < nr; i++) {
         u32 base = FL_UNITS + (s + i) * ROMG_FILL_U;
+#ifdef SAT_FLKEEP
+        for (j = 0; j < ROMG_FILL_U; j++) { u16 *e = &t[(k0 + i) * ROMG_FILL_U + j]; if (!*e) *e = (u16)(base + j + 1u); }
+#else
         for (j = 0; j < ROMG_FILL_U; j++) t[(k0 + i) * ROMG_FILL_U + j] = (u16)(base + j + 1u);
+#endif
         fl_own[s + i] = (u16)(p << 6 | (k0 + i) * ROMG_FILL_U);
     }
+#endif
 #ifdef SAT_DKSHADOW
     sat_dk[4] += nr; { u32 k, rpp = 64u / ROMG_FILL_U; for (k = 0; k < nr; k++) { u32 b = p * rpp + k0 + k; dk_sh[b >> 5] |= 1u << (b & 31u); } }
 #endif
@@ -2602,6 +2648,37 @@ u8 *mvc_rfx(u32 a, u32 n)
     return mvc_romy(a);
 #endif
 }
+#ifdef SAT_FLHOLD
+static __attribute__((noinline)) u32 fl_held(u32 key, u32 nr)      /* 1 + the slot of run key (page << 6 | first granule), the next one beside it when nr is 2; 0: not there */
+{
+    u32 s;
+    for (s = 0; s + nr <= FL_LIMIT; s++) if (fl_own[s] == key && (nr == 1u || fl_own[s + 1u] == key + ROMG_FILL_U)) return s + 1u;
+    return 0;
+}
+static __attribute__((noinline)) u32 fl_take(u32 nr)      /* the next nr slots; the runs that were in them lose the entries that still point there */
+{
+    u32 s = fl_next, e; u16 *w;
+    if (s + nr > FL_LIMIT) s = 0;
+    fl_next = s + nr >= FL_LIMIT ? 0 : s + nr;
+    e = FL_UNITS + s * ROMG_FILL_U; w = fl_own + s;
+    do {
+        u32 o = *w, x = e + ROMG_FILL_U;
+        if (o != 0xffffu) {
+            u32 ot = sat_gt_idx[o >> 6];
+            if (ot) { u16 *tt = gt_tab + (ot - 1u) * 64u + (o & 63u); do { e++; if (*tt == (u16)e) *tt = 0; tt++; } while (e != x); }
+            *w = 0xffffu; sat_gran[13]++;
+        }
+        w++; e = x;
+    } while (--nr);
+    return s;
+}
+static __attribute__((noinline)) void fl_enter(u16 *t, u32 key, u32 s, u32 nr)      /* t: the entry of the first run's first granule */
+{
+    u32 e = FL_UNITS + s * ROMG_FILL_U, j;
+    for (j = nr * ROMG_FILL_U; j; j--) { e++; if (!*t) *t = (u16)e; t++; }
+    fl_own[s] = (u16)key; if (nr == 2u) fl_own[s + 1u] = (u16)(key + ROMG_FILL_U);
+}
+#endif
 static void gl_finish_read(void)     /* the slave is done (req 2) with the blob of gl_ent */
 {
     const u8 *h = (const u8 *)(ROMG_ARENA + gl_base);
@@ -2929,7 +3006,7 @@ volatile u32 sat_load_idle;
 #ifndef FS_HOLD_MIN
 #define FS_HOLD_MIN 2u
 #endif
-static u32 ld_fs_armed, ld_fs_done, ld_fs_n, ld_fs_seq;
+static u32 ld_fs_armed, ld_fs_n, ld_fs_seq, ld_fs_spare __attribute__((used));
 #ifdef SAT_SOUND
 /* lane sound3: once the loads are done the fight start hold waits a few more vblanks for the sound driver's match clips (the slave reads them in full steps while the game is held), at most SND_HOLD_MAX; the rest loads in the fight as before. mvc_audio_old = the lane sound2 behaviour (no wait). */
 #ifndef SND_HOLD_MAX
@@ -2995,7 +3072,7 @@ u32 mvc_ld_hold(void)
 #endif
 #ifndef SAT_FSHOLD_OFF
     /* lane loadfin (RUNTIME 74): the hold goes on into the first frames of the fight until the slave is idle (the select and VS art is given back at mode 8, so the fighters and stage files that did not fit the pool at the VS card load now, and the stage pack is built into VDP2), at most FS_HOLD_MAX vblanks. The last picture (the VS card) stays on the screen. Armed by a VS card hold of this match. */
-    if (mode == 8u && ld_fs_armed && !ld_fs_done) {
+    if (mode == 8u && ld_fs_armed) {
 #if defined(SAT_LOADIND) && defined(SAT_SOUND) && defined(SAT_LOADIND_EARLY_CLEAN)
         u32 previous_sound_wait = ld_snd_n;
 #endif
@@ -3014,7 +3091,7 @@ u32 mvc_ld_hold(void)
             UNCACHED(sat_loadind_audio_tail) = 0;
 #endif
 #endif
-            ld_fs_done = 1; FILLPRE_RUN(); SND_HOLD_RESET(); if (ld_fs_n >= FS_HOLD_MAX) sat_ldg[23]++; sat_ld_hold_on = 0;
+            ld_fs_armed = 0; FILLPRE_RUN(); SND_HOLD_RESET(); if (ld_fs_n >= FS_HOLD_MAX) sat_ldg[23]++; sat_ld_hold_on = 0;
             return 0; }
         ld_fs_n++; sat_ldg[10]++; sat_ld_hold_on = 1;
 #ifdef SAT_LOADIND
@@ -3034,11 +3111,11 @@ u32 mvc_ld_hold(void)
         R16(0x21000000) = 0xffff;
         return 1;
     }
-    if (mode != 4u && mode != 8u) { ld_fs_armed = 0; ld_fs_done = 0; ld_fs_n = 0; }
-    if (mode == 4u && !RAMB[0x4160]) { ld_fs_armed = 0; ld_fs_done = 0; ld_fs_n = 0; }
+    if (mode != 4u && mode != 8u) ld_fs_armed = 0;
+    if (mode == 4u && !RAMB[0x4160]) ld_fs_armed = 0;
 #endif
     if (mode != 4u || !RAMB[0x4160]) { ld_hold_n = 0; ld_hold_done = 0; ld_hold_sl = 0; ld_hold_gate = 0; ld_hold_go = 0; sat_ld_hold_on = 0; return 0; }
-    ld_fs_armed = 1;
+    ld_fs_armed = 1; ld_fs_n = 0;
 #ifndef SAT_VSHOLD_ON
     sat_ld_hold_on = 0; return 0;      /* lane loadfin (RUNTIME 76): no hold at the VS card: the card runs and the loads go on beside it; the fight start hold waits for what is left (frozen time k01 396 vblanks to about 100) */
 #endif

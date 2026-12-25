@@ -91,10 +91,11 @@ static void play_on(void)
     for (i = 0; i < 2; i++) if (SAVED_HUMANS >> i & 1u) { B(0x3003 + i * 0x400u) = 1; B(0x32b0 + i * 0x400u) = 6; }
 }
 #endif
+extern void f_1254(void);
 /* The shared reset. stage: 0..8, or 255 for the stage of the match. */
 void match_reset(u32 kind, u32 stage)
 {
-    static void (*const clear[])(void) = {f_248da, f_25dd6, f_25e7c, f_26010, f_261c6, f_2634a, f_9c4c};
+    static void (*const clear[])(void) = {f_248da, f_25dd6, f_25e7c, f_26010, f_261c6, f_2634a, f_9c4c, f_1254};     /* f_1254: the fixed sprite lists, which the stage card empties before a fight in the arcade (0xba66); without it 3 HIT or FIRST ATTACK stay */
     unsigned i;
     match_trace[kind]++; match_trace[6] = kind;
     if (match_open) match_open = 2;
@@ -211,7 +212,12 @@ static void offer(void)
         raw = match_raw; held[0] = ~raw; held[1] = ~raw >> 16;
         seen = held[0] != m.prev[0] || held[1] != m.prev[1];
         if (stage > 8u) {
+#ifdef HOME_MENU_SND
+            { extern void home_snd(u32, u32); const match_votes o = m; kind = match_poll(&m, held, players);
+              for (i = 0; i < 2; i++) if (m.vote[i] > o.vote[i] || m.sure[i] != o.sure[i]) home_snd(i, 1); else if (m.cursor[i] != o.cursor[i]) home_snd(i, 0); }
+#else
             kind = match_poll(&m, held, players);
+#endif
             if (!kind) continue;
             if (kind != MATCH_STAGE) break;
             if (players != 3u) {            /* CONTINUE: the game's own count, from 9 */
@@ -236,9 +242,44 @@ static void offer(void)
  * menu waits for the title; the one that runs then is shortened by menu_tick. */
 extern u32 menu_skip(void);
 volatile u8 menu_title;         /* the program is in its title picture */
-#define SKIP(f) extern void f(void); void home_##f(void) { menu_title = 0; if (!menu_skip()) f(); }
-SKIP(f_d0568) SKIP(f_d0990) SKIP(f_d0bee) SKIP(f_d0da2) SKIP(f_cf3ac) SKIP(f_cec2e) SKIP(f_cfcb4) SKIP(f_cdc34) SKIP(f_ce91e) SKIP(f_ce624) SKIP(f_cf9c0) SKIP(f_cf5dc) SKIP(f_cdc42) SKIP(f_d0376) SKIP(f_cf7c4) SKIP(f_cefe6) SKIP(f_cdedc)
+/* One body for all of them: 16 bytes for each program left out instead of 44 (low RAM) */
+static __attribute__((noinline)) void skip(void (*f)(void)) { menu_title = 0; if (!menu_skip()) f(); }
+#define SKIP(f) extern void f(void); void home_##f(void) { skip(f); }
+#ifdef HOME_CART_GATE
+/* The other pictures' bodies and skip lie in HOME's page of the cart (0x0245fd84, 632 bytes and their sum: build9m6l.py). Every pass of the attract
+ * program begins with f_d0990 (0xcd9b4); f_d0568 runs before it when the program is entered again (0xcd99e: not after power on, the byte 0x26ec is 0
+ * then) and at a pass's end. Both sum the page first, read from the cart, not from the cache. A page that is not as it was built stops the game with
+ * the page "A PIECE OF THE GAME DID NOT LOAD". A cart that is missing or of another kind never comes this far: the loader stops with its own error. */
+extern void sat_fatal(u32 code, u32 detail); extern void f_d0568(void), f_d0990(void);
+static __attribute__((noinline, optimize("Os"))) void gate(void (*f)(void))
+{
+    const volatile u32 *p = (const volatile u32 *)0x2245fd84u; u32 s = 0x484d454eu, i = 158u;      /* as home_cart_ok (home_moves.c), which gcc keeps for the tables alone */
+    do s = (s << 1 | s >> 31) + *p++; while (--i);
+    if (s != *p) sat_fatal(0xe9u, 0x0245fd84u);
+    *(volatile u8 *)0xfffffe92u = 0x11;     /* purge: what runs is read from the cart that was summed */
+    skip(f);
+}
+void home_f_d0568(void) { gate(f_d0568); }
+void home_f_d0990(void) { gate(f_d0990); }
+#else
+SKIP(f_d0568) SKIP(f_d0990)
+#endif
+SKIP(f_d0bee) SKIP(f_d0da2) SKIP(f_cf3ac) SKIP(f_cec2e) SKIP(f_cfcb4) SKIP(f_cdc34) SKIP(f_ce91e) SKIP(f_ce624) SKIP(f_cf9c0) SKIP(f_cf5dc) SKIP(f_cdc42) SKIP(f_d0376) SKIP(f_cf7c4) SKIP(f_cefe6) SKIP(f_cdedc)
 extern void f_d003a(void);
+/* START in a demo. The demo behind the second title (0xcdedc) counts its 600 updates in d1, not in 0xf974 as the others do, so menu_tick cannot
+ * shorten it: here, in place of its wait (0xcdfca), the count ends with the update under way once the menu is wanted. */
+extern void f_42c(void);
+#ifdef HOME_DEMO_START     /* in low RAM: it runs in every update of that demo fight */
+void home_demo_wait(void) { if (menu_skip()) R->d[1] = 0; f_42c(); }
+#endif
+#ifdef HOME_ADV_SKIP
+/* The two pages before the first pass's title (0xd0ffe, 0xd118c PARENTAL ADVISORY) also stand on that way: left out on the way to the menu, but only
+ * once the second one has been shown since power on. */
+extern void f_d0ffe(void), f_d118c(void);
+static u8 advised;
+__attribute__((noinline, optimize("Os"), section(".menu_text"))) void home_f_d0ffe(void) { if (!(menu_skip() && advised)) f_d0ffe(); }
+__attribute__((noinline, optimize("Os"), section(".menu_text"))) void home_f_d118c(void) { if (menu_skip() && advised) return; f_d118c(); advised = 1; }
+#endif
 extern void f_cd8e4(void), f_1254(void), f_46ac(void), f_45fa(void); extern u32 title_ready(void);
 /* What the pictures left out would have done, as the game's f_d0da2: its step words cleared, game mode 0 (the background file is chosen by it), the lists
  * emptied (f_1254: the fixed sprites; PARENTAL ADVISORY leaves its text there). Then the title waits, black, until its files are in: the menu holds
@@ -252,7 +293,23 @@ __attribute__((noinline, section(".hwtail"), optimize("Os"))) void title_in(void
     CALL(f_1254); CALL(f_46ac); CALL(f_45fa);
     do { R->d[0] = 1; CALL(f_42c); } while (--n && !title_ready());
 }
-void home_f_d003a(void) { if (menu_skip()) CALL(title_in); menu_title = 1; f_d003a(); menu_title = 0; }
+/* From the end of title_in's wait to the first whole picture of the title the program sets its maps, registers and colours step by step with the layers on:
+ * black until then, by the VDP2 colour offset (nothing else uses it; the crash page clears it itself). home_irq calls title_black once in each field. The first call is made here at once: the program then works for up to 7 fields in which home_irq does not come by.
+ * It ends with BLACK_END, when the title or game mode 0 is left, or after 60 fields: black counts them down. One place sets and clears the registers. */
+#define BLACK_END (B(0x266a) == 4u && W(0x266e) <= 0xa6u)      /* title step 4, its countdown: the last wrong picture stands at 0xac, the first good one at 0xa9 (PASS-P.txt, m3v11-td1) */
+static volatile u8 black;
+__attribute__((noinline, section(".hometail"), optimize("Os"))) void title_black(void)
+{
+    volatile u32 *const r = (volatile u32 *)0x25f80110u;
+    u32 k = black;
+    if (!k) return;
+    k--;
+    if (!menu_title || W(0x4104) || (BLACK_END)) k = 0;
+    black = k;
+    r[1] = 0x01010101u; r[2] = 0x01010000u;     /* offset A: -255 for red, green and blue; offset B not used */
+    r[0] = k ? 0x007f0000u : 0;                 /* the layers, the back screen and the sprites, or none */
+}
+void home_f_d003a(void) { const u32 t = menu_skip(); if (t) CALL(title_in); menu_title = 1; if (t) { black = 61; title_black(); } f_d003a(); menu_title = 0; }
 /* Between the pads and the game (rt.c iq_deliver calls home_pads before and after each game interrupt; PASS-P.txt). Every pad state that a real
  * field brings is queued once, in its order (home_push, from home_irq). Each game update is shown the next one: words 0x444c and 0x444e, and behind
  * them, +6, those of the update before, from which the game makes its new-press mark. While an update runs, or has been woken and not begun,
@@ -261,7 +318,7 @@ void home_f_d003a(void) { if (menu_skip()) CALL(title_in); menu_title = 1; f_d00
 #define KEYQ 32u
 #define PADTEXT __attribute__((section(".padtext"), optimize("Os"))) 
 extern u32 home_in, home_out, sat_pad_raw; extern volatile u32 home_freeze;
-extern u32 keys_pads(u32);
+extern u32 keys_pads(u32); extern void tape_show(void);
 u16 home_held;                  /* interrupts held back in a row */
 volatile u16 mvc_upd;               /* updates that have ended, 16 bits (0x448a counts interrupts): written by mvc_home_tick only, starts at 0, never set back (a practice state does not hold it) */
 static struct pads { u32 was[3]; struct side { u16 last, cur; u8 n, h; u16 q[KEYQ]; } p[2]; u8 upd, k, hold; volatile u8 end; } ps;     /* end: updates that have ended (written by mvc_home_tick only); upd: end at the last pop; k: 1 when an update was under way or woken at that pop */
@@ -323,6 +380,7 @@ PADTEXT void home_pads(int task)      /* before the interrupt the task under way
                 *c++ = p->cur;
             }
         } while (p++ == s->p);
+        tape_show();                    /* practice playback: the taped side's word, by the update that begins now */
         return;
     }
     k = 3;

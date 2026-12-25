@@ -1,0 +1,32 @@
+name: Test report
+description: Something you saw while testing MvC Saturn
+body:
+  - type: input
+    id: build
+    attributes:
+      label: Test build
+      placeholder: M6
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Saturn or emulator
+      description: Saturn model, disc drive (Fenrir, SAROO, CD-R) and cartridge, or the emulator and its version
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: You can drop photos and videos in here.
+    validations:
+      required: true
+  - type: textarea
+    id: before
+    attributes:
+      label: Just before it
+      description: Mode, characters, stage, and roughly how long the game had been on
+  - type: markdown
+    attributes:
+      value: Please don't post disc images, ROMs or BIOS files, or links to them.
