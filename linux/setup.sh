@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# MvC Saturn M5: sets this folder up for testing on CachyOS or Arch Linux.
+# MvC Saturn M6: sets this folder up for testing on CachyOS or Arch Linux.
 #   ./setup.sh [path/to/saturn-bios.bin]
 # Everything stays inside this folder, except a menu entry in ~/.local/share/applications.
 set -euo pipefail
@@ -26,7 +26,7 @@ fi
 echo "ok"
 
 say "2/5 Game files"
-[ -f game/SHA256SUMS ] && [ -f game/mvc_m5.cue ] || die "the game folder is missing. Copy the disc folder here as '$HERE/game'."
+[ -f game/SHA256SUMS ] && [ -f game/mvc_m6.cue ] || die "the game folder is missing. Copy the disc folder here as '$HERE/game'."
 (cd game && sha256sum --quiet -c SHA256SUMS) || die "a game file is damaged. Copy the folder again."
 echo "ok, all $(wc -l < game/SHA256SUMS) files match"
 
@@ -105,14 +105,14 @@ mkdir -p profile/state/updates
 chmod +x play.sh
 apps=${XDG_DATA_HOME:-$HOME/.local/share}/applications
 mkdir -p "$apps"
-cat > "$apps/mvc-saturn-m5.desktop" <<D
+cat > "$apps/mvc-saturn-m6.desktop" <<D
 [Desktop Entry]
 Type=Application
-Name=MvC Saturn M5 (test disc)
+Name=MvC Saturn M6 (test disc)
 Exec="$HERE/play.sh"
 Path=$HERE
 Icon=applications-games
 Categories=Game;Emulator;
 D
 echo "ok"
-printf '\nReady. Start it with ./play.sh, or "MvC Saturn M5" in your application menu.\n'
+printf '\nReady. Start it with ./play.sh, or "MvC Saturn M6" in your application menu.\n'

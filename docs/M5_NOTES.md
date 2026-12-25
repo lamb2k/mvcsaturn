@@ -1,5 +1,7 @@
 # M5 test build, 22 December 2026
 
+The newer build is [M6](M6_NOTES.md). It fixes the stuck fight music and adds many sounds that were missing.
+
 A private test build. Every check was made in the Ymir emulator. Nothing here is a promise about real hardware.
 
 ## New since M4

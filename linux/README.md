@@ -2,7 +2,7 @@
 
 For a disc image you already have. No game data is included.
 
-1. Put the disc files (`mvc_m5.cue`, its tracks and `SHA256SUMS`) in a folder `game` next to these scripts.
+1. Put the disc files (`mvc_m6.cue`, its tracks and `SHA256SUMS`) in a folder `game` next to these scripts.
 2. Put your own Saturn BIOS in a folder `bios` (US 1.01a is the one the tests used).
 3. Run `bash setup.sh`, then `./play.sh` (`-f` for full screen).
 
