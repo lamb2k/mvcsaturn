@@ -103,8 +103,8 @@ win quote, and the first pictures after RESTART and REMATCH. The known faults be
 - When a second player joins during a fight and moves the cursor on the
   select screen, the game gets very slow for several seconds and can miss
   button presses. Hold the button a little longer or press again.
-- On the select screen, a small fighter figure can be in pieces for a bit
-  more than half a second when the cursor lands on it. After CHANGE TEAM, or
+- On the select screen, a small fighter figure can be in pieces for up
+  to about a second when the cursor lands on it. After CHANGE TEAM, or
   when a second player joins, one could also be missing for a moment.
 - On the VS screen, the background can break up for a single frame: on this
   disc its lower part went black for a moment, on others most of the picture
