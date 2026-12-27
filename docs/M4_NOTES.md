@@ -8,7 +8,8 @@ A private test build. Every check was made in the Ymir emulator. Nothing here is
 ## New since M3
 
 - The opening is right again: the pictures after the title logo (Captain
-  Commando, Spider-Man) no longer turn into wrong blocks. If you press START
+  Commando, Spider-Man) no longer turn into wrong blocks, as long as no
+  button is pressed on the first pages after power-on. If you press START
   during those pictures, the screen is black for about two and a half
   seconds, then the title and the menu come.
 - After MAIN MENU, EXIT TO MENU or START in a demo, no wrong picture flashes

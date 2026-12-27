@@ -74,6 +74,11 @@ A private test build. Every check was made in the Ymir emulator. Nothing here is
   seconds late. If both players choose at once, they may not come at all.
   After a second player joins, that player's big face should be there at
   once.
+- If you press a button on the very first pages after power-on (version and
+  warning), the Spider-Man picture in the first opening can turn into wrong
+  blocks for up to about two seconds. If you press nothing there, it stays
+  right. We had said that this was fixed since the M4 disc; that is only
+  true without a button press.
 - In the opening's demo fight, a few wrong blocks can show in the ice stage
   for a moment. The M4 disc does this too.
 - In at least one ending, single pictures can show a piece of the
