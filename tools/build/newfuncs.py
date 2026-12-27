@@ -10,7 +10,7 @@ import pathlib
 import sys
 
 code, lists = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
-NATIVE = {0x318, 0x3ae, 0x3e6, 0x40c, 0x454, 0x498, 0x4be, 0x4da, 0x4ec, 0x500}
+NATIVE = set(json.load(open(pathlib.Path(__file__).with_name("native.json"))))  # addresses in the game; not published
 spec = json.load(open(lists / "spec_q7.json"))
 host = json.load(open(lists / "groups_q7.json"))
 res = [int(x, 16) for x in open(lists / "res_q7.txt").read().split()]

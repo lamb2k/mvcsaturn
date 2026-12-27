@@ -13,7 +13,7 @@ OUT = pathlib.Path(os.environ["MVC_CODE_OUT"])
 JO = pathlib.Path(os.environ["SH2_TOOLS"])
 GCC = str(JO / "bin" / "sh-elf-gcc.exe")
 ENV = dict(os.environ, PATH=f"{JO / 'bin'};{JO / 'sh-elf' / 'bin'};" + os.environ["PATH"], LIFT_NATIVE="1", LIFT_RET="1", LIFT_CFG="dyn")
-NATIVE = {0x318, 0x3ae, 0x3e6, 0x40c, 0x454, 0x498, 0x4be, 0x4da, 0x4ec, 0x500}
+NATIVE = set(json.load(open(pathlib.Path(__file__).with_name("native.json"))))  # addresses in the game; not published
 S = OUT / "sh2"
 
 

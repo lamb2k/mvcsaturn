@@ -2375,7 +2375,9 @@ static u8 *gl_edge(u32 p, u32 r)
 #endif
 
 volatile u8 mvc_hot_count = 0;
-static const u32 hot_key[28]={40087,40131,58733,58789,63280,63281,77266,79252,81338,82777,91028,91709,91711,91712,91799,98519,101888,116539,119046,195493,207348,208740,209249,210263,220650,221004,235663,245048};
+static const u32 hot_key[28]={
+#include "hot_key.inc"   /* places in the ROM; not published */
+};
 static const u8 hot_data[448] __attribute__((aligned(4)))={
 #include "hot_data.inc"   /* made from your own ROM: 16 bytes for each number in hot_key; not published */
 };
@@ -2383,7 +2385,9 @@ static const u8 hot_data[448] __attribute__((aligned(4)))={
 #ifdef MVC_BOUNDARY
 
 volatile unsigned char mvc_boundary_on = 0;
-static const unsigned short boundary_keys[28] __attribute__((section(".boundary")))={28037,46815,47052,47203,48133,48162,48175,48195,48202,48204,48310,48324,48362,48418,48445,48460,48510,48573,48574,48577,48629,48872,48884,48886,48893,48903,48909,51837};
+static const unsigned short boundary_keys[28] __attribute__((section(".boundary")))={
+#include "boundary_keys.inc"   /* places in the ROM; not published */
+};
 static const unsigned char boundary_values[112] __attribute__((section(".boundary"),aligned(4)))={
 #include "boundary_values.inc"   /* made from your own ROM: 4 bytes for each number in boundary_keys; not published */
 };

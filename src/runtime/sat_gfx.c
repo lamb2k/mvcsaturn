@@ -2164,9 +2164,11 @@ COLD_LW static u32 ext_want(u32 *reg, u32 n)
     return n;
 }
 #endif
-#if MVC_BOSS_AHEAD      /* lane art, off by default: the fighter Onslaught calls in is drawn at random in the frame of the call, from 6 6 12 2 18 18 22 26 (program 0x15c94), and his file came 214 to 317 fields later. The two likely ones are fetched ahead where the pages allow it and go when another one comes. The second is asked for 240 frames after the first: its pages are not counted before they are taken */
+#if MVC_BOSS_AHEAD      /* lane art, off by default: the fighter Onslaught calls in is drawn at random in the frame of the call from a list of eight in the program, and his file came 214 to 317 fields later. The two likely ones are fetched ahead where the pages allow it and go when another one comes. The second is asked for 240 frames after the first: its pages are not counted before they are taken */
 #if MVC_BOSS_TEAM      /* lane speed, off by default: the draw passes over a fighter of the player's team and takes the next entry (program 0x15ce4), so with Hulk in the team Venom comes in three of eight draws, with Ryu Chun-Li. The same walk from entries 0 and 4; free pages asked for: the file and 53 to 58 */
-static const u8 bt_id[8] = { 6, 6, 12, 2, 18, 18, 22, 26 }, bt_free[8] = { 190, 190, 190, 172, 142, 142, 127, 161 };
+static const u8 bt_id[8] = {
+#include "bt_id.inc"   /* made from your own ROM: the eight entries of that list; not published */
+}, bt_free[8] = { 190, 190, 190, 172, 142, 142, 127, 161 };
 #endif
 #if MVC_LOSER_ART
 COLD_LW
