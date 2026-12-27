@@ -97,6 +97,9 @@ win quote, and the first pictures after RESTART and REMATCH. The known faults be
 - If you skip the winner's quote very early, SELECT YOUR HEROES! can be
   missing on the next screen for a moment. M6 does this too.
 - A name under a fighter there can also be missing for a moment.
+- After CHANGE TEAM, or when a second player joins, a small fighter figure
+  on the select screen can be missing or in pieces for a moment. We haven't
+  seen this on M7 itself, but the cause is in it.
 - On the VS screen, the background can break up for a single frame: on this
   disc its lower part went black for a moment, on others most of the picture
   turned into a small repeating pattern.
