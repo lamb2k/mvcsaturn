@@ -97,6 +97,12 @@ win quote, and the first pictures after RESTART and REMATCH. The known faults be
 - If you skip the winner's quote very early, SELECT YOUR HEROES! can be
   missing on the next screen for a moment. M6 does this too.
 - A name under a fighter there can also be missing for a moment.
+- If you press START at the very moment the screen flashes white, the pause
+  screen can stay plain white, and you can't see the menu. The game has not
+  crashed: press B to go on.
+- When a second player joins during a fight and moves the cursor on the
+  select screen, the game gets very slow for several seconds and can miss
+  button presses. Hold the button a little longer or press again.
 - On the select screen, a small fighter figure can be in pieces for a bit
   more than half a second when the cursor lands on it. After CHANGE TEAM, or
   when a second player joins, one could also be missing for a moment.
