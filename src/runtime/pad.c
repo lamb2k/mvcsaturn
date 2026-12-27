@@ -99,11 +99,144 @@ void sat_pad_script(void)   /* a software delivered interrupt (strict pacing) mo
     inscript_apply();
 #endif
 }
+#ifdef PAD_LATE
+/* IN2 (speed lane experiment, not M2): the INTBACK for the next vblank is issued a quarter field before vblank in by the master's FRT compare A
+   interrupt (vector 0x6e, level 13), so the vblank takes a sample about 4 ms old instead of one field old. The vblank poll issues one itself only
+   when none was issued late. HOME's poll token is taken at the vblank, before the result is read (mvc_home_poll_begin only counts). */
+#define FRT(o) R8(0xfffffe00u + (o))
+#define PL_D __attribute__((section(".data")))
+PL_D u16 sat_pad_pl_frc;
+PL_D u8 sat_pad_pl_fly;     /* in flight: 0 none, 1 issued late, 2 issued at the vblank */
+/* IN3: the issue path, the interrupt and the arming are asm (lane-speed in1/padb/in3/late.S): IN2's behaviour in fewer bytes */
+void sat_pad_pl_vbl(void), sat_pad_pl_arm(void), sat_pad_late_isr(void);
+__asm__(
+"	.pushsection .text\n"
+"	.align 2\n"
+"	.global _sat_pad_pl_vbl\n"
+"_sat_pad_pl_vbl:\n"
+"	mov.l	Lfly,r1\n"
+"	mov.b	@r1,r0\n"
+"	cmp/eq	#1,r0\n"
+"	bf.s	Lsf\n"
+"	mov	#2,r4\n"
+"	mov	#0,r0\n"
+"	rts\n"
+"	mov.b	r0,@r1\n"
+"	.global _sat_pad_pl_arm\n"
+"_sat_pad_pl_arm:\n"
+"	mov.w	Lfe10,r1\n"
+"	mov.b	@(2,r1),r0\n"
+"	extu.b	r0,r2\n"
+"	mov.b	@(3,r1),r0\n"
+"	shll8	r2\n"
+"	extu.b	r0,r0\n"
+"	or	r0,r2\n"
+"	mov.l	Lfrc,r3\n"
+"	mov.w	@r3,r0\n"
+"	mov.w	r2,@r3\n"
+"	mov	r2,r3\n"
+"	sub	r0,r3\n"
+"	extu.w	r3,r3\n"
+"	mov.l	Lvec,r4\n"
+"	mova	_sat_pad_late_isr,r0\n"
+"	mov.l	r0,@r4\n"
+"	add	#80,r1\n"
+"	mov	#110,r0\n"
+"	mov.b	r0,@(7,r1)\n"
+"	mov.b	@r1,r0\n"
+"	and	#-16,r0\n"
+"	or	#13,r0\n"
+"	mov.b	r0,@r1\n"
+"	add	#-80,r1\n"
+"	mov.l	Lm40k,r4\n"
+"	add	r3,r4\n"
+"	mov.w	L25k,r5\n"
+"	cmp/hi	r5,r4\n"
+"	bt.s	Loff\n"
+"	mov	#1,r0\n"
+"	add	r3,r2\n"
+"	shlr2	r3\n"
+"	sub	r3,r2\n"
+"	mov.b	@(7,r1),r0\n"
+"	and	#-17,r0\n"
+"	mov.b	r0,@(7,r1)\n"
+"	mov	r2,r0\n"
+"	shlr8	r0\n"
+"	mov.b	r0,@(4,r1)\n"
+"	mov	r2,r0\n"
+"	mov.b	r0,@(5,r1)\n"
+"	mov.b	@(1,r1),r0\n"
+"	and	#-9,r0\n"
+"	mov.b	r0,@(1,r1)\n"
+"	mov	#9,r0\n"
+"Loff:	rts\n"
+"	mov.b	r0,@r1\n"
+"	.align 2\n"
+"	.global _sat_pad_late_isr\n"
+"_sat_pad_late_isr:\n"
+"	mov.l	r0,@-r15\n"
+"	mov.l	r1,@-r15\n"
+"	mov.l	r4,@-r15\n"
+"	sts.l	pr,@-r15\n"
+"	mov.w	Lfe10,r1\n"
+"	mov.b	@(1,r1),r0\n"
+"	and	#-9,r0\n"
+"	mov.b	r0,@(1,r1)\n"
+"	bsr	Lchk\n"
+"	mov	#1,r4\n"
+"	lds.l	@r15+,pr\n"
+"	mov.l	@r15+,r4\n"
+"	mov.l	@r15+,r1\n"
+"	mov.l	@r15+,r0\n"
+"	rte\n"
+"	nop\n"
+"Lchk:\n"
+"	mov.l	Lfly,r1\n"
+"	mov.b	@r1,r0\n"
+"	cmp/eq	#1,r0\n"
+"	bt	L9\n"
+"Lsf:\n"
+"	mov.l	Lsr,r1\n"
+"	mov.b	@(2,r1),r0\n"
+"	tst	#1,r0\n"
+"	bf	L9\n"
+"	add	#-96,r1\n"
+"	mov	#0,r0\n"
+"	mov.b	r0,@r1\n"
+"	mov	#10,r0\n"
+"	mov.b	r0,@(2,r1)\n"
+"	mov	#-16,r0\n"
+"	mov.b	r0,@(4,r1)\n"
+"	mov	#1,r0\n"
+"	add	#98,r1\n"
+"	mov.b	r0,@r1\n"
+"	mov	#16,r0\n"
+"	add	#-68,r1\n"
+"	mov.b	r0,@r1\n"
+"	mov.l	Lfly,r1\n"
+"	mov.b	r4,@r1\n"
+"L9:	rts\n"
+"	nop\n"
+"Lfe10:	.word	0xfe10\n"
+"L25k:	.word	25000\n"
+"	.align 2\n"
+"Lfly:	.long	_sat_pad_pl_fly\n"
+"Lsr:	.long	0x20100061\n"
+"Lfrc:	.long	_sat_pad_pl_frc\n"
+"Lvec:	.long	0x060001b8\n"
+"Lm40k:	.long	-40000\n"
+"	.popsection\n"
+);
+#endif
 #ifdef SAT_PAD2
 static void poll_pads(void)
 {
 #ifdef MVC_HOME_LIVE
     u32 busy=SF&1u;
+#ifdef PAD_LATE
+    u32 was = sat_pad_pl_fly;
+    if (was && !busy) home_begin();
+#endif
     home_response(busy);
     if (!busy) {
 #else
@@ -127,7 +260,11 @@ static void poll_pads(void)
         if (SR_ & 0x20) {
             IREG(0) = 0x40;
             SF = 1;
-        } else {
+        }
+#ifdef PAD_LATE
+        else sat_pad_pl_vbl();
+#else
+        else {
             IREG(0) = 0x00;
             IREG(1) = 0x0a;
             IREG(2) = 0xf0;
@@ -137,8 +274,12 @@ static void poll_pads(void)
             home_begin();
 #endif
         }
+#endif
     }
     sat_dbg.pad_raw = (u16)sat_pad_raw;   /* keep the port 1 diagnostic ABI */
+#ifdef PAD_LATE
+    sat_pad_pl_arm();      /* IN3: after the diagnostic word (independent of it), so the call is the tail */
+#endif
 }
 #define PAD_POLL() poll_pads()
 #else

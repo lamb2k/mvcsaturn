@@ -1563,7 +1563,7 @@ static void ovl_finish(u32 g, u32 v, u32 ev, u32 t0, u32 pre)     /* the slave i
     sat_ovl.loads++; if (ev != 0xffffu) sat_ovl.evicts++;
     if (pre) sat_ovl.pre++; else sat_ovl.demand++;
     sat_ovl.ticks += t0; if (t0 > sat_ovl.maxticks) sat_ovl.maxticks = t0;     /* free running timer ticks (frc, divided by 8 of the 28.6 MHz clock) the master waited */
-#if OVL_LOGN == 64
+#if OVL_LOGN == 64 || OVL_LOGN == 32
     __asm__ volatile ("nop");   /* 64 rows need a shorter test than 256: keeps the functions behind this one where the overlays call them (HOME lane) */
 #endif
     if (sat_ovl.loads <= OVL_LOGN) { u32 *e = sat_ovl_log[sat_ovl.loads - 1]; e[0] = sat_dbg.vblanks; e[1] = g | v << 16 | (pre ? 0x80000000u : 0); e[2] = ev; e[3] = t0; }
@@ -2117,6 +2117,24 @@ u8 *mvc_romy(u32 a)
    come into an arena in the cart while the select screen and the VS card are up (the slave reads them with the same handshake as a ROM piece, op 0x4000 | first sector). Each blob's keys (granule numbers) are then entered into a
    direct index: sat_gt_idx[page] -> a table of 64 u16 (arena offset in 64 byte units + 1, 0 = not loaded). mvc_rfx (the slow path of the lifter's mvc_rfp: the core pack lacks the granule) finds the granule with two loads and
    no search; a granule it does not hold goes to the demand piece load as before (sat_gran[6] counts those). The frame cache stays as the fallback. A new match (other fighters than before) clears index and arena. */
+#ifndef FL_SM0
+#define FL_SM0
+#endif
+#ifndef FL_SM1
+#define FL_SM1
+#endif
+#ifndef FL_SM2
+#define FL_SM2
+#endif
+#ifndef FL_SM3
+#define FL_SM3
+#endif
+#ifndef FL_SM4
+#define FL_SM4
+#endif
+#ifndef FL_SM5
+#define FL_SM5
+#endif
 u16 sat_gt_idx[1024];
 u32 sat_gran[16];       /* 0 blobs mapped, 1 blobs refused (arena full), 2 granules mapped, 3 reads served from the arena, 4 reads that straddled into a granule not next to it (demand), 5 granules without a table, 6 reads of a non-core granule neither in a frame nor in the arena (demand), 7 arena bytes used, 8 tables used, 9 resets */
 static u16 *const gt_tab = (u16 *)ROMG_BASE;
@@ -2170,10 +2188,29 @@ static void gl_reset(void)
    Now one disc sector is read (ROMD.BIN sector 3 p + granule / 32) and the aligned run of ROMG_FILL_U granules around the miss goes into a slot of a ring after the arena (ROMG_FILL_N slots, first in first out), entered in
    the same index (sat_gt_idx, the page's table): the fight loads each missed run once. A read across a granule edge fills the run of each granule (two runs side by side in the ring); a read across the page edge, or a page
    without a free table, takes the piece frame as before. The slave does the disc work (sat_gfx.c fill_poll, op 0x2000 | sector). Counters sat_gran[12] fills (disc sectors), [13] slots evicted, [14] refused to the piece frames. */
+#ifdef SAT_FLXTRA
+/* lane speed (PLAN9 EXTRA SLOTS): 16 more slots in the free end of the arena, right below the 24 tail tables. Slot numbers 0 to 15 the extra ones, 16 to 18 the 3 KB of the tail tables (never a slot, owner 0xfffe), 19 on the ring as before: one
+   address rule for all. They come in at the first fill of a fight when the arena ends below them (FL_ADMIT). A new file that needs the room only sets rom_q_req 4 (gl_want, in the interrupt); the scheduler gives them back (fl_give), where no task
+   has a read open, and they stay out for the rest of the fight. */
+#define FL_X 19u
+#define FL_XTOP (ROMG_ARENA_BYTES - FL_X * 1024u)
+#define ROMG_FILL_BASE (ROMG_ARENA + FL_XTOP)
+#define FL_UNITS (FL_XTOP >> 6)
+#define FL_NN (ROMG_FILL_N + FL_X)
+#ifndef FL_OWN_AT
+#define FL_OWN_AT
+#endif
+#ifndef FL_GIVE_AT
+#define FL_GIVE_AT __attribute__((noinline))
+#endif
+static u16 fl_own[FL_NN] FL_OWN_AT;
+static signed char fl_next, fl_init, fl_in;      /* fl_in: the extra slots are in use; fl_init 2: given back, not again in this fight */
+#else
 #define ROMG_FILL_BASE (ROMG_ARENA + ROMG_ARENA_BYTES)
 #define FL_UNITS (ROMG_ARENA_BYTES >> 6)
 static u16 fl_own[ROMG_FILL_N];       /* per slot: page << 6 | first granule of its run, 0xffff free */
 static u32 fl_next, fl_init;
+#endif
 #ifdef SAT_DKSHADOW
 static void dk_sh_clear(void);
 #endif
@@ -2184,21 +2221,38 @@ static void dk_sh_clear(void);
 #if MVC_FILL_BOOT_SLOTS < 4 || MVC_FILL_BOOT_SLOTS > ROMG_FILL_N || ROMG_FILL_U != 16
 #error MVC_FILL_BOOT_SLOTS requires a valid ring of 1 KiB runs
 #endif
+#ifdef SAT_FLXTRA
+static signed char fl_limit;
+#else
 static u32 fl_limit;
+#endif
 #ifdef MVC_FILL_DEMO_LOOP
 static volatile u32 fl_phase;
 #define FL_ADMIT() ((void)0)
 #else
+#ifdef SAT_FLXTRA
+#define FL_ADMIT() do { if (RAMB[0x4105] == 8u) { fl_limit = FL_NN; if (fl_init == 1 && !fl_in && ga_top <= FL_XTOP) { fl_next = 0; fl_in = 1; } } else fl_init = 1; } while (0)
+#else
 #define FL_ADMIT() (fl_limit = mvc_fill_limit(fl_limit, ROMG_FILL_N, RAMB[0x4105]))
+#endif
 #endif
 #define FL_LIMIT fl_limit
 #else
 #define FL_ADMIT() ((void)0)
 #define FL_LIMIT ROMG_FILL_N
 #endif
+#ifdef SAT_FLXTRA
+static void fl_reset(void) { u32 i; for (i = 0; i < FL_NN; i++) fl_own[i] = 0xffffu; fl_next = FL_X; fl_init = 1;
+    fl_in = 0; fl_own[16] = 0xfffeu;      /* a run of free slots never reaches over the tail tables */
+#else
 static void fl_reset(void) { u32 i; for (i = 0; i < ROMG_FILL_N; i++) fl_own[i] = 0xffffu; fl_next = 0; fl_init = 1;
+#endif
 #ifdef MVC_FILL_BOOT_SLOTS
+#ifdef SAT_FLXTRA
+    fl_limit = FL_X + MVC_FILL_BOOT_SLOTS;
+#else
     fl_limit = MVC_FILL_BOOT_SLOTS;
+#endif
 #ifdef MVC_FILL_DEMO_LOOP
     if (fl_phase >= MVC_DEMO) fl_phase = MVC_DEMO;
 #endif
@@ -2207,7 +2261,7 @@ static void fl_reset(void) { u32 i; for (i = 0; i < ROMG_FILL_N; i++) fl_own[i] 
     dk_sh_clear();
 #endif
 }
-static u32 fl_iox(u32 p, u32 g0, u32 slot, u32 len)       /* len bytes from granule g0 of the piece (within its sector, or whole sectors when g0 is a sector start and len a multiple of 2048) into the slots from `slot`: 1 when it is there (a masked wait of the master, counted as rom_fetch) */
+FL_SM4 static u32 fl_iox(u32 p, u32 g0, u32 slot, u32 len)       /* len bytes from granule g0 of the piece (within its sector, or whole sectors when g0 is a sector start and len a multiple of 2048) into the slots from `slot`: 1 when it is there (a masked wait of the master, counted as rom_fetch) */
 {
     u32 n = 0, ok;
     FLOG(1, (3u * p + (g0 >> 5)) << 4 | ((g0 >> 4) & 1u));
@@ -2291,7 +2345,7 @@ static void dk_inv(void)
 #ifdef SAT_IQB
 __attribute__((noinline))      /* one caller is left (gl_edge is out): kept a function, so rt.o's text keeps its layout */
 #endif
-static u32 gl_demand_table(u32 page)
+FL_SM0 static u32 gl_demand_table(u32 page)
 {
     u32 i, table, bytes;
     u16 *entries;
@@ -2523,6 +2577,28 @@ static u8 *gl_fill(u32 a, u32 n)
 #endif
     }
     t = gt_tab + (ti - 1u) * 64u;
+#ifdef SAT_FLXTRA
+    if (!(t[g] && (g1 == g || t[g1] == (u16)(t[g] + (g1 - g))))) {      /* else an interrupt filled it first */
+        s = fl_held(p << 6 | k0 * ROMG_FILL_U, nr);
+        if (s) s--;
+        else {
+            i = (nr + (k0 & 1u) + 1u) & ~1u; s = fl_next;      /* free slots ahead: the whole sectors come along, they cost no eviction */
+            if (s + i > (u32)fl_limit) i = 0;
+            for (j = 0; j < i; j++) if (fl_own[s + j] != 0xffffu) i = 0;
+            if (i) { nr = i; k0 &= ~1u; }
+            s = fl_take(nr);
+iqb_fill:
+            j = k0 & 1u ? 1u : nr;      /* whole sectors are one access */
+            for (i = 0; i < nr; i += j) if (!fl_iox(p, (k0 + i) * ROMG_FILL_U, s + i, j * ROMG_FILL_U * 64u)) { sat_gran[14]++; crit_out(sr); return 0; }
+            if (in_irq) { iqb_k = (((p << 2 | k0) << 1 | (nr - 1u)) + 1u) | 0x80000000u; sat_dk[5]++; crit_out(sr);
+iqb_hit:
+                return (u8 *)(IQB_BASE + ((g & 15u) << 6) + r); }
+        }
+        t[g] = t[g1] = 0; fl_enter(t + k0 * ROMG_FILL_U, p << 6 | k0 * ROMG_FILL_U, s, nr);      /* masked (crit_in): nobody sees the asked entries empty */
+    }
+    { u8 *q = (u8 *)(ROMG_ARENA + ((t[g] - 1u) << 6) + r); crit_out(sr); return q; }
+}
+#else
     if (t[g] && (g1 == g || t[g1] == (u16)(t[g] + (g1 - g)))) { u8 *q = (u8 *)(ROMG_ARENA + ((t[g] - 1u) << 6) + r); dk_inv_call(); crit_out(sr); return q; }     /* an interrupt filled it first */
 #ifdef SAT_FLHOLD
     s = fl_held(p << 6 | k0 * ROMG_FILL_U, nr);
@@ -2610,6 +2686,7 @@ fl_done:      /* masked (crit_in): nobody sees the asked entries empty */
     { u8 *q = (u8 *)(ROMG_ARENA + ((t[g] - 1u) << 6) + r); dk_inv_call(); crit_out(sr); return q; }
 }
 #endif
+#endif
 u8 *mvc_romy(u32 a);
 /* lane e3b (RUNTIME 75): is the pointer of ROMPG one of a piece frame (a whole piece, the pointer stays right for the instructions that use it even when the vblank interrupt gives the frame back); one load of ROMPG decides, no second look at sat_romc */
 #define RF_IS_FRAME(pp) ((u32)(pp) - (u32)ROMD_BASE < (u32)ROMD_N * 4160u)
@@ -2663,11 +2740,18 @@ static __attribute__((noinline)) u32 fl_held(u32 key, u32 nr)      /* 1 + the sl
     for (s = 0; s + nr <= FL_LIMIT; s++) if (fl_own[s] == key && (nr == 1u || fl_own[s + 1u] == key + ROMG_FILL_U)) return s + 1u;
     return 0;
 }
-static __attribute__((noinline)) u32 fl_take(u32 nr)      /* the next nr slots; the runs that were in them lose the entries that still point there */
+FL_SM5 static __attribute__((noinline)) u32 fl_take(u32 nr)      /* the next nr slots; the runs that were in them lose the entries that still point there */
 {
+#ifdef SAT_FLXTRA
+    s32 s = fl_next, e, lo = fl_in ? 0 : (s32)FL_X; u16 *w;
+    if (s < (s32)FL_X && s + (s32)nr > 16) s = FL_X;
+    if (s + (s32)nr > fl_limit) s = lo;
+    e = s + nr; fl_next = e >= fl_limit ? lo : e;
+#else
     u32 s = fl_next, e; u16 *w;
     if (s + nr > FL_LIMIT) s = 0;
     fl_next = s + nr >= FL_LIMIT ? 0 : s + nr;
+#endif
     e = FL_UNITS + s * ROMG_FILL_U; w = fl_own + s;
     do {
         u32 o = *w, x = e + ROMG_FILL_U;
@@ -2682,12 +2766,27 @@ static __attribute__((noinline)) u32 fl_take(u32 nr)      /* the next nr slots; 
 }
 static __attribute__((noinline)) void fl_enter(u16 *t, u32 key, u32 s, u32 nr)      /* t: the entry of the first run's first granule */
 {
+#ifdef SAT_FLXTRA
+    u32 e = FL_UNITS + s * ROMG_FILL_U, j;
+    for (j = 0; j < nr * ROMG_FILL_U; j++) { if (!(j & 15u)) fl_own[s++] = (u16)(key + j); e++; if (!*t) *t = (u16)e; t++; }
+#else
     u32 e = FL_UNITS + s * ROMG_FILL_U, j;
     for (j = nr * ROMG_FILL_U; j; j--) { e++; if (!*t) *t = (u16)e; t++; }
     fl_own[s] = (u16)key; if (nr == 2u) fl_own[s + 1u] = (u16)(key + ROMG_FILL_U);
+#endif
 }
 #endif
-static void gl_finish_read(void)     /* the slave is done (req 2) with the blob of gl_ent */
+#ifdef SAT_FLXTRA
+/* scheduler only, masked: the entries that lead into the extra slots go, each run counted in sat_gran[13] (the slave's script reader stops at a new count) */
+static FL_GIVE_AT void fl_give(void)
+{
+    u32 s;
+    rom_q_req &= ~4u;
+    for (s = 0; s < 16u; s++) { fl_next = s; fl_take(1); }
+    fl_next = FL_X; fl_in = 0; fl_init = 2;
+}
+#endif
+FL_SM1 static void gl_finish_read(void)     /* the slave is done (req 2) with the blob of gl_ent */
 {
     const u8 *h = (const u8 *)(ROMG_ARENA + gl_base);
     u32 ok = UNCACHED(sat_ovl_ok) == 1u;
@@ -2755,7 +2854,13 @@ __attribute__((section(".cartcode"), noinline)) static void gl_enter(void)      
     }
 }
 #if MVC_TITLE_ROM
+#ifdef SAT_FLXTRA
+#define fl_own (fl_own + FL_X)      /* it looks at the ring's third and fourth slot */
 #include "title_preload.h"
+#undef fl_own
+#else
+#include "title_preload.h"
+#endif
 #endif
 static u32 gl_busy(void) { return gl_state != 0; }
 static void gl_drain(void)      /* masked wait: a blob read in flight must end before another job uses the handshake (rom_fetch, ovl_load and the opcode piece call rom_drain first) */
@@ -2837,6 +2942,9 @@ static u32 gl_want(const u8 *pk)      /* 1 when something is still to load or en
 #endif
         bytes = rom_gdir[e][1];
         if (!bytes) { gl_done[e] = 1; continue; }
+#ifdef SAT_FLXTRA
+        if (fl_in && ga_top + bytes > FL_XTOP) { rom_q_req |= 4u; return 1; }      /* the scheduler gives the extra slots back first */
+#endif
         if (ga_top + bytes > ROMG_ARENA_BYTES
 #ifdef SAT_ROMG_TAIL_TABLES
             - gl_tail_count * 128u
@@ -2887,16 +2995,19 @@ static u8 pf_stage_ok; static u8 pf_pk[5], pf_sig[5]; static u16 pf_l[ROMD_LISTM
 /* lane e3b (RUNTIME 75): the owner of every mapping change the vblank interrupt asks for. mvc_rom_tick (interrupt, any instruction of a task) only sets requests; the scheduler (f_318, top of each pass: no task is running, so no lifted
    ROM read is in flight) gives the frames back and clears the granule index. What the interrupt still does itself: publish a prefetched piece in a free frame, enter keys of a new blob into free index tables (they add, they never remove). */
 volatile u32 sat_rom_qn;
-void mvc_rom_quiesce(void)
+FL_SM2 void mvc_rom_quiesce(void)
 {
     u32 sr = crit_in();
     if (rom_q_req & 1u) { rom_q_req &= ~1u; rom_drop_all(); sat_rom_qn++; }
 #ifdef ROMGRAN
+#ifdef SAT_FLXTRA
+    if (rom_q_req & 4u) fl_give();      /* before the reset, which lets them in again */
+#endif
     if ((rom_q_req & 2u) && gl_state != 1) { rom_q_req &= ~2u; gl_reset(); gl_rst = 0; }
 #endif
     crit_out(sr);
 }
-void mvc_rom_tick(void)
+FL_SM3 void mvc_rom_tick(void)
 {
     u32 mode = RAMB[0x4105], j, same = 1, ok;
     u32 sr;

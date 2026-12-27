@@ -1378,8 +1378,30 @@ static __attribute__((noinline)) void cut_now(void) { spr_pri(0); cut_t = (sat_d
 static void cut_hide(u32 id) { if (sp_stage == 0x103u && id == 0x101u) cut_now(); }
 COLD_LW __attribute__((optimize("Os"))) static void cut_show(void) { if (cut_t && sat_dbg.vblanks - cut_t > 120u) { cut_t = 0; spr_pri(0x0606u); } }      /* a map pack that fails or stalls: the sprites come back after two seconds (the first whole picture sets its own priorities after this) */
 #endif
+#if MVC_MAP_CLOCK
+static u16 mc __attribute__((section(".lwbss"))); static u32 mc_pad[3] __attribute__((section(".lwbss"))); extern u32 sat_pad_raw;
+#endif
+#if MVC_OFF_FIRST      /* lane art, off by default: "layers off" is only asked for when a pack is opened, the next blank does it; the maps were filled with the new pack's blank name at once, so the old layers showed one 8 x 8 tile over the whole width until the field ended (the change to the VS card). The maps are filled just before the pack's first write to VRAM: the first chunk is unpacked by then, longer than a field. If no blank has come all the same it is waited for, about one field at most: the master may stand with interrupts masked, then it goes on as before */
+static u32 off_q __attribute__((section(".lwbss")));      /* the urgent record that puts the layers off, 0: the maps are blank */
+#ifndef OFF_TICKS
+#define OFF_TICKS 4000u
+#endif
+static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) void maps_blank(void)      /* lane home: in low RAM, the high RAM gap has no room for it; once a pack */
+{
+    u32 L, i, t = sat_frt();
+    while ((int)(UNCACHED(v2g.urg_seen) - off_q) < 0 && ((sat_frt() - t) & 0xffffu) < OFF_TICKS) ;
+    off_q = 0;
+    for (L = 0; L < 3; L++) {
+        const SpLayer *l = &spl[L];
+        for (i = 0; i < ((L == 0) ? 1u : (L == 1 ? 4u : 16u)); i++) { u32 a = (L == 0) ? l->plane[0] : (L == 1 ? l->plane[i] : l->plane[i >> 2] + (i & 3) * 0x1000u); u32 k; for (k = 0; k < (L == 0 ? 0x4000u : 0x1000u); k += 4) *(volatile u32 *)(V2VRAM + a + k) = l->pbase[0] >> 5; }
+    }
+}
+#endif
 static void pack_finish(int ok)
 {
+#if MVC_OFF_FIRST
+    if (off_q) maps_blank();      /* every chunk was built before */
+#endif
     pl.active = 0;
     sat_gfxdbg.nsm = 0;                      /* the list of codes the pack lacks starts again with each pack */
     if (!ok) { sat_gfxdbg.pack_fail++; sp_failed = pl.id; return; }
@@ -1391,6 +1413,9 @@ static void pack_finish(int ok)
             if (reg == 0) continue;                 /* TVMD: the runtime owns the display mode (352 wide) */
             sat_v2l_write(&v2l, reg, val);
         }
+#if MVC_MAP_CLOCK      /* built while the clock stands: no picture has written its cells yet, the layers stay off until one has */
+        if (pl.id == 0x101u) sat_v2l_write(&v2l, 0x20, 0);
+#endif
         sp_pk = pk; sp_stage = pl.id;
         if(title.status){
             /* Only whole pages before the next compressed byte are retired. */
@@ -1453,8 +1478,13 @@ __attribute__((optimize("Os"))) static int cons_begin(u32 id)
 #endif
         /* the maps: every plane blank. A name word holds the character's VRAM address / 32, not an index into the pack: a name of 0 points at VRAM address 0 (bank A0, where no layer has a cell read), which a console
            may draw as garbage and which Ymir reads as nothing. Lane stagebg (RUNTIME 65, AvP fix7: each layer's blank character in a bank with a cell read for that layer): fill with the name of the layer's blank character (character 0 of its first piece), palette 0. */
+#if !MVC_OFF_FIRST
         for (i = 0; i < ((L == 0) ? 1u : (L == 1 ? 4u : 16u)); i++) { u32 a = (L == 0) ? l->plane[0] : (L == 1 ? l->plane[i] : l->plane[i >> 2] + (i & 3) * 0x1000u); u32 k; for (k = 0; k < (L == 0 ? 0x4000u : 0x1000u); k += 4) *(volatile u32 *)(V2VRAM + a + k) = l->pbase[0] >> 5; }
+#endif
     }
+#if MVC_OFF_FIRST
+    off_q = UNCACHED(v2l.seq);
+#endif
     pl.k = 0; pl.cur = 0; pl.curoff = 0; pl.active = 1;
     ev_add(3, id);
     return 1;
@@ -1599,6 +1629,9 @@ static void cons_step(void)
         }
         t1 = sat_frt();
         if (got != (long)want) { pack_finish(0); return; }
+#if MVC_OFF_FIRST
+        if (off_q) maps_blank();
+#endif
         while (off < want && pl.cur < pl.np) {
             u32 take = pl.pn[pl.cur] - pl.curoff;
             if (take > want - off) take = want - off;
@@ -1985,6 +2018,9 @@ __attribute__((noinline, section(".keep_lw"), optimize("Os"))) static u32 at_wan
     u32 m = SNAP_ST[0], p = at_ph, w = SNAP_AT;
     at_g = *(const volatile u16 *)((u32)(RAMB + 0x448a) | 0x20000000u);
     if (m == 0 && at_m && p - 1u > 1u) at_t = (u16)(at_g - 1420u);
+#if MVC_BOOT_SKIP      /* lane art, off by default: button 1 held on the first two pages after power-on (the version, the warning) cuts each of them short, up to 390 frames in all: the title and the pictures behind it then come that much earlier, but their tiles were still timed from power-on and came too late (Spider-Man's hand with pink and blue blocks). The program's own mark for these pages, 0xfff9ae, ends at frame 397 when nobody presses; 3 less for a picture that saw its end late */
+    if (*(const volatile u8 *)((u32)(RAMB + 0xf9ae) | 0x20000000u)) at_t = (u16)(at_g - 394u);
+#endif
     at_m = (u8)m;
     if (m == 0) { at_ok = 1; if (p == 3u) p = 0; }      /* between the parts of the opening the mode is 0 for a few frames */
     else if (m != 8u) at_ok = 0;
@@ -2087,7 +2123,13 @@ volatile u8 mvc_sel_soon __attribute__((section(".lwbss")));
 #else
 #define SEL_NEXT (SNAP_ST[3] >= SEL_BIT)
 #endif
-COLD_LW static u32 map_cv(u32 mode) { if (mode != map_mode) { map_mode = mode; map_gf0 = snap_gf; res_g0 = at_g; map_pk = PK4(pk_use); }
+COLD_LW static u32 map_cv(u32 mode) { if (mode != map_mode) {
+#if MVC_CUT_LIST      /* the clock is read as 16 bits everywhere; the upper half is list_old's: 1, the select screen follows a fight */
+    map_gf0 = (u16)snap_gf | (u32)(mode == 4u && map_mode == 8u) << 16; map_mode = mode;
+#else
+    map_mode = mode; map_gf0 = snap_gf;
+#endif
+    res_g0 = at_g; map_pk = PK4(pk_use); }
 #if MVC_LOSER_ART      /* the select screen comes next: its art (about 160 fields) is read from frame 10 of CONTINUE? on, behind the pictures; the team that lost makes room */
     if ((mode == 16u && ((snap_gf - map_gf0) & 0xffffu) >= 10u)
 #if MVC_SEL_JOIN
@@ -2117,6 +2159,24 @@ COLD_LW __attribute__((optimize("Os"))) static void cv_want(u32 mode)
 COLD_LW __attribute__((optimize("Os"))) static void sel_hide(u16 *o)
 {
     if (SNAP_ST[0] != 4u || (SNAP_ST[2] && !SNAP_ST[3]) || cv_in()) return;
+#if MVC_FIG_WHOLE      /* lane art, off by default: a small figure (priority 7, palettes under 10, two a fighter; names, cursors and the grid have 11 and more) came out of the tiles the fight had left in video memory: after CHANGE TEAM one was gone and the other in pieces for 10 fields. Until MX32 is in it stands there only if every tile of it is found, asked here once a picture, before draw(): the lookup between two pictures (sat_tc_prefetch) brings a tile in and keeps it for the next one, and nothing is read from the disc between here and the end of the sprite loop. After a picture that was not plotted (pf_ok 0) that lookup is not allowed: no figure then */
+    u32 c, k, n;
+    for (c = 0; c != 10u; c += 2u) {
+        u32 gone = !pf_ok; u16 *q;
+again:
+        for (q = o; q < (u16 *)(SNAP + sizeof SNAP) && q[1] < 0x8000u && q[3] < 0xff00u; q += 4) {
+            if (q[0] < 0xe000u || (q[3] & 30u) != c) continue;
+            if (gone) { q[1] = (u16)((q[1] & 0x6000u) | 0x200u); continue; }
+            for (n = 0; n <= (u32)q[3] >> 8; n++) {      /* high half the row, low half the column */
+                if ((n & 15u) > (q[3] >> 8 & 15u)) continue;
+                k = n & 15u; if (q[3] & 0x20u) k = (q[3] >> 8 & 15u) - k;
+                if (((q[0] + (q[3] >> 1 & 0x40u) + (k << 4)) & 0x3ffu) - (VIEW_X - 15u) >= VW + 15u) continue;      /* a column outside the picture is no gap either */
+                k = (((q[1] & 0x6000u) << 3) + (q[2] & 0xfff0u) + ((q[2] + n) & 15u) + (n & 0xf0u)) & 0x3ffffu;
+                if (sat_tc_prefetch(&tc, k) == SAT_TC_NOSLOT && tc.neg[((k << 1) ^ (k >> 10)) & tc.neg_mask] != k << 1) { gone = 1; goto again; }      /* a blank tile is no gap */
+            }
+        }
+    }
+#endif
     for (; o < (u16 *)(SNAP + sizeof SNAP) && o[1] < 0x8000u && o[3] < 0xff00u; o += 4)
         if (o[0] >> 13 == 5u && (o[3] & 31u) - 12u < 6u) o[1] = (u16)((o[1] & 0x6000u) | 0x200u);
 }
@@ -2273,6 +2333,9 @@ static void plan_tick(u32 mode)
 #if MVC_CALL_FIRST
     u32 call_wait = 0;
 #endif
+#if MVC_KO_AHEAD
+    u32 ko;
+#endif
     u32 i, j, reg[20], 
 #else
     u32 i, j, reg[10], 
@@ -2316,6 +2379,9 @@ static void plan_tick(u32 mode)
     }
     {   /* lane screens 3: the predicted winner of the match, from the hit points, for the quote art prefetch in the fight (the team that still leads while the other is nearly out) */
         u32 a = (u32)SNAP_HP[0] + SNAP_HP[2], b = (u32)SNAP_HP[1] + SNAP_HP[3], pred = 0;
+#if MVC_KO_AHEAD
+        ko = mode == 8u && SNAP_ST[3] == 4u && (!a || !b || !*(volatile u8 *)((u32)&RAMB[0x4008] | 0x20000000u));      /* 4: the fight runs and nobody joins (0 before the points and the clock are set). A team without points, or the clock at 0 */
+#endif
 #if WQ_PRE_HP
         if (mode == 8 && !sat_wq_pre_off && a != b && (a <= WQ_PRE_HP || b <= WQ_PRE_HP) && (a > b ? b : a) + 36u <= (a > b ? a : b)) pred = a > b ? 1u : 2u;
 #endif
@@ -2323,7 +2389,11 @@ static void plan_tick(u32 mode)
         if (!pred || ((snap_gf - wq_pred_gf0) & 0xffffu) < WQ_PRE_FRAMES) pred = 0;
         wq_pred_ok = pred;
     }
+#if MVC_ST_TRUST      /* lane art, off by default: after a challenger the game changes the card number (1 to 3) 38 frames before the fight. On stage 0 the stage byte lost its trust again, the people of the bath room were thrown away and read again in the fight: seated men missing for 50 fields. A stage byte 0 that is trusted stays so when one card number replaces another; a new map takes the trust by map_gf0 */
+    if (SNAP_ST[2] != card_prev) { u32 c_ = card_prev; card_prev = SNAP_ST[2]; if (!c_ || !stage_ok) card_gf0 = snap_gf; }
+#else
     if (SNAP_ST[2] != card_prev) { card_prev = SNAP_ST[2]; card_gf0 = snap_gf; }
+#endif
     /* lane preload (RUNTIME 67): a pick counts when the player confirms it (state byte, sel_final.h), not after 180 still frames; the CPU team counts from the stage card. Picks that are not final read 0xff and are not asked for */
 #ifdef SAT_PICK_OLD      /* the rule of main before this lane (A/B builds): picks are final from the card on or after 180 still frames, P2's stale words included */
     for (i = 0; i < 4; i++) pk_fin[i] = SNAP_PK[i];
@@ -2403,6 +2473,9 @@ static void plan_tick(u32 mode)
     if (mode == 8) nreg = boss_want(reg, nreg);
 #else
     if (mode == 8) nreg = ext_want(reg, nreg);
+#endif
+#if MVC_KO_AHEAD      /* lane art, off by default: one team is out or the time is over: the disc is idle until the win quote (320 fields and more). The quote's background goes into the store (map_disc) and the map's cards and lettering into the pool, both were read under the quote and came too late when it was skipped */
+    if (ko && !SEL_NEXT) reg[nreg++] = REG_MAP0;
 #endif
 #endif
     if (reg[0] == 0xffu && reg[1] == 0xffu && reg[2] == 0xffu && reg[3] == 0xffu) return;                      /* no valid P1 picks: not a match yet (reg[0] P1 first, reg[2] P1 second) */
@@ -2518,6 +2591,9 @@ COLD_LW static u32 map_disc(u32 mode, u32 best, u32 bs)
     if (mode == 4 && SNAP_ST[2] && chr_slot(REG_MAP0) < NCHR && map_early()) return 1;      /* nothing else before the two opponents: they and their partner are known on frame 25 and drawn from frame 43 on, and the stage file would hold the disc for 2 seconds */
     if ((best != 99 && chr[bs].reg < REG_MAP0) || !plan_ok || pool_free_pages() < 60u) return 0;      /* behind every other file, before the pieces */
     if (mode == 12 && sp_stage == 0x103u && wq_team) id = 0x101u;                             /* the background of the map into the store while the quote is up: without it the first 88 fields of the map are black */
+#if MVC_KO_AHEAD
+    else if (mode == 8 && best != 99 && chr[bs].reg == REG_MAP0) id = 0x103u;      /* one team is out (plan_tick asked for the cards): the background of the quote first */
+#endif
     else if (mode == 28 && res_hold() && end_index() < 23u) id = 0x104u + end_index();      /* the results screen is still up: the background of the ending into the store, the old one stays in VDP2 */
     else return 0;
     if (st.id == id) return 0;
@@ -2579,6 +2655,14 @@ static __attribute__((noinline, optimize("Os"))) u32 mus_wait(void)
     }
 }
 #endif
+#if MVC_CV_LATE      /* lane art, off by default: a join in a fight: the pieces of MX32 (10 sectors, 6 to 9 fields each) slipped in between the reads the game needs for the first select picture, and it came 23 fields late. That picture does not need them: none in the first CV_LATE_N updates of mode 4 after a fight. The first select picture was made at update 9 to 13, the one after it at 18 or later. The clock stands while the game is held for the loads (sat_ld_hold_on): then they go on */
+#ifndef CV_LATE_N
+#define CV_LATE_N 16u
+#endif
+static int chr_step(u32 slot);
+static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) void cv_step(void)      /* no test of the mode: the upper half is only set while mode 4 runs, and the clock starts with it. The hold flag past the cache */
+{ if (!(map_gf0 >> 16) || (u16)(SNAP_GF[0] - map_gf0) > CV_LATE_N || chr[cj.slot].reg != REG_CV || *(volatile u32 *)((u32)&sat_ld_hold_on + 0x20000000u)) chr_step((u32)cj.slot); }
+#endif
 static void disc_tick(u32 want, u32 mode, u32 stage)
 {
     u32 i, best = 99, bs = 0;
@@ -2638,7 +2722,11 @@ static void disc_tick(u32 want, u32 mode, u32 stage)
     }
     if (pl.active) cons_step();
     if (st.open || st.susp) { st_produce(); return; }
+#if MVC_CV_LATE
+    if (cj.slot >= 0) { cv_step(); return; }
+#else
     if (cj.slot >= 0) { chr_step((u32)cj.slot); return; }
+#endif
 #if defined(ROMDEMAND) && defined(ROM_HOLD_FILES)
     if (UNCACHED(sat_rom_hold)) return;     /* old rule (lane permatch): no new file while the master prefetches ROM pieces. Not needed since a ROM load suspends the open file and resumes it (disc_suspend). */
 #endif
@@ -2780,7 +2868,11 @@ static u8 white_on __attribute__((section(".blk_b"))), white_n __attribute__((se
 static u16 white_gf __attribute__((section(".blk_b"))), white_vb __attribute__((section(".blk_b")));
 static __attribute__((noinline, optimize("Os"), section(".blk_a"))) u32 white_page(void) { return SNAP_REG[3] == 0x9280u && SNAP_REG[10] == 0x200u && !SNAP_REG[11]; }
 /* the white screen is counted in fields, not in game frames: 40 at most at the start of a fight, 12 in a super, whatever the game does */
+#if MVC_PAUSE_WHITE      /* lane art, off by default: the limit counts sat_dbg.vblanks, and that stands still in a pause (rt.c iq_vblank delivers no game interrupt): a pause that began in a white picture stayed plain white to its end, the menu hidden with the other sprites. A picture drawn for the pause is past the limit. In .blk_k: the 2 KB block is full */
+static __attribute__((noinline, optimize("Os"), section(".blk_k"))) u32 white_late(void) { return home_drawing || (u16)(UNCACHED(sat_dbg.vblanks) - white_vb) >= (white_n == 2u ? 40u : 12u); }
+#else
 static __attribute__((noinline, optimize("Os"), section(".blk_a"))) u32 white_late(void) { return (u16)(UNCACHED(sat_dbg.vblanks) - white_vb) >= (white_n == 2u ? 40u : 12u); }
+#endif
 static __attribute__((noinline, optimize("Os"), section(".blk_a"))) void white_cover(void)
 {
 #if MVC_WHITE_PAL
@@ -3091,7 +3183,34 @@ volatile u32 sat_ld_hold_on;     /* master -> slave: the VS card hold is on, run
    Outside a demo fight this only clears sat_dm[0] and [1] and calls the fight hold */
 extern volatile u32 sat_loadind_frames, sat_loadind_closing;
 u32 mvc_ld_hold_fs(void);
-__attribute__((noinline, optimize("Os"), section(".blk_a"))) u32 mvc_ld_hold(void)      /* M2: in the block copied at sat_gfx_init, which comes before irq_on and the game start, so before any call */
+#if MVC_MAP_CLOCK      /* lane art, off by default: one player skipped the win quote early (it stood under 200 fields): 22 to 26 frames of the map ran behind the black, its opening was over before the first picture. From the cut on the game gets no interrupt until the background and the cards' file are in, at most 60 fields; a quote read to its end is not touched. mc: the quote's fields up to 200, then 1000 + fields held */
+u32 mvc_ld_hold_dm(void);
+#define LD_HOLD_DM mvc_ld_hold_dm      /* the block of 2 KB is full: the clock's part has the name rt.c calls and goes on to the demo hold */
+__attribute__((noinline, optimize("Os"))) u32 mvc_ld_hold(void)
+{
+    const volatile u8 *p = (const volatile u8 *)RAMB + 0x4105; const Chr *c; u32 i, sg, n = mc;
+    if (p[0] == 12u) { if (n < 200u) mc = n + 1u; n = 0; goto out; }
+    if (p[0] != 4u || p[2] || p[0x20] || n == 200u) n = 0;
+    if (n) {
+        sg = UNCACHED(sp_stage);
+        if (n < 1000u) { if (sg != 0xffffu) { n = 0; goto out; } n = 1000u; }      /* the old picture still stands */
+        if (sg == 0x101u) { c = (const Chr *)((u32)chr | 0x20000000u); for (i = NCHR; i; i--, c++) if (c->reg == REG_MAP0 && c->state == 1) sg = 0; }
+        if (sg == 0x101u || ++n > 1060u) { n = 0; sat_ld_hold_on = 0; }
+    }
+    mc = n;
+out:
+    sg = sat_pad_raw;      /* active low, both pads. What was newly pressed while the game got no interrupt is given to it afterwards: released in the first, pressed in the second (it looks for a press by comparing two interrupts) */
+    i = mc_pad[0]; mc_pad[0] = sg;
+    if (!n) { sat_pad_raw = (sg | mc_pad[1]) & ~mc_pad[2]; mc_pad[2] = mc_pad[1]; mc_pad[1] = 0; return mvc_ld_hold_dm(); }
+    mc_pad[1] |= i & ~sg;
+    sat_ld_hold_on = 1; UNCACHED(sat_loadind_frames) = 0; sat_gfx_hold_snap();
+    *(volatile u16 *)0x21000000u = 0xffffu;
+    return 1;
+}
+#else
+#define LD_HOLD_DM mvc_ld_hold
+#endif
+__attribute__((noinline, optimize("Os"), section(".blk_a"))) u32 LD_HOLD_DM(void)      /* M2: in the block copied at sat_gfx_init, which comes before irq_on and the game start, so before any call */
 {
     u32 *d = sat_dm;
     if (RAMB[0x4105] != 8u || !RAMB[0xf977]) { d[0] = d[1] = 0; return mvc_ld_hold_fs(); }
@@ -3109,16 +3228,47 @@ __attribute__((noinline, optimize("Os"), section(".blk_a"))) u32 mvc_ld_hold(voi
 #endif
 #if MVC_CLEAN_CUT && MVC_MAP_ART
 #if MVC_SEL_CUT      /* lane art, off by default: also the select screen (mode 4) after a fight or the win quote (pack 0x103). The game has thrown its sprites away and draws new ones, but the old background stood until the new pack was read, 9 to 40 fields (HERE COMES without its words, the quote without its portraits, torn at the end). The arcade (MAME) is black from the second frame of the mode: here black, layers and sprites, from its first picture to the first whole one. The title (0x100) stays as it is */
+#if MVC_CUT_LIST      /* lane art, off by default: after a fight the game sets the select screen up without touching its list of sprites: HERE COMES stays in it, unchanged, for a time that depends on the loads, then the list is emptied. The cut ended with the new pack: when that was in early, the card came once more on a broken background, 8 fields. Now the cut lasts as long as the list is that one, whatever the pack does, and CUT_MAX updates at most; the first other list ends it, so no picture of the select screen is thrown away. Upper half of map_gf0: 0 not after a fight or over, 1 no list seen yet, else the sum of the list (without the colours, they flash) */
+#ifndef CUT_MAX
+#define CUT_MAX 30u
+#endif
+static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) u32 list_old(void)
+{
+    const u16 *o = (const u16 *)SNAP; u32 h = 0, d = map_gf0 >> 16, n = 1024;
+#if MVC_CV_LATE
+    if (!(map_gf0 & 0x10000u)) return 0;      /* 2: over, after a fight (cv_step) */
+#else
+    if (!d) return 0;
+#endif
+    for (; n && (short)o[1] >= 0 && o[3] < 0xff00u; o += 4, n--) h += (h << 5) + o[0] + (o[1] << 3) + o[2];
+    h = (h ^ h >> 16) << 16 | 0x10000u;
+    if ((d != 1u && d != h >> 16) || (u16)(SNAP_GF[0] - map_gf0) >= CUT_MAX) h = 0;
+#if MVC_CV_LATE
+    map_gf0 = (u16)map_gf0 | (h ? h : 0x20000u);
+#else
+    map_gf0 = (u16)map_gf0 | h;
+#endif
+    return h;
+}
+#endif
 #if MVC_SEL_BACK      /* the diagnostic of the select wait left the room here */
 static __attribute__((noinline, optimize("Os"))) u32 res_cut(u32 mode)
 #else
 static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) u32 res_cut(u32 mode)
 #endif
 {
+#if MVC_CUT_LIST
+    if (mode == 4u ? !list_old() && sp_stage >= 12u && sp_stage != 0x103u : (mode != 28u && mode != 12u) || sp_stage >= 12u) return 0;
+#else
     if (mode == 4u ? sp_stage >= 12u && sp_stage != 0x103u : (mode != 28u && mode != 12u) || sp_stage >= 12u) return 0;
+#endif
     if (mode == 4u) SNAP_PAL[0xbff] = 0;      /* the back colour can still be the brown of HERE COMES */
     cut_now();
 #if MVC_SEL_BACK
+#if MVC_CUT_LIST
+    if (mode != map_mode) { map_cv(mode); list_old(); return 2; }      /* the first picture: its list is the card's */
+    if (mode == 4u && sp_stage == 0x101u) return 2;      /* the pack is in and the picture is the card's: black, and it reads nothing, so the game comes to its own list sooner */
+#endif
     if (mode != map_mode) { map_cv(mode); return 2; }      /* the first picture of the mode only cuts: with the pack in the store the loads would write over the picture still on the screen */
 #endif
     return 1;
@@ -3126,6 +3276,28 @@ static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) u32 res_cu
 #else
 static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) u32 res_cut(u32 mode) { if ((mode != 28u && mode != 12u) || sp_stage >= 12u) return 0; cut_now(); return 1; }
 #endif
+#endif
+#if MVC_RESET_CUT      /* lane home, off by default: after REMATCH or RESTART the game builds its map anew in the part that is on the screen (the arcade does it behind the stage card), and more cells change than the queue of the names holds: a part of the background stood too low or cut for a picture, and the fighters came before their bars. Black, and no cells written, until the bars are there. mvc_rcut: 0x10000 | mvc_upd at the reset (the clock of SNAP_GF), set by HOME, only where the stage stays */
+u32 mvc_rcut __attribute__((section(".lwbss")));
+#ifndef RCUT_N
+#define RCUT_N 16u      /* at most so many ended updates; the black ends with the first list that has the bars of both players */
+#endif
+#define RCUT_T 0x0a34u      /* the attribute word of the strip under player 2's level bar, near the end of the list: a constant in the game's bar routine (0x6c10), so it holds at every level; the strip's code does not (table 0x6b9a: 6e44, 7020, 7030, 7030 at levels 0 to 3, 6e44 in the special state). Player 1's 0x0a14 also stands in the banners of that state (0x6296). The game puts the bars up in two updates, first without this half (94 or 96 tiles of 145), then all. No such strip against Onslaught: there the limit ends the black */
+static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) u32 fight_cut(u32 mode)
+{
+    const u16 *o = (const u16 *)SNAP; volatile u32 *c = (volatile u32 *)((u32)&mvc_rcut | 0x20000000u); u32 d;
+    if (mode != 8u) return res_cut(mode);
+    if (!(d = *c)) return 0;
+    d = (u16)(SNAP_GF[0] - (u16)d + 16u);      /* the clock of the pictures. 16 and less: handed over before the reset, the old fight's list belongs to it */
+    if (d > 16u) {
+        if (d <= 16u + RCUT_N) for (;; o += 4) { if ((short)o[1] < 0 || o[3] >= 0xff00u) goto black; if (o[3] == RCUT_T) break; }
+        *c = 0;
+        return 0;
+    }
+black:
+    SNAP_PAL[0xbff] = 0;      /* the back colour. 0 in the fight on all twelve stages (MAME, about 4,000 frames), 0xffff only in the white flash of a super: a reset out of the flash must not bring the white back, so it is not kept */
+    cut_now(); return 1;
+}
 #endif
 static void scroll_frame(void)
 {
@@ -3144,7 +3316,11 @@ static void scroll_frame(void)
         /* the results screen of a fight goes to black at one vblank. The game clears its maps and objects over the first frames of modes 12 and 28 (black from frame 2 or 6 on), a picture here stands up to 16 fields, and a cleared map is more cells than the queue of the names holds, so a part reaches VRAM before its picture: a half
            cleared map broke the stage under the picture still on the screen (the city half gone, 5 to 20 fields). Now the first picture of the mode writes no cells and puts everything off (cut_show brings the sprites back if no pack comes) */
 #if MVC_SEL_CUT
+#if MVC_RESET_CUT
+        rc = fight_cut(mode);
+#else
         if (mode != 8u) rc = res_cut(mode);
+#endif
 #else
         if (mode >= 12u) rc = res_cut(mode);      /* res_cut is in low RAM: never called in a fight */
 #endif
@@ -3805,7 +3981,12 @@ static void ovl_done(u32 ok, u32 rd) { NW_DONE(); UNCACHED(sat_ovl_ok) = ok; UNC
 /* ROM piece load (lane permatch, rt.c rom_fetch): ROMD.BIN holds piece p at sector 3 p (4096 bytes, then the 64 byte tail of the piece in the third sector). Frame = 4160 bytes at dst. */
 static u8 rom_tl[2048] __attribute__((aligned(4)));
 #ifdef MVC_ROMD_PIECE
+#if MVC_RK_ARENA
+extern volatile u32 mvc_romd_keep; static u32 rk_load(u32 sec, u32 off, u32 len, u32 dst); static void rk_store(u32 sec, u32 src, u32 off, u32 len);
+#define rk_many(sec, len, dst) (UNCACHED(mvc_romd_keep) && rk_load((sec), 0, (len), (dst)))
+#else
 extern volatile u32 mvc_romd_keep; static u32 rk_many(u32 sec, u32 len, u32 dst); static void rk_store(u32 sec, u32 src);
+#endif
 static __attribute__((noinline, optimize("Os"), section(".keep_lw")))
 #else
 static
@@ -3829,7 +4010,11 @@ void rom_poll(u32 p, u32 dst)
     for (i = 0; i < 64; i++) d[4096 + i] = rom_tl[i];
     ovl_done(1, 0);
 #ifdef MVC_ROMD_PIECE      /* after the master is told: only the slave writes a frame */
+#if MVC_RK_ARENA
+    if (UNCACHED(mvc_romd_keep)) { rk_store(3u * p, (u32)d, 0, 2048u); rk_store(3u * p + 1u, (u32)d + 2048u, 0, 2048u); rk_store(3u * p + 2u, (u32)rom_tl, 0, 64u); }
+#else
     if (UNCACHED(mvc_romd_keep) >= 2u) { rk_store(3u * p, (u32)d); rk_store(3u * p + 1u, (u32)d + 2048u); rk_store(3u * p + 2u, (u32)rom_tl); }
+#endif
 #endif
 }
 #ifdef ROMG_FILL
@@ -3848,11 +4033,19 @@ static __attribute__((noinline,section(".fill_cart"))) long fill_read(int comple
 #ifdef MVC_ROMD_KEEP
 #ifdef MVC_OVL_KEEP      /* the overlay copies first: this one keeps off their pages */
 extern volatile u32 sat_ovl_opxa;
-#include "ovl_keep_final.h"
+#include "keep9.h"
 #endif
+#if MVC_RK_ARENA
+#include "romd_keep9.h"
+#else
 #include "romd_keep.h"
+#endif
 #define RK_HIT() do { if (UNCACHED(mvc_romd_keep) && len && off + len <= 2048u && rk_load(sec, off, len, dst)) { ovl_done(1, 0); return; } } while (0)
+#if MVC_RK_ARENA
+#define RK_KEEP(a) do { if (UNCACHED(mvc_romd_keep)) rk_store(sec, (a), off, len); } while (0)      /* the 1 KB units asked for */
+#else
 #define RK_KEEP(a) do { if (UNCACHED(mvc_romd_keep)) rk_store(sec, (a)); } while (0)
+#endif
 #define RK_AT __attribute__((noinline, optimize("Os"), section(".keep_lw")))      /* the whole cold request in low RAM: high RAM has no room */
 #else
 #define RK_AT
@@ -3879,7 +4072,11 @@ static RK_AT void fill_poll(u32 sec, u32 dst, u32 cap)
         if (rd < (long)len) { ovl_done(0, 0xfc); return; }
         if (len == 2048u) RK_KEEP(dst | 0x20000000u);      /* before the master is told: the copy must be the disc bytes */
 #ifdef MVC_ROMD_PIECE
+#if MVC_RK_ARENA
+        else if (UNCACHED(mvc_romd_keep)) { rk_store(sec, dst, 0, 2048u); rk_store(sec + 1u, dst + 2048u, 0, 2048u); }
+#else
         else if (UNCACHED(mvc_romd_keep) >= 2u) { rk_store(sec, dst | 0x20000000u); rk_store(sec + 1u, (dst | 0x20000000u) + 2048u); }
+#endif
 #endif
         ovl_done(1, 0); return;
     }
@@ -3952,7 +4149,7 @@ static u8 ovl_hdr[4096] __attribute__((aligned(4)));
 #endif
 extern volatile u32 sat_ovl_opxa;
 #ifdef MVC_OVL_KEEP
-#include "ovl_keep_final.h"
+#include "keep9.h"
 #ifdef MVC_OVL_RUN
 #include "ovl_run.h"
 #endif

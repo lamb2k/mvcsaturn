@@ -151,6 +151,9 @@ void match_reset(u32 kind, u32 stage)
     {
         u32 sr;
         __asm__ volatile ("stc sr,%0\n\tldc %1,sr" : "=&r"(sr) : "r"(0xf0) : "memory");
+#ifdef HOME_RESET_CUT
+        const u32 same = stage >= 9u || stage == B(0x4113);
+#endif
 #ifdef HOME_STAGE_KEEP      /* the chosen stage goes into the saved setup, so REMATCH, RESTART and the next picker keep it */
         if (stage < 9u) SAVED_STAGE = stage;
         copy(1);
@@ -165,6 +168,9 @@ void match_reset(u32 kind, u32 stage)
         W(0x4104) = 4; mvc_ld_hold();
         mode(8);
         practice_start();
+#ifdef HOME_RESET_CUT      /* the stage stays: black until the new fight stands whole (sat_gfx.c, MVC_RESET_CUT). With another stage NOW LOADING has to be seen; a replay loop (3) starts over every few seconds, there no black. The mark is the clock of the pictures (mvc_upd, MVC_UPD_CLOCK), which a tape does not set back; 0x448a is another count, with it the black ended after four pictures (n3) */
+        { extern u32 mvc_rcut; extern volatile u8 home_tape; extern volatile u16 mvc_upd; if (same && home_tape != 3u) *(volatile u32 *)((u32)&mvc_rcut | 0x20000000u) = 0x10000u | mvc_upd; }
+#endif
         __asm__ volatile ("ldc %0,sr" : : "r"(sr) : "memory");
     }
 }
