@@ -92,11 +92,21 @@ static void play_on(void)
 }
 #endif
 extern void f_1254(void);
+#ifdef HOME_LIST_CLEAR
+extern void f_11c2(void);
+#endif
 /* The shared reset. stage: 0..8, or 255 for the stage of the match. */
 void match_reset(u32 kind, u32 stage)
 {
-    static void (*const clear[])(void) = {f_248da, f_25dd6, f_25e7c, f_26010, f_261c6, f_2634a, f_9c4c, f_1254};     /* f_1254: the fixed sprite lists, which the stage card empties before a fight in the arcade (0xba66); without it 3 HIT or FIRST ATTACK stay */
+    static void (*const clear[])(void) = {f_248da, f_25dd6, f_25e7c, f_26010, f_261c6, f_2634a, f_9c4c, f_1254
+#ifdef HOME_LIST_CLEAR      /* the arcade's own: empties both sprite lists, one field between them. The first list of the new fight could be handed over half written, and behind its first sprites stood the old fight's */
+        , f_11c2
+#endif
+        };     /* f_1254: the fixed sprite lists, which the stage card empties before a fight in the arcade (0xba66); without it 3 HIT or FIRST ATTACK stay */
     unsigned i;
+#ifdef HOME_LOOP_ASK      /* CHANGE TEAM stays in the fight's mode for 176 fields: a loop that ran out there asked for a rematch, and the fight came back in place of the select screen */
+    { extern volatile u8 home_tape; home_tape = 0; match_req = 0; }
+#endif
     match_trace[kind]++; match_trace[6] = kind;
     if (match_open) match_open = 2;
     B(0x4117) = 0;
@@ -133,12 +143,21 @@ void match_reset(u32 kind, u32 stage)
         mode(0x18);
         return;
     }
+#ifdef HOME_LIST_CLEAR
+    wait(1);                            /* f_11c2 has waited the first field */
+#else
     wait(2);                            /* the black picture is up and the last objects are gone */
+#endif
     {
         u32 sr;
         __asm__ volatile ("stc sr,%0\n\tldc %1,sr" : "=&r"(sr) : "r"(0xf0) : "memory");
+#ifdef HOME_STAGE_KEEP      /* the chosen stage goes into the saved setup, so REMATCH, RESTART and the next picker keep it */
+        if (stage < 9u) SAVED_STAGE = stage;
+        copy(1);
+#else
         copy(1);
         if (stage < 9u) B(0x4113) = stage;
+#endif
         /* A normal match arms the fight start hold by passing the stage card. Show the loader's own hold function the same
          * two steps here, where nothing else can see them: the first fight frame then waits until every file, code group
          * and sound of this match is in. */

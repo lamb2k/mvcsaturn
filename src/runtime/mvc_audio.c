@@ -323,6 +323,24 @@ static void cd_level(unsigned level)
 #ifdef MVC_AUDIO_STREAM
 volatile u32 mvc_audio_sstat[32] __attribute__((section(".lwbss")));   /* low RAM: the harness reads it. 0 state, 1 starts, 2 steps, 3 sectors, 4 opens, 5 loops, 6 underrun events, 7 underrun calls, 8 min margin (signed, samples), 9 refills later than 8 vblanks, 10 CA last, 11 CA units seen, 12 wtot, 13 rpos by clock, 14 spare, 15 prefill vblanks, 16 stops, 17 header errors, 18 open failures, 19 longest wait for a refill (vblanks), 20 last read result, 21 key ons, 22 id, 23 spare */
 static int str_known(unsigned id);
+#ifndef MVC_STR_JINGLE
+#define MVC_STR_JINGLE 0                   /* 1: two short pieces come as a stream too: 03 (HERE COMES A NEW CHALLENGER, in a fight) and 05 (the win quote). Their files MUS03.BIN and MUS05.BIN end in a loop of silence */
+#endif
+#if MVC_STR_JINGLE
+#define JINGLE(id) ((id) == 3u || (id) == 5u)
+#if MVC_STR_JINGLE >= 4      /* str_id holds only what str_known took: 0, 3, 5 or 9 and more */
+#define JINGLES (str_id < 9u)            /* where str_id is not 0 */
+#define JINGLES0 ((u8)(str_id - 1u) < 8u)
+#else
+#define JINGLES JINGLE(str_id)
+#define JINGLES0 JINGLE(str_id)
+#endif
+volatile u8 mvc_audio_pri;                 /* slave: 1 while such a piece is asked for and not yet heard: the slave's own loads may let it go first (with a time limit of their own) */
+#else
+#define JINGLE(id) 0
+#define JINGLES 0
+#define JINGLES0 0
+#endif
 static u8 str_id, str_on;
 static void str_stop(void);
 #endif
@@ -331,7 +349,7 @@ static int music_start(unsigned id)
     u32 i;
 #ifdef MVC_AUDIO_STREAM
     mvc_audio_sstat[26 + (mvc_audio_sstat[25]++ & 3u)] = id | ((u32)mvc_audio_music_block << 8) | (str_known(id) << 12);     /* diagnostic: the last four music commands that reached the slave: id, music block, known */
-    if (mvc_audio_music_block == 2u) {                 /* in a fight (lane music2): the stage music is streamed, nothing else plays */
+    if (mvc_audio_music_block == 2u || (JINGLE(id) && !mvc_audio_music_block)) {                 /* in a fight (lane music2): the stage music is streamed, nothing else plays */
         if (!mvc_audio_nomusic && str_known(id)) { if (str_on || str_id) str_stop(); str_id = (u8)id; mvc_audio_stats.music_started++; }
         else mvc_audio_stats.music_dropped++;
         return 1;
@@ -518,23 +536,67 @@ static long cache_alloc(u32 clip, u32 size)
 {
     u32 start, end, i, a, b;
     int slot = -1;
+#if defined(MVC_CACHE_SKIP_BUSY) && MVC_CACHE_SKIP_BUSY
+    int wrapped = 0;
+    /* Samples come from a 16-bit count. Require a whole SCSP word. */
+    if (size - 1u >= (cache_bytes & ~1UL)) goto wait;
+    b = size = (size + 1) & ~1UL;
+    start = cache_next;
+    /* Endpoints increase strictly on each pass. A busy range excludes all
+       candidate starts up to its end. Wrap once and stop at the old cursor. */
+    for (;;) {
+        if (start > cache_bytes - size) {
+            if (wrapped) goto wait;
+            wrapped = 1;
+            start = 0;
+        }
+        if (wrapped && start >= cache_next) goto wait;
+        a = cache_base + start;
+        for (i = 0; i < CACHE_SLOTS; i++) {
+            const CacheEnt *e = &cache_ent[i];
+            if (ent_overlaps(e, a, b) && clip_playing(e->clip)) {
+                start = e->addr + e->size - cache_base;
+                break;
+            }
+        }
+        if (i == CACHE_SLOTS) break;
+    }
+    end = start + size;
+#else
     size = (size + 1) & ~1UL;
     start = cache_next;
     if (start + size > cache_bytes) start = 0;
     end = start + size; a = cache_base + start; b = size;
     for (i = 0; i < CACHE_SLOTS; i++)
         if (ent_overlaps(&cache_ent[i], a, b) && clip_playing(cache_ent[i].clip)) { mvc_audio_stats.cache_wait++; return -1; }
+#endif
     for (i = 0; i < CACHE_SLOTS; i++)
         if (ent_overlaps(&cache_ent[i], a, b)) { S->clip_addr[cache_ent[i].clip] = 0; cache_ent[i].size = 0; }
     for (i = 0; i < CACHE_SLOTS; i++) if (!cache_ent[i].size) { slot = (int)i; break; }
     if (slot < 0) {                                    /* all entries used by tiny clips: reuse the next in turn unless still playing */
+#if defined(MVC_CACHE_SKIP_BUSY) && MVC_CACHE_SKIP_BUSY
+        i = cache_rr;
+        do {
+            slot = (int)i;
+            if (++i == CACHE_SLOTS) i = 0;
+            if (!clip_playing(cache_ent[slot].clip)) break;
+            if (i == cache_rr) goto wait;
+        } while (1);
+        cache_rr = (u8)i;
+#else
         slot = cache_rr; if (++cache_rr >= CACHE_SLOTS) cache_rr = 0;
         if (clip_playing(cache_ent[slot].clip)) { mvc_audio_stats.cache_wait++; return -1; }
+#endif
         S->clip_addr[cache_ent[slot].clip] = 0;
     }
     cache_ent[slot].clip = (u16)clip; cache_ent[slot].addr = a; cache_ent[slot].size = size;
     cache_next = end;
     return (long)a;
+#if defined(MVC_CACHE_SKIP_BUSY) && MVC_CACHE_SKIP_BUSY
+wait:
+    mvc_audio_stats.cache_wait++;
+    return -1;
+#endif
 }
 /* The table comes from the disc file SNDTAB.BIN into the top of SCSP RAM, read in pieces through the slave's bounce buffer (one disc step, at boot). */
 static u8 tab_tries;
@@ -596,6 +658,14 @@ static int step_demand(const MvcAudioDisc *d)
         u32 c = S->req[i], f, off, samples, s0, s1, n, k, piece, bsec = bounce_bytes / 2048u;
         long addr;
         char name[16];
+#if defined(MVC_DEMAND_RESUME) && defined(MVC_RESUME_IDENTITY) && MVC_RESUME_IDENTITY
+        /* The master can cancel or replace a request between dem_first()
+           and this snapshot. Never lend its partial read to another clip. */
+        if (dem_k && c != dem_c) {
+            cache_forget(dem_c);
+            dem_k = 0;
+        }
+#endif
         if (c == NOCLIP) continue;
         if (S->clip_addr[c]) { S->req[i] = NOCLIP; continue; }
         f = clip_file(cp(c)); off = clip_offset(cp(c)); samples = be16(cp(c)->samples);
@@ -729,7 +799,7 @@ static volatile u16 test_mslc;
 #endif
 static u8 str_open;                       /* the stream's file is open (str_id and str_on are declared above music_start) */
 static u32 str_pitch, str_ls, str_end, str_rate, str_fpos, str_wtot, str_vb0, str_t0, str_last_step, str_ur_last, str_need_vb, str_ca_units, str_ca_last;
-static int str_known(unsigned id) { return id >= 0x09u && id <= 0x2eu; }     /* the stage tracks of the game (the h1 stage 0 fight asks for 0x12, k01 stage 1 for 0x1c): every looping track has a file MUSxx.BIN; a missing file is counted and the music stays off */
+static int str_known(unsigned id) { return (id >= 0x09u && id <= 0x2eu) || JINGLE(id); }     /* the stage tracks of the game (the h1 stage 0 fight asks for 0x12, k01 stage 1 for 0x1c): every looping track has a file MUSxx.BIN; a missing file is counted and the music stays off */
 static void str_stop(void)
 {
     if (str_on || str_id) mvc_audio_sstat[16]++;
@@ -833,6 +903,9 @@ static void str_commit(const MvcAudioDisc *d, u32 n, u32 secs, u32 space)       
         if (g > 8u) mvc_audio_sstat[9]++;
         str_need_vb = 0;
     }
+#if MVC_STR_JINGLE >= 4                    /* 03 and 05: the voice has no loop bit and ends at what is loaded so far; every read moves the end on. If the loads take the drive, the tune ends early and nothing old from the ring is heard (m7e: half a second of the stage music) */
+    if (JINGLES) { SLOT(STR_SLOT, 0x06) = (u16)str_wtot; SLOT(STR_SLOT, 0x00) = (u16)(SLOT(STR_SLOT, 0x00) & ~(KEY_EXECUTE | LOOP_NORMAL)); }
+#endif
 }
 /* one disc step of the stream: returns 1 when the disc was used */
 /* Called solely from a synchronous one-sector ROMD fill after a positive
@@ -898,7 +971,7 @@ static int str_step(const MvcAudioDisc *d, unsigned flags)
 #endif
     if (!str_on && !str_id) return 0;
     if (!(flags & MVC_SVC_SLAVEIDLE) || !(flags & MVC_SVC_IDLE)) return 0;
-    if (!str_on && !(flags & MVC_SVC_FIGHT)) return 0;                 /* the stream starts after the fight start hold */
+    if (!str_on && !(flags & MVC_SVC_FIGHT) && !JINGLES) return 0;                 /* the stream starts after the fight start hold */
 #ifdef MVC_AUDIO_NW
     if (str_pend) {                                                     /* a refill is on its way: one poll a call (the sectors that arrived are moved) */
         long r = d->nwpoll();
@@ -924,7 +997,11 @@ static int str_step(const MvcAudioDisc *d, unsigned flags)
             if (floor >= rpos + STR_MARGIN) rpos = floor;
             lim = (rpos > STR_MARGIN ? rpos - STR_MARGIN : 0) + STR_RING;
             space = lim > str_wtot ? lim - str_wtot : 0;
+#if MVC_STR_JINGLE >= 4
+            if (space < STR_REFILL || (JINGLES && str_wtot >= str_ls)) { str_need_vb = 0; return 0; }
+#else
             if (space < STR_REFILL) { str_need_vb = 0; return 0; }
+#endif
         } else space = STR_PRE > str_wtot ? STR_PRE - str_wtot : 0;
         if (!str_need_vb) str_need_vb = VB;
     }
@@ -1102,7 +1179,7 @@ static void slave_frame(u32 frames)
     mvc_audio_stats.cd_hist[mvc_audio_stats.frames & 7u] = CD_CR1;
     cd_level(fade_level >> 13);
 #ifdef MVC_AUDIO_STREAM
-    if ((str_on || str_id) && mvc_audio_music_block != 2u) str_stop();
+    if ((str_on || str_id) && mvc_audio_music_block != 2u && !(JINGLES && !mvc_audio_music_block)) str_stop();
 #endif
     if (mvc_audio_music_block && (music_want || cd_audio)) music_stop();       /* the VS card and the fight start: the drive belongs to the loads */
     if (busy_now) { idle_frames = 0; busy_now = 0; } else idle_frames += frames;
@@ -1199,6 +1276,13 @@ static int service_body(const MvcAudioDisc *d, unsigned flags)
 int mvc_audio_service(const MvcAudioDisc *d, unsigned flags)
 {
     int used = service_body(d, flags);
+#if MVC_STR_JINGLE
+#if MVC_STR_JINGLE >= 4
+    mvc_audio_pri = JINGLES0 && (str_on != 2 || str_wtot < str_ls);     /* art's loader limits how long the wish counts */
+#else
+    mvc_audio_pri = JINGLES0 && str_on != 2;
+#endif
+#endif
     mvc_audio_more = !S->tab_ready ? tab_tries < 3u : (S->match_loading || req_pending() || music_want || cd_audio || cd_want || S->mus_r != S->mus_w
 #ifdef MVC_AUDIO_STREAM
         || str_on || str_id

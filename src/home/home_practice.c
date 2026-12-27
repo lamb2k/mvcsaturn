@@ -62,7 +62,11 @@ u32 practice_tape(u32 raw)
         const u16 u = W(0x448a);      /* updates since the reset, counted as each begins (as tape_trace[0], which counts later in the update) */
         while (u >= left) {          /* left: updates covered by the runs up to at_run */
             if (at_run == used) {
+#ifdef HOME_LOOP_ASK      /* the end of a loop never replaces what the player has just picked in the pause menu */
+                if (home_tape == TAPE_LOOP && !match_req) { tape_next = TAPE_LOOP; match_req = MATCH_REMATCH; }
+#else
                 if (home_tape == TAPE_LOOP) { tape_next = TAPE_LOOP; match_req = MATCH_REMATCH; }
+#endif
                 home_tape = TAPE_OFF;
                 break;
             }

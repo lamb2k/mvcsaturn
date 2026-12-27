@@ -118,12 +118,15 @@ extern volatile u8 mvc_plot_cost;
 #endif
 volatile u32 mvc_cad_lax __attribute__((section(".keep_lw.on"))) = MVC_CAD_LAX_START;
 static u32 cad_lax_seen __attribute__((section(".keep_lw.on"))) = 0;
+#ifndef MVC_CAD_LAX_MAX         /* the most good pictures asked for before the return to 60 (each early fall back doubles the number): 60 = as before, 16 = measured in fights */
+#define MVC_CAD_LAX_MAX 60u
+#endif
 static void cad_rule(void)
 {
     u32 on = UNCACHED(mvc_cad_lax);
     if (on == cad_lax_seen) return;
     cad_lax_seen = on;
-    cad.p_down = on ? 16u : CAD_DOWN; cad.p_up_pics = on ? 8u : CAD_UP_PICS; cad.p_need_max = on ? 60u : CAD_NEED_MAX; cad.need = cad.p_up_pics;
+    cad.p_down = on ? 16u : CAD_DOWN; cad.p_up_pics = on ? 8u : CAD_UP_PICS; cad.p_need_max = on ? MVC_CAD_LAX_MAX : CAD_NEED_MAX; cad.need = cad.p_up_pics;
     *(volatile u8 *)((u32)&mvc_plot_cost | 0x20000000u) = (u8)(on != 0);
 }
 #endif
@@ -1360,6 +1363,9 @@ static int fetch(U first,U count,B *dest){
  store_get(first,count,dest);return 1;
 }
 static void emit(U addr,const B *src){v2_vram_copy(addr,src,128);}
+#if MVC_MUS_FIRST
+__attribute__((optimize("Os")))
+#endif
 static void release_title(void){
  title.status=0;
  if(st.id==256){st_restart(0xffff);chr_unwait();}
@@ -2328,7 +2334,12 @@ static void plan_tick(u32 mode)
     wq_use = wq_team ? wq_team : wq_pred_ok;
     /* the game sets the stage card number about 80 game frames before the stage byte: stage 0 is only trusted once the card has been up for 100 frames */
 #if MVC_MAP_ART
-    stage_ok = SNAP_ST[1] != 0 || ((snap_gf - (mode == 4 && ((snap_gf - map_gf0) & 0xffffu) < 100u ? map_gf0 : card_gf0)) & 0xffffu) >= 100u;      /* the card number can stay the same from map to map: the 100 frames also count from the start of the map */
+#if MVC_AGE_WRAP      /* off by default: the ages are 16 bits: 65,536 updates after the last stage card the age read 0 again, and on stage 0 the stage's own sprites (MX40) were given back in the middle of a fight for 100 updates. In a fight a stage once trusted stays so */
+#define STAGE_KEPT (stage_ok & mode >> 3) ||
+#else
+#define STAGE_KEPT
+#endif
+    stage_ok = SNAP_ST[1] != 0 || STAGE_KEPT ((snap_gf - (mode == 4 && ((snap_gf - map_gf0) & 0xffffu) < 100u ? map_gf0 : card_gf0)) & 0xffffu) >= 100u;      /* the card number can stay the same from map to map: the 100 frames also count from the start of the map */
 #else
     stage_ok = SNAP_ST[1] != 0 || ((snap_gf - card_gf0) & 0xffffu) >= 100u;
 #endif
@@ -2525,12 +2536,45 @@ COLD_LW static u32 at_ahead(u32 want)
 }
 #endif
 #if MVC_CLEAN_CUT
+#if MVC_SEL_BACK
+__attribute__((optimize("Os")))
+#endif
 static __attribute__((noinline)) int map_ahead(u32 mode)      /* 1: the map pack is in the store (its chunks can be built), 0: nothing to do, -1: the disc has been used */
 {
+#if MVC_SEL_BACK      /* lane art, off by default: also while MX32 is asked for behind HERE COMES (mode 8) and CONTINUE? (16) */
+    if ((mode == 12u && sp_stage != 0x103u) || (st.id == 0x101u ? st.fail : pool_free_pages() < 34u && !(mode == 8u || !evict_loser()))) return 0;      /* in the fight nobody has lost yet */
+#else
     if (mode != 12u || sp_stage != 0x103u || (st.id == 0x101u ? st.fail : pool_free_pages() < 34u && !evict_loser())) return 0;
+#endif
     if (st.id != 0x101u) st_restart(0x101u);
     if (st.secs && st.have >= st.secs) return 1;
     st_produce(); return -1;
+}
+#endif
+#if MVC_SEL_BACK      /* lane art, off by default (with MVC_SEL_CUT): the background of the select screen (SC01, 46 sectors) goes into the store behind HERE COMES, the quote or CONTINUE?, before the 160 fields of MX32; it came last, from the first picture of the select screen on: 100 fields of black. With a file in work and the wanted pack in the store, the pack is whole: it needs no disc, MX32 stays open and goes on after it */
+#endif
+#if MVC_SEL_BACK || MVC_MUS_FIRST
+#define SEL_NOWHY 1
+#else
+#define SEL_NOWHY 0
+#endif
+#if MVC_MUS_FIRST      /* lane art, off by default: speed's stream asks (mvc_audio_pri, written by the slave's own driver) for the disc until the first piece of the challenger's or the win quote's music is in: files that can wait are not opened, at most 40 fields from the first sight, then the loads go on; counted anew only after it was 0 */
+extern volatile u8 mvc_audio_pri;
+static u16 mus_t __attribute__((section(".lwbss")));
+static __attribute__((noinline, optimize("Os"))) u32 mus_wait(void)
+{
+    u32 v = UNCACHED(sat_dbg.vblanks);
+    if (!mvc_audio_pri) { mus_t = 0; return 0; }
+    if (!mus_t) mus_t = (u16)((v - 1u) | 1u);
+    if (SNAP_ST[0] < 8u || UNCACHED(sat_ld_hold_on) || (u16)(v - mus_t) >= 40u) return 0;
+    {      /* MX32 can wait, and behind it (a join) the pieces of the map, which it holds too. Alone the pieces go first: one player who skipped the quote saw the map without its heading, they came 60 to 115 fields later */
+        u32 i, n = 0;
+        for (i = 0; i < NCHR; i++) {
+            if (chr[i].reg == REG_CV) { if (chr[i].state) n |= 2u; }
+            else if (chr[i].state == 1 && !chr[i].wait) { if (chr[i].reg - REG_MAP0 > 11u) return 2; n |= 1u; }
+        }
+        return n == 1u ? 2u : 1u;
+    }
 }
 #endif
 static void disc_tick(u32 want, u32 mode, u32 stage)
@@ -2559,14 +2603,20 @@ static void disc_tick(u32 want, u32 mode, u32 stage)
     }
     chr_open_step();
     if (want != 0xffffu && want != sp_stage && want != sp_failed) {
-#if MVC_SEL_AHEAD      /* off by default: the select art is nearly in when the select screen starts (a continue accepted at once, a challenger): it is finished first, at most 65 fields. The background threw the read away and it began again: 200 fields without pictures */
+#if MVC_SEL_BACK
+        if (cj.slot >= 0 && (mode != 4u || st.id != want)) {
+            if (mode == 4u && chr[cj.slot].reg == REG_CV && cj.secs - cj.have <= 96u) { chr_step((u32)cj.slot); return; }
+            chr_abort();
+        }
+#elif MVC_SEL_AHEAD      /* off by default: the select art is nearly in when the select screen starts (a continue accepted at once, a challenger): it is finished first, at most 65 fields. The background threw the read away and it began again: 200 fields without pictures */
         if (mode == 4u && cj.slot >= 0 && chr[cj.slot].reg == REG_CV && cj.secs - cj.have <= 96u) { chr_step((u32)cj.slot); return; }
 #endif
 #ifdef SAT_CHRKEEP      /* lane disc3 (95): all gates clean with it on, but the Yaba k01 art check showed 226 missing tile codes in 2 of 5 pre-merge runs (0 of 16 on main, 0 of 5 merged) that could not be tied to the fight state: lands OFF, the coordinator decides */
         /* lane disc2 (93): a character file in work is not thrown away while the game is held (VS card and fight start holds): nobody looks at the picture, and the abort restarted the file from its first sector after the pack (k01 with the placed region groups: reg 9, 150 vblanks more hold). It is finished first, the pack follows. */
         if (cj.slot >= 0 && UNCACHED(sat_ld_hold_on)) { chr_step((u32)cj.slot); return; }
 #endif
-#ifdef SAT_KEEP_ART_DURING_STAGED_UNPACK
+#if MVC_SEL_BACK
+#elif defined(SAT_KEEP_ART_DURING_STAGED_UNPACK)
         /* A fully staged background uses the store and VDP2 only. Keep the
            fighter's allocation and cursor while those chunks are unpacked. */
         if (cj.slot >= 0 && !(sat_keep_art_during_staged_unpack && mode == 8u &&
@@ -2589,6 +2639,13 @@ static void disc_tick(u32 want, u32 mode, u32 stage)
     if (cj.slot >= 0) { chr_step((u32)cj.slot); return; }
 #if defined(ROMDEMAND) && defined(ROM_HOLD_FILES)
     if (UNCACHED(sat_rom_hold)) return;     /* old rule (lane permatch): no new file while the master prefetches ROM pieces. Not needed since a ROM load suspends the open file and resumes it (disc_suspend). */
+#endif
+#if MVC_MUS_FIRST
+    i = mus_wait(); if (i == 1u) return;      /* 1: only files that can wait are asked for; 2: another one is, the ordinary order goes on for it */
+    if (!i)
+#endif
+#if MVC_SEL_BACK
+    if (mode >= 8u && chr_slot(REG_CV) < NCHR && (st.id == 0x101u || pool_free_pages() >= 148u) && map_ahead(mode) < 0) return;      /* only with room for both (MX32 124 pages, SC01 24): in the win quote the store took the room, MX32 was refused until the select screen and the big faces came 125 fields later */
 #endif
     for (i = 0; i < NCHR; i++) if (chr[i].state == 1 && !chr[i].wait && ((chr[i].prio + 2u) & 15u) < best) { best = (chr[i].prio + 2u) & 15u; bs = i; }      /* the pose pieces (14, 15) first: 2 to 10 sectors for a picture 23 frames away, a fighter file before them holds the disc for two seconds */
 #if MVC_MAP_ART
@@ -2750,7 +2807,7 @@ static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) void quote
     if (!white_page()) { if (!white_on) return; white_on = 0; }
     else {
         if (!white_on) { white_on = 1; white_vb = (u16)(UNCACHED(sat_dbg.vblanks) - 7u); }      /* white_late's limit is 12 */
-        if (white_on == 1u && !white_late()) { spr_pri(0); *(volatile u16 *)(V2VRAM + 0x7fffc) = 0xffffu; sat_v2l_write(&v2l, 0xf6, 0x0700u); sat_v2l_write(&v2l, 0x20, 0); sat_v2l_write(&v2l, 0xae, 0xfffeu); return; }
+        if (white_on == 1u && !white_late()) { spr_pri(0); *(volatile u16 *)(V2VRAM + 0x7fffc) = 0xffffu; sat_v2l_write(&v2l, 0x20, 0); sat_v2l_write(&v2l, 0xae, 0xfffeu); return; }
         white_on = 2; sat_v2l_write(&v2l, 0x90, 80); sat_v2l_write(&v2l, 0x20, 7);
     }
     spr_pri(0x0606u); sat_v2l_write(&v2l, 0xae, 0xffffu);
@@ -2927,6 +2984,9 @@ static void snd_poll(u32 idle)
     if (st.open || cj.open || UNCACHED(sat_ovl_req)) f = 0;
     if (UNCACHED(sat_load_idle)) { if (!snd_idle_on) { snd_idle_on = 1; snd_idle_since = v; } } else snd_idle_on = 0;
     if (f & MVC_SVC_DISC) {
+#if MVC_MUS_FIRST
+        if (mvc_audio_pri) f |= MVC_SVC_IDLE; else
+#endif
         if (snd_idle_on && (m >= 8u && !UNCACHED(sat_ld_hold_on) ? 1 : (v - snd_idle_since) >= sat_snd_idle_n)) f |= MVC_SVC_IDLE;
     }
     if (idle) f |= MVC_SVC_SLAVEIDLE;     /* lane music2 (104): called from the slave's idle loop, between pictures (the music stream refills only there) */
@@ -2980,7 +3040,7 @@ static void load_service(u32 mode, u32 stage, u32 want)
                 if (sat_hwhy2[9] < 6u && (sat_hwhy2[0] == 1u || sat_dbg.vblanks - sat_hwhy2[63] >= 24u)) { u32 ix = 10u + 7u * sat_hwhy2[9]++, q, cs = 0, r0 = 0, r1 = 0, r2 = 0; sat_hwhy2[63] = sat_dbg.vblanks; for (q = 0; q < NCHR && q < 8u; q++) cs |= (u32)(chr[q].state & 7u | (chr[q].wait ? 8u : 0u)) << (4 * q); for (q = 0; q < 4u; q++) { r0 |= (u32)(chr[q].reg & 0xffu) << (8 * q); r1 |= (u32)(chr[4 + q].reg & 0xffu) << (8 * q); } r2 = (u32)(chr[8].reg & 0xffu) | (u32)(chr[9].reg & 0xffu) << 8; sat_hwhy2[ix] = m | (UNCACHED(sat_ovl_req) & 3u) << 8 | sat_dbg.vblanks << 16; sat_hwhy2[ix + 1] = st.id | st.have << 16; sat_hwhy2[ix + 2] = ((u32)cj.slot & 0xffu) | cj.have << 8; sat_hwhy2[ix + 3] = cs; sat_hwhy2[ix + 4] = r0; sat_hwhy2[ix + 5] = r1; sat_hwhy2[ix + 6] = r2; }
             }
 #endif
-            if (pend && mode == 4) {    /* lane align2 (RUNTIME 73): why the slave is not idle at the select and VS screens: [0] cause bits of the last picture (1 character wanted, 2 file open, 4 file suspended, 8 pack in the layers, 16 pack wanted, 32 stage store not complete), [1] pictures with a cause, [2] the causes seen, [3] file id | have << 16, [4] secs | wanted << 16, [5] character slot states (4 bits each) | cj.slot << 28 */
+            if (!SEL_NOWHY && pend && mode == 4) {    /* lane align2 (RUNTIME 73): why the slave is not idle at the select and VS screens: [0] cause bits of the last picture (1 character wanted, 2 file open, 4 file suspended, 8 pack in the layers, 16 pack wanted, 32 stage store not complete), [1] pictures with a cause, [2] the causes seen, [3] file id | have << 16, [4] secs | wanted << 16, [5] character slot states (4 bits each) | cj.slot << 28 */
                 u32 m = c0 | c1 << 1 | c2 << 2 | c3 << 3 | c4 << 4 | c5 << 5, q, cs = 0;
                 for (q = 0; q < NCHR && q < 8; q++) cs |= (u32)(chr[q].state & 7u | (chr[q].wait ? 8u : 0u)) << (4 * q);
                 sat_ld_why[0] = m; sat_ld_why[1]++; sat_ld_why[2] |= m; sat_ld_why[3] = st.id | st.have << 16; sat_ld_why[4] = st.secs | want << 16; sat_ld_why[5] = cs; sat_ld_why[6] = (u32)cj.slot; sat_ld_why[7] = (u32)SNAP_ST[1] | (u32)st_np << 8 | (u32)sp_stage << 16;
@@ -3046,7 +3106,24 @@ __attribute__((noinline, optimize("Os"), section(".blk_a"))) u32 mvc_ld_hold(voi
 }
 #endif
 #if MVC_CLEAN_CUT && MVC_MAP_ART
+#if MVC_SEL_CUT      /* lane art, off by default: also the select screen (mode 4) after a fight or the win quote (pack 0x103). The game has thrown its sprites away and draws new ones, but the old background stood until the new pack was read, 9 to 40 fields (HERE COMES without its words, the quote without its portraits, torn at the end). The arcade (MAME) is black from the second frame of the mode: here black, layers and sprites, from its first picture to the first whole one. The title (0x100) stays as it is */
+#if MVC_SEL_BACK      /* the diagnostic of the select wait left the room here */
+static __attribute__((noinline, optimize("Os"))) u32 res_cut(u32 mode)
+#else
+static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) u32 res_cut(u32 mode)
+#endif
+{
+    if (mode == 4u ? sp_stage >= 12u && sp_stage != 0x103u : (mode != 28u && mode != 12u) || sp_stage >= 12u) return 0;
+    if (mode == 4u) SNAP_PAL[0xbff] = 0;      /* the back colour can still be the brown of HERE COMES */
+    cut_now();
+#if MVC_SEL_BACK
+    if (mode != map_mode) { map_cv(mode); return 2; }      /* the first picture of the mode only cuts: with the pack in the store the loads would write over the picture still on the screen */
+#endif
+    return 1;
+}
+#else
 static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) u32 res_cut(u32 mode) { if ((mode != 28u && mode != 12u) || sp_stage >= 12u) return 0; cut_now(); return 1; }
+#endif
 #endif
 static void scroll_frame(void)
 {
@@ -3064,7 +3141,14 @@ static void scroll_frame(void)
 #if MVC_CLEAN_CUT && MVC_MAP_ART
         /* the results screen of a fight goes to black at one vblank. The game clears its maps and objects over the first frames of modes 12 and 28 (black from frame 2 or 6 on), a picture here stands up to 16 fields, and a cleared map is more cells than the queue of the names holds, so a part reaches VRAM before its picture: a half
            cleared map broke the stage under the picture still on the screen (the city half gone, 5 to 20 fields). Now the first picture of the mode writes no cells and puts everything off (cut_show brings the sprites back if no pack comes) */
+#if MVC_SEL_CUT
+        if (mode != 8u) rc = res_cut(mode);
+#else
         if (mode >= 12u) rc = res_cut(mode);      /* res_cut is in low RAM: never called in a fight */
+#endif
+#endif
+#if MVC_SEL_BACK
+        if (rc < 2u)
 #endif
         load_service(mode, stage, want);
         SND_POLL();

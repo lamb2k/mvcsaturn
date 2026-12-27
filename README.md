@@ -6,12 +6,12 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 
 *Cover mock-up for this fan project, not an official product. The artwork and logos belong to Capcom, Marvel and Sega.*
 
-**There is no public release yet.** The game is playable from start to finish in test builds; the newest is M6. This page
+**There is no public release yet.** The game is playable from start to finish in test builds; the newest is M7. This page
 shows where it stands.
 
 ![Arcade fight](docs/images/fight.jpg)
 
-[Test videos](https://github.com/lamb2k/mvcsaturn/releases/tag/early-demos-1) | [For testers](docs/TESTING.md) | [Notes on the M6 test build](docs/M6_NOTES.md)
+[Test videos](https://github.com/lamb2k/mvcsaturn/releases/tag/early-demos-1) | [For testers](docs/TESTING.md) | [Notes on the M7 test build](docs/M7_NOTES.md)
 
 - **What works:** the whole arcade game with all fighters and helpers, Onslaught, endings and credits, music and
   sound.
@@ -66,7 +66,7 @@ The general tools for porting CPS2 games to the Saturn live in their own repo,
 
 ## For developers
 
-`src/` is the state of the M6 test build. The sources don't build on their own yet, because the parts that come from the
+`src/` is the state of the M7 test build. The sources don't build on their own yet, because the parts that come from the
 game are left out.
 
 | Folder | Contents |
