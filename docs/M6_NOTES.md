@@ -55,6 +55,9 @@ A private test build. Every check was made in the Ymir emulator. Nothing here is
   The M5 disc does this too.
 - After CHANGE STAGE, the new stage stays for one fight only; REMATCH and
   RESTART go back to the one before. The M5 disc does this too.
+- In PRACTICE, choosing CHARACTER SELECT while a replay loop is playing can
+  restart the same fight instead of opening the select screen. Stopping the
+  replay first (PRACTICE SETTINGS, REPLAY) should avoid it.
 - On the mountain stage, after RESTART or REMATCH, the sky can now and then
   sit too low or look torn for an instant, just before the new fight
   appears. We have not seen this on the M5 disc.
