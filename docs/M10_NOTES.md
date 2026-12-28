@@ -31,10 +31,9 @@ On M10 itself:
   ending and the credits to GAME OVER, without a crash. A program played it with
   controller presses only.
 - The game's own demos for one hour (90 demos), without a crash or a freeze.
-- The matchup that once crashed the game, in three games with different starts,
-  each time with the routine behind that crash called 50 times. All three fights
-  ended normally and the next ones started. A fourth such game was still running
-  when M10 was finished.
+- The matchup that once crashed the game, in four games with different starts,
+  each time with the routine behind that crash called 50 times. All four fights
+  ended normally and the next ones started.
 - About 18,000 button presses in fights, none lost. About a quarter of them ran
   on a test disc that differs from M10 in one data file.
 - Torn pictures in fights: none on seven stages, one fight each.
