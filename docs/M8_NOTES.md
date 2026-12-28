@@ -11,10 +11,12 @@ A private test build. Every check was made in the Ymir emulator. Nothing here is
   a second than M7 on average (from 3 fewer to 10 more in single fights),
   and the game lost about a third less time.
 - In some fights the game slowed to a crawl for several seconds, because it
-  kept reading the same piece of program from the disc. In twelve test
-  fights in an emulator this no longer happened. We found this on an earlier
-  test disc and did not measure it on M7. Most fights never had such a
-  stretch. Not tested on a console.
+  kept reading the same piece of program from the disc. This is much rarer
+  now, but not gone: in twelve test fights in an emulator, about 25 minutes,
+  the game ran clearly slow for about 15 seconds in all, in two of the
+  fights. On M7 it was about 80 seconds. Not tested on a console.
+  (Corrected on the evening of 27 December: we first wrote that it no
+  longer happened.)
 - After RESTART and REMATCH, and after RECORD and PLAY in practice, the
   screen now goes black for a moment, and then the new fight is there at
   once with its fighters, its bars and its stage. In our tests it was black
