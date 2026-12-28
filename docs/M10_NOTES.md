@@ -82,6 +82,9 @@ first fights, the long tests above were not repeated on it.
 - In the fight against Onslaught, the music can jump back about four seconds
   once and play that piece again for about a second, while the game loads a
   fighter. On M9 the music ran short at the same place, for a little longer.
+- In rare cases the music stops during a fight and only comes back with the
+  next tune. We found this at four places in more than eight hours of recorded
+  music from several discs; M5 and M6 did it too.
 - In the demo fights after the title, about 3 in 10 sounds didn't play on
   the M5 disc, and there were silent stretches of up to about half a
   minute. We have not counted this again on this disc.
