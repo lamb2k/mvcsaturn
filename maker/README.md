@@ -42,20 +42,52 @@ The finished disc contains the game and a piece of Sega's boot ROM. Please don't
 The game's files and all the music are the same, byte for byte. The loader at the start and the disc's header are
 different: they were written for this tool, so that it needs nothing from Sega's libraries.
 
-## If the screen shows stripes
+## If the start takes long, or the screen shows stripes
 
-At the start, the loader tests a part of the cartridge memory. If a word comes back wrong, it shows coloured bands and
-black and white stripes for 4 seconds, then goes on. If the screen turns red and stays, the start failed. New in M10:
-this also happens when the small file `EE.BIN` was read wrongly. Please photograph both and add the photo to your report.
+**The loader from this tool has never been tried on a real console.** We only know it from emulators and from a model of
+the disc drive on a PC.
+
+- **Loading picture:** on a slow drive the start can take up to about a minute. Please wait two minutes before you switch
+  off, and tell us if it never ends.
+- **Coloured bands and stripes for 4 seconds, then it goes on:** the loader tests a part of the cartridge memory, and a
+  word came back wrong.
+- **Red screen that stays:** the start failed. The screen shows two numbers in turn, as 16 black and white stripes in the
+  lower part. White means 1, black means 0, and the top stripe is the first digit.
+
+Please photograph both numbers and add the photos to your report. You don't have to read them yourself. This is what they
+tell us:
+
+| First number | What it means |
+|---|---|
+| `e001` | The disc couldn't be read at the very start. The second number says why |
+| `0403`, `0503`, `0603`, `0103`, `0203` | The same, but later, while one of the game's files was loading |
+| `0504` | The small file `EE.BIN` was read wrongly |
+
+| Second number, with `e001` or a number ending in 3 | What it means |
+|---|---|
+| `fffb` | The drive didn't deliver the data in time, or reported a read error |
+| `fffa` | The lid is open, there is no disc, or the drive refused a command |
+| `fff9` | The disc drive's controller doesn't answer |
+| `fff8` | Data came, but not what belongs on this disc |
+| `fff7`, `fff6` | The controller answers in another way than we expected. This is very useful to us |
+
+After an error, switch the console off and on again. Closing the lid is not enough.
 
 ## What was tested
 
+All emulator tests ran in Ymir, on a disc built with this version of the tool.
+
 - One full build on one Windows 11 computer: all 224 checksums were right.
-- In the Ymir emulator, the built disc started with three boot ROMs and reached the end of a fight in three cold starts.
-- The long tests in the [notes on M10](../docs/M10_NOTES.md) ran on our own M10 disc, with the other loader. We didn't
-  repeat them on a disc from this tool.
-- The CD music wasn't listened to again on this disc. Its files are the same as in M9, where we checked six of the 66
-  tracks. In Ymir, the first 2 seconds of track 2 were missing.
+- The disc started with three boot ROMs. In five cold starts it reached the end of the first fight.
+- One arcade run went through all eight fights to the credits.
+- In a run of several fights, the music that streams during a fight never ran dry.
+- We compared six of the 66 CD tracks with the sound the emulator played. They matched, except that Ymir leaves out the
+  first 2 seconds of track 2.
+- A damaged cartridge and a damaged `EE.BIN` were both noticed at the start.
+- The loader's reading was also tested on a PC against a model of a slow or faulty disc drive. It never waited forever:
+  a single read that failed ended with an error after 57 seconds at most.
+- The other long tests in the [notes on M10](../docs/M10_NOTES.md) ran on our own M10 disc, with the other loader. We
+  didn't repeat them on a disc from this tool.
 - **Never on a real Saturn.** Whether the disc starts there is open. With a SAROO cartridge, the loader leaves the
   cartridge's own memory timing alone. We tested that rule on a PC only, not with a SAROO.
 - Not tested: other computers, and other versions of Windows, MAME or Python.

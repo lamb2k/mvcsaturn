@@ -30,8 +30,9 @@ enum { CMOK = 1, DRDY = 2, CSCT = 4, ESEL = 0x40, EHST = 0x80, EFLS = 0x200, SCD
 enum { S_BUSY, S_PAUSE, S_STANDBY, S_PLAY, S_SEEK, S_SCAN, S_OPEN, S_NODISC, S_RETRY, S_ERROR, S_FATAL };
 #define FAD0 (CDL_BUG == 11 ? 0u : 150u)     /* frame address of logical sector 0 */
 #define SPIN 400000u         /* reads of HIRQ: far longer than any answer takes */
-#define BEAT_MAX 1200u       /* beats without a new sector before a new try (8 to 20 s) */
-#define TRIES 30             /* a new try after a disturbance counts 1, after a read error or a long silence 6 */
+#define BEAT_MAX 960u        /* beats without a new sector before a new try (6 to 16 s); the third time is an error: at most 48 s and the pauses between */
+#define STAND (3u << (q.soft < 6 ? q.soft : 6))      /* beats the drive may stand still before a new try: 3, 6, 12 ... 192 (1 to 3 s), so a drive that is slow to leave PAUSE or spins up gets its time */
+#define TRIES 30             /* a new try after a disturbance counts 1, after a read error 6, after a long silence 11 */
 #define PER_BEAT 14u         /* commands in one beat: at most 28 in any 6.7 ms; a cautious limit, still to be measured on a console */
 #define NAMES 192
 typedef struct { char n[12]; u32 fad, size; } Entry;
@@ -40,7 +41,7 @@ static u16 ndir;
 static u16 R[4];             /* answer of the last command */
 static u16 beats, ncmd, seen; /* beats counted, commands since the last one, beats step() has looked at */
 static struct { u32 fad, size, secs, pos; u8 open; } f;
-static struct { u32 fad, left; u16 *dest; u16 still, idle, spin; u8 on, tries; u32 dead; long err; } q;     /* the request: next sector wanted, sectors left */
+static struct { u32 fad, left; u16 *dest; u16 still, idle, spin; u8 on, tries, soft; u32 dead; long err; int why; } q;     /* the request: next sector wanted, sectors left */
 static struct { u32 next, end; u8 on; } p;       /* what the drive was told to read: next sector to come out of the buffer, first one not read */
 unsigned short cdl_ahead;
 void (*cdl_tick)(void);
@@ -75,10 +76,10 @@ static int cmd(u16 a, u16 b, u16 c, u16 d, u16 end, u16 clear)
     if (R[0] & 0x8000u) { if (end) flag(end); return 1; }
     return end ? flag(end) : 0;
 }
-static int cmdw(u16 a, u16 b, u16 c, u16 d, u16 end, u16 clear)      /* the same, asked again for up to 60 beats when the block says wait */
+static int cmdw(u16 a, u16 b, u16 c, u16 d, u16 end, u16 clear)      /* the same, asked again for up to 60 beats when the block says wait or refuses */
 {
     u16 t = beats; int r; u32 n;
-    while ((r = cmd(a, b, c, d, end, clear)) == 1 && (u16)(beats - t) < 60u) { for (n = 0; !beat() && ++n < SPIN;) ; if (n >= SPIN) return CDL_DEAD; }
+    while (((r = cmd(a, b, c, d, end, clear)) == 1 || r == CDL_DRIVE) && (u16)(beats - t) < 60u) { for (n = 0; !beat() && ++n < SPIN;) ; if (n >= SPIN) return CDL_DEAD; }
     return r == 1 ? CDL_DRIVE : r;
 }
 static u32 at;               /* where the drive's head is, read with the state */
@@ -97,7 +98,7 @@ static void quiet(void)      /* the drive stops, so that no sector of the old re
     p.on = 0;
     cmdw(0x11ff, 0xffff, 0, 0, 0, 0);                              /* pause */
     if (CDL_BUG != 1 && CDL_BUG != 13)
-        for (t = beats, n = 0; (u16)(beats - t) < 240u && n < SPIN; n++)
+        for (t = beats, n = 0; (u16)(beats - t) < 180u && n < SPIN; n++)
             if (beat()) { n = 0; s = state(); if (s == S_PAUSE || s == S_STANDBY || s == S_ERROR || gone(s)) break; }
 }
 static int play(u32 fad, u32 n)
@@ -117,7 +118,7 @@ static int go(void)          /* the drive reads what the request needs */
 }
 static int again(int weight)
 {
-    if ((q.tries += weight) > TRIES) return CDL_READERR;
+    if ((q.tries += weight) > TRIES) return q.why ? q.why : CDL_READERR;
     p.on = 1; quiet();
     q.still = q.idle = 0;
     return go();
@@ -133,8 +134,8 @@ static int take(u32 n)       /* n sectors from the buffer to the request's place
     }
     if (CDL_BUG != 8 && (cmd(0x0600, 0, 0, 0, 0, 0) < 0 || flag(EHST))) return CDL_DEAD;      /* EHST was cleared at the start: some sources set it with the last word, some with this command */
     if (r) return r;
-    if (CDL_BUG != 8 && ((u32)(R[0] & 0xff) << 16 | R[1]) != c) return CDL_READERR;      /* the block's own count of the words moved */
-    q.dest = d + c; q.left -= n; q.fad += n; p.next += n; q.still = q.idle = 0; q.tries = 0;
+    if (CDL_BUG != 8 && ((u32)(R[0] & 0xff) << 16 | R[1]) != c) return CDL_COUNT;      /* the block's own count of the words moved */
+    q.dest = d + c; q.left -= n; q.fad += n; p.next += n; q.still = q.idle = 0; q.tries = q.soft = 0; q.why = 0;
     if (p.next == p.end) p.on = 0;                                 /* all of it is here: the drive stops by itself */
     return 0;
 }
@@ -145,37 +146,37 @@ static int step(void)        /* 1 all there, 0 on its way, negative error */
     beat(); b = beats != seen; seen = beats;
     if (b) q.dead = 0; else if (++q.dead > SPIN) return CDL_DEAD;
     else if (!(q.dead & 1023u) && (RD(HIRQ) & CMOK)) { (void)RD(CR1); (void)RD(CR2); (void)RD(CR3); (void)RD(CR4); }      /* audio code sends without reading the answer; until it is read there may be no new beat */
-    if ((RD(HIRQ) & CSCT) || q.idle >= 3 || q.spin) {
+    if (b && ++q.still > BEAT_MAX) return (r = again(11)) < 0 ? r : 0;             /* counts on every way through this function, also while the block only says wait or its state cannot be read */
+    if ((RD(HIRQ) & CSCT) || q.idle >= STAND || q.spin) {
         WR(HIRQ, ~CSCT); q.spin = 0;
         if ((r = cmd(0x5100, 0, 0, 0, 0, 0)) < 0) return r;
         if (!r && R[3]) {
             u32 n = R[3] < q.left ? R[3] : q.left;
             r = cmd(0x5400, (u16)(n - 1), 0, 0, 0, 0);             /* the address of the last one: an old sector anywhere before it would shift it */
             if (r < 0 && r != CDL_DEAD) r = 1;
-            if (!r) r = (CDL_BUG < 12 || CDL_BUG == 14) && ((u32)(R[0] & 0xff) << 16 | R[1]) != q.fad + n - 1 ? CDL_READERR : take(n);
-            if (r == CDL_READERR) return again(1) < 0 ? CDL_READERR : 0;
+            if (!r) r = (CDL_BUG < 12 || CDL_BUG == 14) && ((u32)(R[0] & 0xff) << 16 | R[1]) != q.fad + n - 1 ? CDL_ADDRESS : take(n);
+            if (r == CDL_ADDRESS || r == CDL_COUNT) { q.why = r; return (r = again(1)) < 0 ? r : 0; }
             if (r < 0) return r;
             if (r) q.spin = 1;                                     /* the block was not ready: look again without a new flag */
             if (!q.left) return 1;
             if (!r && !p.on) return go();
             return 0;
         }
-        if (q.idle >= 3) return CDL_BUG == 5 ? 0 : again(1) < 0 ? CDL_READERR : 0;
+        if (q.idle >= STAND) { int w = q.soft < 6 ? 1 : 4; q.soft++; return CDL_BUG == 5 ? 0 : (r = again(w)) < 0 ? r : 0; }
     }
     if (!b || (s = state()) < 0) return 0;
     if (gone(s)) return CDL_DRIVE;
-    if (s == S_ERROR && CDL_BUG != 6) return again(6) < 0 ? CDL_READERR : 0;
+    if (s == S_ERROR && CDL_BUG != 6) return (r = again(6)) < 0 ? r : 0;
     if (s == S_PAUSE || s == S_STANDBY) q.idle++;                  /* it stands, and sectors are missing */
     else if (s == S_PLAY) {
         if (at + 8 < q.fad || at > p.end + 8) q.idle++; else q.idle = 0;      /* it plays something else */
     } else q.idle = 0;
-    if (++q.still > BEAT_MAX) return again(6) < 0 ? CDL_READERR : 0;
     return 0;
 }
 static int begin(void *dest, u32 fad, u32 n)
 {
     int r;
-    q.dest = (u16 *)dest; q.fad = fad; q.left = n; q.still = q.idle = 0; q.tries = 0; q.dead = 0; q.err = 0; q.spin = p.on; q.on = 1; seen = beats;
+    q.dest = (u16 *)dest; q.fad = fad; q.left = n; q.still = q.idle = 0; q.tries = q.soft = 0; q.why = 0; q.dead = 0; q.err = 0; q.spin = p.on; q.on = 1; seen = beats;
     if (!n) return 0;
     if ((r = go()) < 0) q.err = r;
     return r;
@@ -251,7 +252,8 @@ long cdl_init(void *sec)
     const u8 *b = (const u8 *)sec;
     u32 lba, end, o; int r, k;
     ndir = 0; f.open = 0; f.secs = 0; q.on = 0; p.on = 0; ncmd = 0;
-    if ((r = cmdw(0x7500, 0, 0, 0, EFLS, 0)) < 0) return r;                    /* stop a file read of the start program */
+    WR(HIRQ, ~EFLS); if ((r = cmdw(0x7500, 0, 0, 0, 0, 0)) < 0) return r;       /* stop a file read of the start program */
+    flag(EFLS);                                                                /* awaited, but without it the start goes on: nothing below needs that file */
     if ((r = cmdw(0x0400, 0, 0, 0x040f, 0, 0)) < 0) return r;                  /* drive settings: standard */
     if ((r = cmdw(0x0600, 0, 0, 0, 0, 0)) < 0) return r;                       /* end a transfer */
     if ((r = cmdw(0x48fc, 0, 0, 0, ESEL, 0)) < 0) return r;                    /* buffer and filters to their start state */

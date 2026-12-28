@@ -63,14 +63,23 @@ known faults below:
 - After a whole arcade game, a demo can stand without its fighters for about
   five seconds.
 
-The tool in [`maker/`](../maker/README.md) built the disc once from nothing. That
-disc has its own loader; its start was tested with three boot ROMs and three
-first fights, the long tests above were not repeated on it.
+The tool in [`maker/`](../maker/README.md) makes a disc with its own loader. That
+disc was built from nothing once, started with three boot ROMs, and went through
+one full arcade game to the credits. The other long tests above were not repeated
+on it.
+
+**If you built an M10 disc before 28 December 2026, 14:00 (US Eastern), please build it
+again before you try it on a console.** The first loader could give up on a disc
+drive that was only slow, or wait forever. We found this on a PC, not on a console.
+The game itself is the same.
 
 ## Known faults
 
 - There is no music on the character select screen and on the VS card. The
   select screen can be silent for half a minute, apart from your picks.
+- When you pick a fighter or a helper, the arcade calls out the name. This
+  disc almost always stays silent there: in the emulator, 2 of 24 calls
+  played.
 - The music of the win quote can start a little more than a second late,
   and may not play at all if you skip the quote quickly. The M5 disc does
   this too.
