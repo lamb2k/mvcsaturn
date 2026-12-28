@@ -78,10 +78,8 @@ The game itself is the same.
 - THE GAME STOPS when you play Morrigan in EASY mode and press light punch
   and light kick together (A + X on the Saturn pad). The picture freezes;
   only switching the console off and on helps. Choose NORMAL mode for her.
-- The game can probably also stop when the team hyper of Zangief, with
-  Morrigan as his partner, hits. The computer can do this move too, also in
-  the demo fights. We saw it on a test disc made after M10, which has the
-  same wrong data; we have not seen it on M10 yet.
+- THE GAME ALSO STOPS when Zangief starts the team hyper with Morrigan as
+  his partner. The computer can do this move too, also in the demo fights.
 - In the second half of the fight against Onslaught, his giant body is
   missing: only his head and hands are drawn. The fight itself can be played
   to the end.
