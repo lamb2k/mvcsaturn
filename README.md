@@ -14,7 +14,8 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 [Test videos](https://github.com/lamb2k/mvcsaturn/releases/tag/early-demos-1) | [For testers](docs/TESTING.md) | [Make the disc](maker/README.md) | [Notes on the M10 test build](docs/M10_NOTES.md)
 
 - **What works:** the whole arcade game with all fighters and helpers, Onslaught, endings and credits, music and
-  sound. The biggest known fault: in Onslaught's second form his body is missing, only his head and hands are drawn.
+  sound. The two biggest known faults: the game can stop with an error screen when
+  Morrigan is in the fight, and in Onslaught's second form his body is missing.
 - **New on the Saturn:** a practice mode with record and replay, a pause menu with move lists, and more
   ([see below](#what-the-arcade-doesnt-have)).
 - **How it was tested:** in the Ymir emulator only, including one full game from start to credits. Tests on a real Saturn

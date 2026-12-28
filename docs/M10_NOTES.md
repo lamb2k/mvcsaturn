@@ -75,6 +75,11 @@ The game itself is the same.
 
 ## Known faults
 
+- The game can stop with an error screen when Morrigan is in the fight. We
+  found this on a test disc made after M10; M10 has the same wrong data,
+  though we have not seen it stop. We don't know yet which of her moves
+  does it. If it happens, switch the console off and on again, and please
+  tell us what she was doing.
 - In the second half of the fight against Onslaught, his giant body is
   missing: only his head and hands are drawn. The fight itself can be played
   to the end.
