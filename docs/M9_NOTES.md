@@ -92,8 +92,9 @@ The known faults below describe what you may see. The disc has not run on a real
   not checked this again on M9.
 - In a super move, the background can stay black for a moment, usually under
   a tenth of a second, at times about a third. M7 does this too.
-- A fighter who is hit can flash in a wrong violet colour for a moment. M7
-  does this too.
+- A fighter who is hit flashes in violet for a moment. That is right: the
+  arcade does it too. On the Saturn it can last a frame or so longer.
+  (Corrected on 28 December: we first called it a wrong colour.)
 - As the VS card ends, its colours can be wrong for an instant.
 - Small pieces of background can be missing for a moment at the very
   start of a fight, or during supers on some stages.

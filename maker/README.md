@@ -1,6 +1,6 @@
-# Make the M8 disc from your own ROM set
+# Make the M9 disc from your own ROM set
 
-This tool builds the M8 test disc for the Sega Saturn from your own arcade ROM set. It contains no ROM files, pictures,
+This tool builds the M9 test disc for the Sega Saturn from your own arcade ROM set. It contains no ROM files, pictures,
 sound or program code of the game, so you bring those. It does contain lists of numbers and names that describe the
 game, for example addresses in its program and how its sounds are played.
 
@@ -35,7 +35,7 @@ If it stops, it says why. Adding `--resume` goes on after a stop. `build.log` in
 
 The finished disc contains the game and a piece of Sega's boot ROM. Please don't share it.
 
-## How it differs from our own M8 disc
+## How it differs from our own M9 disc
 
 The game's files and all the music are the same, byte for byte. The loader at the start and the disc's header are
 different: they were written for this tool, so that it needs nothing from Sega's libraries.
@@ -44,6 +44,8 @@ different: they were written for this tool, so that it needs nothing from Sega's
 
 - One full build on one Windows 11 computer: all 224 checksums were right.
 - In the Ymir emulator, the built disc started with three boot ROMs and reached the end of a fight in three cold starts.
+- The long tests in the [notes on M9](../docs/M9_NOTES.md) ran on our own M9 disc, with the other loader.
+- The CD music was heard only on the M8 disc this tool made before, four of the 66 tracks. The tracks are the same.
 - **Never on a real Saturn.** Whether the disc starts there is open.
 - Not tested: other computers, and other versions of Windows, MAME or Python.
 

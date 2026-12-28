@@ -7,7 +7,7 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 *Cover mock-up for this fan project, not an official product. The artwork and logos belong to Capcom, Marvel and Sega.*
 
 **There is no finished release yet.** The game is playable from start to finish in test builds; the newest is M9. You can
-[make a disc from your own arcade ROM set](maker/README.md); the tool makes M8 for now.
+[make the M9 disc from your own arcade ROM set](maker/README.md).
 
 ![Arcade fight](docs/images/fight.jpg)
 
@@ -67,14 +67,14 @@ The general tools for porting CPS2 games to the Saturn live in their own repo,
 ## For developers
 
 `src/` is the state of the M9 test build. It doesn't build on its own, because the parts that come from the game are left
-out. `maker/` holds everything needed to build the M8 disc, except the ROM set, boot ROM, compiler and MAME.
+out. `maker/` holds everything needed to build the M9 disc, except the ROM set, boot ROM, compiler and MAME.
 
 | Folder | Contents |
 |---|---|
 | `src/runtime/` | loading, sprites and scroll layers, pads, sound driver |
 | `src/home/` | home menu, pause menu, practice, versus rules, options |
 | `src/tests/` | tests that run on a PC |
-| `maker/` | the tool that makes the M8 disc from your own ROM set (Windows) |
+| `maker/` | the tool that makes the M9 disc from your own ROM set (Windows) |
 | `linux/` | scripts that set up Ymir on CachyOS or Arch for the disc you made |
 | `saturn/` | headers, codecs, probes and tests for the Saturn side, from the working tree before M3 |
 | `tools/` | capture, conversion, build and test tools that run on a PC |

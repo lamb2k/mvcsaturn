@@ -60,7 +60,7 @@ def step(name,script,*a,cwd=None,**e):
     if r.returncode:stop('The step "%s" failed. The whole text is in %s.'%(name,N/'build.log'),(r.stderr or r.stdout)[-1200:])
     with open(N/'done.txt','a') as f:f.write(name+'\n')
 romset.write(ROM,N/'roms');ZIP=N/'roms/mvscur1.zip';KEY=N/'roms/mvscur1/mvscu.key'
-for d in('prog','data','link8','art','snd','text'):
+for d in('prog','data','link9','art','snd','text'):
     if not(N/d).exists():shutil.copytree(HOME/d,N/d)
 shutil.copyfile(HOME/'isofile.py',N/'isofile.py')
 F=N/'files';F.mkdir(exist_ok=True)
@@ -87,14 +87,14 @@ if 'pictures and samples' not in DONE:
         p=np.unpackbits(g[a*128:(a+16384)*128].reshape(-1,4),axis=1).reshape(-1,4,8);p=((p[:,0]|p[:,1]<<1|p[:,2]<<2|p[:,3]<<3)+1&15).reshape(16384,-1);TL[a:a+16384]=p[:,0::2]<<4|p[:,1::2]
     np.save(N/'tiles.npy',TL);del TL,g,o;say('%-28s %5.0f s'%('pictures and samples',time.time()-t));open(N/'done.txt','a').write('pictures and samples\n')
 prog=N/'prog';step('translate, compile',prog/'run.py','r1',cwd=prog);step('later program changes',prog/'stage2.py','r1',cwd=prog)
-H=N/'link8/src/home';D=prog/'dumps';step('menu letters',N/'text/letters.py',H/'menu_font.h',ART_TILES=N/'tiles.npy',PROG=D/'prog.bin')
+H=N/'link9/src/home';D=prog/'dumps';step('menu letters',N/'text/letters.py',H/'menu_font.h',ART_TILES=N/'tiles.npy',PROG=D/'prog.bin')
 mv=N/'text/moves';e=dict(CFG=prog/'r1/code/cfg_dyn.json',PROG=D/'prog.bin',MVC_DUMPS=D,MVC_CODE_OUT=mv,PYTHONPATH=mv);step('listing for the move list',mv/'listing.py',mv/'all.dis',cwd=mv,**e);step('move list',mv/'mkdata.py',H/'home_moves.inc',cwd=mv,**e)
-step('link',N/'link8/link_m8.py',N/'l',MK_ROMZIP=ZIP);step('ROM pieces',N/'data/data_m6.py',N/'d')
+step('link',N/'link9/link_m9.py',N/'l',MK_ROMZIP=ZIP);step('ROM pieces',N/'data/data_m6.py',N/'d')
 step('sprites',N/'art/art_mx.py',N/'a',ART_TILES=N/'tiles.npy');step('small sprite boxes',N/'art/art_box.py','make',N/'a',ART_TILES=N/'tiles.npy');step('stages, screens',N/'art/art_scr.py','make',N/'a',STG_GFX=N/'gfx.bin',STG_WORK=N/'tmp')
 step('sounds',N/'snd/snd_mk.py','make',N/'s',SND_ROM=N/'qsound.bin',SND_UI=UI)
 step('streamed music',HOME/'tools/audio/music_stream.py','--music',MUSIC,'--out',N/'m','--ids','0b,0c,0d,0e,0f,10,11,12,13,14,15,16,17,18,19,1a,1b,1c,1d,1e,1f,20,21,22,23,24,25,26,28,2a,2c,2d,2e')
 step('CD tracks',HOME/'tools/audio/musictracks.py',MUSIC,MUSIC/'music.json',N/'tracks');step('settings',N/'text/ee.py',F/'EE.BIN',D/'prog.bin')
-bd=N/'boot';bd.mkdir(exist_ok=True);CW=N/'link8/src/cw_saturn'
+bd=N/'boot';bd.mkdir(exist_ok=True);CW=N/'link9/src/cw_saturn'
 LD=HOME/'loader';GCC=[J/'bin/sh-elf-gcc.exe','-m2','-mb','-w','-fno-builtin','-ffreestanding','-iquote',LD,'-iquote',CW,'-iquote',N/'l/gen','-DSAT_LW_BASE=0x259000u','-DSAT_LD_NW','-DSAT_BOOT_LABEL']
 for c in(GCC+['-O2','-c',LD/'boot.c','-o','boot.o'],GCC+['-Os','-c',LD/'cdl.c','-o','cdl_s.o'],
   [J/'bin/sh-elf-gcc.exe','-m2','-mb','-nostartfiles','-nostdlib','-T',LD/'own.ld','boot.o','cdl_s.o','-lgcc','-o','own.elf','-Wl,-e,_main'],

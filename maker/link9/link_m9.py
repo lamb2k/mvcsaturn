@@ -36,17 +36,18 @@ D_MUSIC='-DMVC_AUDIO_STREAM=1 -DSTR_REFILL=20480UL -DSTR_STEPF=10u -DSAT_LD_NW -
 D_LIVE='-DMVC_HOME_LIVE -DSAT_VBT_N=16'.split()
 D_AUDIO='''-DMVC_STREAM_HANDOFF=1 -DMVC_STR_SLOT_REFILL -DMVC_STR_REUSE_DRAIN -DMVC_AUDIO_COMPACT=2 -DMVC_DEMAND_RESUME=1 -DMVC_STR_COMMIT=1 -DMVC_NK_BYTES=8192 -DMVC_UI_BYTES=40960UL -DMVC_MUS07=1 -DMVC_LOOP_FADE=1 -DMVC_BUSY_FIX=1 -DMVC_RESUME_IDENTITY=1 -DMVC_CACHE_SKIP_BUSY=1'''.split()
 D_RT='''-DROMG_TAIL_MIN_FREE=512 -DMVC_FILL_BOOT_SLOTS=16 -DMVC_STAGE_RESERVE=1 -DMVC_MATCH_ROM=2 -DMVC_BOUNDARY -DMVC_TITLE_ROM=1 -DMVC_TITLE_OVERLAYS=1 -DMVC_INTRO_OVERLAY=1 -DMVC_OVL_RUN=1 -DOVL_LOGN=32
- -DMVC_DEMO_HOLD=1 -DSAT_IQB -DMVC_UPD_CLOCK=1 -DSAT_FLHOLD'''.split()
+ -DMVC_DEMO_HOLD=1 -DSAT_IQB -DMVC_UPD_CLOCK=1 -DSAT_FLHOLD -DMVC_KEEP_BLOBS=1 -DMVC_KEEP_PACK=1 -DMVC_STAGE_WAIT=1'''.split()
 D_GFX='''-DMVC_CAD_PLOT_COST=1 -DMVC_OVL_IN_PLACE -USAT_GFX_YABA -DMVC_OVL_ASYNC=0 -DMVC_OVL_KEEP=1 -DMVC_ROMD_KEEP=2 -DMVC_BOSS_QUOTE=1 -DMVC_BLANK_LAST=1 -DMVC_SCORE_ART=1 -DMVC_END_ART=1 -DMVC_MAP_ART=1
  -DMVC_OVL_KEEP_START=1 -DMVC_SPLIT_LATE=1 -DMVC_OVL_RUN=2 -DMVC_CAD_LAX=1 -DMVC_ROMD_PIECE=1 -DMVC_CAD_LAX_START=1 -DMVC_CLEAN_CUT=1 -DMVC_PIECE_SOON=0 -DMVC_LOSER_ART=1 -DMVC_SEL_AHEAD=1 -DMVC_ATTRACT_ART=1
  -DMVC_BOSS_AHEAD=1 -DMVC_SEL_POSE=1 -DMVC_KEEP_SCATTER=0 -DMVC_HIDDEN_AHEAD=1 -DMVC_SLOT_HELD=2 -DMVC_PRIO_CAP=1 -DMVC_BIG_N=256 -DMVC_SEL_SOON=1 -DMVC_SUPER_BG=1 -DMVC_DEMO_HOLD=1 -DMVC_DEMO_PIECE=1
  -DMVC_WHITE_PAL=1 -DMVC_UPD_CLOCK=1 -DMVC_VS_CARD=1 -DMVC_TITLE_AGAIN=1 -DMVC_SEL_JOIN=1 -DMVC_TITLE_LATE=1 -DMVC_QUOTE_WHITE=1 -DMVC_TITLE_FIRST=1
  -DMVC_SEL_CUT=1 -DMVC_AGE_WRAP=1 -DMVC_SEL_BACK=1 -DMVC_MUS_FIRST=0 -DMVC_CAD_LAX_MAX=16u
- -DMVC_RK_ARENA=1 -DMVC_KO_AHEAD=1 -DMVC_ST_TRUST=1 -DMVC_MAP_CLOCK=1 -DMVC_BOOT_SKIP=1 -DMVC_RESET_CUT=1 -DMVC_OFF_FIRST=1 -DMVC_CUT_LIST=1 -DMVC_CV_LATE=1 -DMVC_FIG_WHOLE=1 -DMVC_PAUSE_WHITE=1'''.split()
-D_HOME='-DHOME_SCORE -DHOME_KEYS -DHOME_SEL_SOON -DHOME_STATE -DHOME_ADV_SKIP -DHOME_DEMO_START -DHOME_CART_GATE -DHOME_STAGE_KEEP -DHOME_LOOP_ASK -DHOME_LIST_CLEAR -DHOME_RESET_CUT'.split()
+ -DMVC_RK_ARENA=1 -DMVC_KO_AHEAD=1 -DMVC_ST_TRUST=1 -DMVC_MAP_CLOCK=1 -DMVC_BOOT_SKIP=1 -DMVC_RESET_CUT=1 -DMVC_OFF_FIRST=1 -DMVC_CUT_LIST=1 -DMVC_CV_LATE=1 -DMVC_FIG_WHOLE=1 -DMVC_PAUSE_WHITE=1
+ -DMVC_ANIM_AHEAD=1 -DMVC_LATE_FIGHT=1 -DMVC_LATE_WAIT=1 -DMVC_STAGE_CUT=1 -DMVC_POSE_CUT=1 -DMVC_GRAN_STEP=1 -DMVC_LOW_ROOM=1 -DMVC_STAGE_WAIT=1 -DMVC_STAGE_ROOM=1'''.split()
+D_HOME='-DHOME_SCORE -DHOME_KEYS -DHOME_SEL_SOON -DHOME_STATE -DHOME_ADV_SKIP -DHOME_DEMO_START -DHOME_CART_GATE -DHOME_STAGE_KEEP -DHOME_LOOP_ASK -DHOME_LIST_CLEAR -DHOME_RESET_CUT -DHOME_STAGE_CUT'.split()
 D_TELE='-DTELE_WATCH=0 -DTELE_WORDS=0xc00 -DTELE_COPY=0x1400'.split()     # WAS: tele.o was changed by hand in one byte (12 to 20 KB copied at start) and its source was not kept; src/speed/tele/tele.c is its tele_c.c without the later pause mark
-# rt.o is placed by hand so that no other function moves: these functions go behind _mvc_rfx, then 12 free bytes; 16 behind _mvc_ld_hold_fs
-RT_BEHIND=('_mvc_rfx',['_fl_held','_fl_take','_fl_enter']);RT_PADS=[('_mvc_rfx','_iqb_pad',12),('_mvc_ld_hold_fs','_pad2__mvc_ld_hold_fs',16)]
+# rt.o is placed by hand so that no other function moves: these functions go behind _mvc_rfx, then 28 free bytes; the other free bytes stand where M9's code got shorter
+RT_BEHIND=('_mvc_rfx',['_fl_held','_fl_take','_fl_enter']);RT_PADS=[('_mvc_rfx','_iqb_pad',28),('_mvc_ld_hold_fs','_pad2__mvc_ld_hold_fs',16),('_gl_demand_table','_pad2__gl_demand_table',240),('_mvc_ovl_tick','_pad2__mvc_ovl_tick',48),('_mvc_rom_quiesce','_pad2__mvc_rom_quiesce',100),('_mvc_rom_tick','_pad2__mvc_rom_tick',64)]
 HOME_STUBS='f_d0bee f_d0da2 f_cf3ac f_cec2e f_cfcb4 f_cdc34 f_ce91e f_ce624 f_cf9c0 f_cf5dc f_cdc42 f_d0376 f_cf7c4 f_cefe6 f_cdedc f_d003a'.split()
 HOME_KEEP='''home_boundary home_irq home_response home_begin home_video home_claim home_append home_plotted home_complete home_text mvc_home_secret mvc_home_tick home_pads home_wait mvc_home_hit home_demo_wait home_f_d0ffe home_f_d118c
  home_f_d0568 home_f_d0990 home_f_d0bee home_f_d0da2 home_f_cf3ac home_f_d003a home_f_cec2e home_f_cfcb4 home_f_cdc34 home_f_ce91e home_f_ce624 home_f_cf9c0 home_f_cf5dc home_f_cdc42 home_f_d0376 home_f_cf7c4 home_f_cefe6 home_f_cdedc
@@ -61,7 +62,7 @@ LOW=[33,34,35,36,38,39,40,41,42,43,45,('at',0x32b78)]
 HIGH=[('at',0x12c18),0,1,2,3,4,5,6,7,8,('at',0x2a4bc),*range(9,33),37,71]
 AT=dict(tele=0x600e000,cartin=0x24d1e00,cart0=0x2460000,cart2=0x24d2900,homecart=0x245e580,hometext=0x245fd84,blk=0x6011000,blk_k=0x600f1c0,sup=0x6010600,homeblk=0x6011800,lw=0x259000,hw=0x6014000)
 RT_SPLIT=0x5adc;LW_SIZE=0x3a0a0;HW_SIZE=0x9287d;HOME_DATA=0x6c0      # rt's data starts here; sizes of LW and RT; HOME's zeroed data in front of the rest
-MUST=dict(_sat_vbt=0x293760,___lw_end=0x2ffbe4,___hw_end=0x60efde0);FREE=dict(low=(0x300000,'___lw_end',1024),high=(0x60f0000,'___hw_end',512))
+MUST=dict(_sat_vbt=0x293760,___lw_end=0x2ffbf4,___hw_end=0x60efde0);FREE=dict(low=(0x300000,'___lw_end',1024),high=(0x60f0000,'___hw_end',512))
 RT_CLEAR='_mvc_intro_overlay'                                 # this byte is 0 in RT.BIN and 1 in the link
 
 # --- CART.BIN outside the program. WAS: taken from the finished disc of scratch-65c74877, which had it from pack_a and build.py
@@ -208,7 +209,7 @@ SECTIONS {{
         *sat_gfx.o(.keep_c) . = ALIGN(4); *tele.o(.tele_stub) }}
     .homecart {AT['homecart']:#x} : {{ *home.o(.menu_data) }}
     .hometext {AT['hometext']:#x} : {{ {' '.join('*home.o(.text.home_'+k+')' for k in HOME_STUBS)} *home.o(.text.skip) *home.o(.menu_text) }}
-    .blk_k {AT['blk_k']:#x} : {{ *sat_gfx.o(.blk_k) . = ALIGN(4); }}
+    .blk_k {AT['blk_k']:#x} : {{ *sat_gfx.o(.blk_k) . = ALIGN(4); *rt.o(.blk_k) . = ALIGN(4); }}
     .sup {AT['sup']:#x} : {{ *sat_gfx.o(.blk_d) *sat_gfx.o(.blk_s) }}
     .homeblk {AT['homeblk']:#x} : {{ *menu.o(.text .text.* .rodata .rodata.* .data .data.*) }}
     .blk {AT['blk']:#x} : {{ *sat_gfx.o(.blk_a) *sat_gfx.o(.blk_b) LONG(0) . = ALIGN(16); }}

@@ -169,7 +169,12 @@ void match_reset(u32 kind, u32 stage)
         mode(8);
         practice_start();
 #ifdef HOME_RESET_CUT      /* the stage stays: black until the new fight stands whole (sat_gfx.c, MVC_RESET_CUT). With another stage NOW LOADING has to be seen; a replay loop (3) starts over every few seconds, there no black. The mark is the clock of the pictures (mvc_upd, MVC_UPD_CLOCK), which a tape does not set back; 0x448a is another count, with it the black ended after four pictures (n3) */
-        { extern u32 mvc_rcut; extern volatile u8 home_tape; extern volatile u16 mvc_upd; if (same && home_tape != 3u) *(volatile u32 *)((u32)&mvc_rcut | 0x20000000u) = 0x10000u | mvc_upd; }
+        { extern u32 mvc_rcut; extern volatile u8 home_tape; extern volatile u16 mvc_upd; 
+#ifdef HOME_STAGE_CUT      /* another stage: the mark 0x20000 (sat_gfx.c, MVC_STAGE_CUT) */
+          if (home_tape != 3u) *(volatile u32 *)((u32)&mvc_rcut | 0x20000000u) = (same ? 0x10000u : 0x20000u) | mvc_upd; }
+#else
+          if (same && home_tape != 3u) *(volatile u32 *)((u32)&mvc_rcut | 0x20000000u) = 0x10000u | mvc_upd; }
+#endif
 #endif
         __asm__ volatile ("ldc %0,sr" : : "r"(sr) : "memory");
     }
@@ -365,15 +370,16 @@ PADTEXT void home_push(u32 raw)
         raw >>= 16;
     } while (p++ == ps.p);
 }
-extern void home_poll(void); u8 home_seen, home_read;
+extern void home_poll(void), sat_pad_pl_vbl(void); u8 home_seen, home_read;
 PADTEXT void home_wait(void)
 {
     u32 r = home_in, m = W(0x4104);
-    if (!(*(volatile u16 *)0x25f80004u & 8u)) { home_seen = 0; return; }      /* once in each field, as it begins */
+    if (!(*(volatile u16 *)0x25f80004u & 8u)) { home_seen = home_read = 0; return; }      /* once in each field, as it begins; a read of an earlier field is no reason for the interrupt to leave its own out */
     if (home_seen) return;
     home_seen = home_read = 1;      /* the vblank interrupt that waits for the end of this wait does not read again (sat_pad_tick) */
     sat_pad_raw = r;                /* a poll that brings nothing leaves the last word as it came in */
     home_poll();
+    sat_pad_pl_vbl();               /* a poll that took the late read starts none; the timer that would start the next cannot come in a wait: start it here */
     home_in = sat_pad_raw; sat_pad_raw = home_out;
     if (practice_on || match_open || home_freeze) return;
     if (m == 8u) { if (keys_pads(r) != home_out) return; r = keys_pads(home_in); }

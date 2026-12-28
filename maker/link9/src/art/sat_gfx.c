@@ -714,6 +714,9 @@ int sat_gfx_loadind_release(void) { return loadind_release(&v1); }
    at the first demand load of every fight in all 7 runs of RUNTIME 61). The master's wait loops call this now and then: it writes out what the slave has published, the same writes the slave makes itself after
    its spin (early, as the old order), so the slave's loop ends at once. Off with -DSAT_UNSTICK_OFF. */
 #if MVC_MAP_ART
+#if MVC_HOLD_K      /* speed lane: placed only, for the c0 gap; the lines are the same. Called from rt.c alone, once a held vblank */
+__attribute__((section(".blk_k")))
+#endif
 void sat_gfx_hold_snap(void) { snap_state(); UNCACHED(sat_hold_seq) = UNCACHED(sat_hold_seq) + 1u; }    /* lane loadfin (RUNTIME 74): master, once a held vblank: the slave's copies of the game state that its load planner reads (mode, stage, stage card, picks, select state, frame counter, hit points) are refreshed. They were taken at each picture hand-off only, and a held game hands none: at the VS card the planner still saw the select screen (card 0, the stage cursor of the select screen, picks of the second fighters not final) and asked for the second fighters and the stage art only after the fight began */
 #else
 void sat_gfx_hold_snap(void)    /* lane loadfin (RUNTIME 74): master, once a held vblank: the slave's copies of the game state that its load planner reads (mode, stage, stage card, picks, select state, frame counter, hit points) are refreshed. They were taken at each picture hand-off only, and a held game hands none: at the VS card the planner still saw the select screen (card 0, the stage cursor of the select screen, picks of the second fighters not final) and asked for the second fighters and the stage art only after the fight began */
@@ -746,6 +749,13 @@ volatile u8 mvc_wait_full_only = 1;
 #ifdef MVC_HOME_LIVE
 extern void home_wait(void);
 #endif
+#if MVC_LATE_WAIT      /* speed lane: a layer record that vsync_apply left for the next blank (late interrupt) is written by the masked disc wait itself when that blank comes: the interrupt is held back again then, and wrote in the middle of the picture the second time. Master only, as the interrupt; called behind home_wait */
+static u8 mvc_late __attribute__((section(".lwbss")));
+__attribute__((section(".blk_k"), noinline)) static void late_blank(void)
+{
+    if (mvc_late && SAT_VDP2_REG(SAT_VDP2_TVSTAT) & SAT_TVSTAT_VBLANK) { mvc_late = 0; sat_v2g_apply(&v2g, UNCACHED(v1.shown)); }
+}
+#endif
 __attribute__((optimize("Os")))      /* rarely run (a wait or the opening of a file): built small, for the c0 gap */
 void sat_gfx_unstick(void)
 {
@@ -755,6 +765,9 @@ void sat_gfx_unstick(void)
 #ifndef SAT_UNSTICK_OFF
     SatV2Gate *g = &v2g;
     uint32_t t, pub;
+#if MVC_LATE_WAIT
+    late_blank();
+#endif
     if (!UNCACHED(g->gated)) return;
     pub = UNCACHED(g->nq_pub); t = UNCACHED(g->nq_tail);
     if ((int32_t)(pub - t) > 0) {
@@ -780,7 +793,16 @@ static void vsync_apply(void)
     u32 f = UNCACHED(sat_vs_force), st = UNCACHED(v1.started), sh = UNCACHED(v1.shown);
     if (f) UNCACHED(v2g.gated) = f == 2;
 #if MVC_CLEAN_CUT      /* lane art, off by default: outside a fight the layers of a picture wait for the next blank when a disc wait held the interrupt back into the visible picture (torn fields at the cuts), never twice in a row: without that limit the map stayed black 131 fields instead of 34 (MODELLED-YMIR) */
+#if MVC_LATE_FIGHT      /* speed lane: in a fight too. A disc wait of the game held the interrupt back, the scroll registers were written in the middle of the picture and the scene began again there for one field (stage 3: black and foreign pieces in the lower half) */
+#if MVC_LATE_WAIT
+#define late mvc_late
+#else
+    static u8 late __attribute__((section(".lwbss")));
+#endif
+    late = !late && !(SAT_VDP2_REG(SAT_VDP2_TVSTAT) & SAT_TVSTAT_VBLANK); if (!late)
+#else
     static u8 late __attribute__((section(".lwbss"))); late = !late && RAMB[0x4105] != 8u && !(SAT_VDP2_REG(SAT_VDP2_TVSTAT) & SAT_TVSTAT_VBLANK); if (!late)
+#endif
 #endif
     sat_v2g_apply(&v2g, sh);                 /* the registers and colours of the picture VDP1 has just shown (or, in the old order, the newest record) */
     sat_v2g_check(&v2g, st, sh);
@@ -1038,9 +1060,15 @@ static void pool_copy(u32 cart, const u8 *src, u32 n) { volatile u32 *d = (volat
 static void pool_get(u32 cart, u8 *dst, u32 n) { const u32 *s = (const u32 *)cart; u32 *d = (u32 *)dst; u32 i; for (i = 0; i < n / 4; i++) d[i] = s[i]; }
 /* event log of the pack, store and character jobs (read by tools/gfx/live_stills.py): game frame counter, kind, argument */
 u32 sat_gfx_ev[64][3] __attribute__((section(".lwbss")));
+#if MVC_LOW_ROOM      /* speed lane: the second half of this log is room for new variables, no address moves */
+#include "inc/low_room.h"
+#define EV_ROWS LR_ROWS
+#else
+#define EV_ROWS 64
+#endif
 u32 sat_gfx_smx[256] __attribute__((section(".lwbss")));   /* (layer << 30 | palette group << 25 | pack id << 16 | code) of every scroll cell the loaded pack lacked, cumulative over packs */
 static u32 ev_n, snap_gf;
-static void ev_add(u32 kind, u32 arg) { if (ev_n < 64) { sat_gfx_ev[ev_n][0] = snap_gf; sat_gfx_ev[ev_n][1] = kind; sat_gfx_ev[ev_n][2] = (arg & 0xffffu) | (sat_gfxdbg.draws << 16); ev_n++;   /* lane screens 3: the pictures drawn so far in the top 16 bits (a console counts pictures, not game frames) */ sat_gfxdbg.ev_n = ev_n; } }
+static void ev_add(u32 kind, u32 arg) { if (ev_n < EV_ROWS) { sat_gfx_ev[ev_n][0] = snap_gf; sat_gfx_ev[ev_n][1] = kind; sat_gfx_ev[ev_n][2] = (arg & 0xffffu) | (sat_gfxdbg.draws << 16); ev_n++;   /* lane screens 3: the pictures drawn so far in the top 16 bits (a console counts pictures, not game frames) */ sat_gfxdbg.ev_n = ev_n; } }
 
 /* ---- scroll layers: stage pack MVSP v1 (docs/notes/STAGES.md) in VDP2 ---- */
 static const u8 *sp_pk;          /* the loaded pack's head (header, layer records, recipe, CRAM table and the code tables), 0 = none. The character data is streamed to VDP2 and not kept. */
@@ -1771,6 +1799,13 @@ static void chr_name(char *n, u32 reg, u32 alt) { u32 ci = reg < 58 ? reg_ci[reg
 #endif
  (void)alt; n[0] = 'M'; n[1] = 'X'; n[2] = (char)('0' + ci / 10); n[3] = (char)('0' + ci % 10); n[4] = '.'; n[5] = 'B'; n[6] = 'I'; n[7] = 'N'; n[8] = 0; }
 static void chr_unwait(void) { u32 i; for (i = 0; i < NCHR; i++) chr[i].wait = 0; }
+#if MVC_STAGE_ROOM
+static u32 stage_ok;
+#define STAGE_PEND() (LR(5) && !stage_ok)
+/* free pages, less the 64 that a stage may take while its number is not known; only for fighters and helpers (prio 3 to 13), not for the big faces and the pieces of the cursor */
+static __attribute__((noinline, section(".blk_k"), optimize("Os"))) u32 no_room(u32 need, u32 prio) { return pool_free_pages() < need + (prio - 3u < 11u && STAGE_PEND() ? 64u : 0u); }
+static __attribute__((noinline, section(".blk_k"), optimize("Os"))) void stage_wake(u32 end) { if (LR(5) >> 16 == 1u && (stage_ok || end)) { LR(5) |= 0x20000u; chr_unwait(); } if (end) LR(5) = 0; }      /* once: the files that waited for the stage's number are asked for again; end: the select screen is over */
+#endif
 static void chr_drop(u32 slot) { pool_release(2 + slot); chr[slot].state = 0; }
 static void chr_close(void) { if (cj.open) { d_close(); cj.open = 0; } }
 static void chr_abort(void) { chr_close(); if (cj.slot >= 0) { pool_release(2 + (u32)cj.slot); chr[cj.slot].state = 1; chr[cj.slot].got = 0; } cj.slot = -1; }
@@ -1797,10 +1832,14 @@ __attribute__((optimize("Os")))      /* runs only when a file is refused */
 #endif
 static void chr_refuse(int state)
 {
+#if MVC_STAGE_ROOM
+#else
+#define STAGE_PEND() 0
+#endif
     Chr *c = &chr[cj.slot];
     chr_close(); pool_release(2 + (u32)cj.slot);
     if (state == 3 && c->reg >= REG_CE && evict_loser()) { CHR_ALT0(*c) c->wait = 0; c->state = 1; ev_add(11, c->reg); cj.slot = -1; return; }   /* lane screens: no room for an end of match file: the losing team's fighters are not drawn any more, their pages go back and the file is asked for again */
-    if (state == 3 && (st_np || cm_held())) { CHR_ALT0(*c) c->wait = 1; c->state = 1; ev_add(10, c->reg); cj.slot = -1; return; }   /* the stage store holds the pages for now: ask again when it is given back */
+    if (state == 3 && (st_np || cm_held() || STAGE_PEND())) { CHR_ALT0(*c) c->wait = 1; c->state = 1; ev_add(10, c->reg); cj.slot = -1; return; }   /* the stage store holds the pages for now: ask again when it is given back */
     c->state = (u32)state;
     if (state == 3) { sat_gfxdbg.chr_refused++; ev_add(6, c->reg); } else { sat_gfxdbg.chr_fail++; ev_add(7, c->reg); }
     cj.slot = -1;
@@ -1845,7 +1884,11 @@ static int chr_step(u32 slot)
         if (r < 0x1000) { cj.slot = (int)slot; chr_refuse(4); return 1; }
         cj.slot = (int)slot; cj.open = 1; cj.secs = (u32)r / 2048u; cj.have = 0; cj.page = 0; c->got = 0; c->head_ix = -1;
         ev_add(8, c->reg);
+#if MVC_STAGE_ROOM      /* lane art, off by default, goes with MVC_STAGE_WAIT: while the stage of the next fight is not drawn yet, a file is begun only if the 64 pages that a stage may take stay free beside it. Else the last fighter's file filled the pool, was thrown away when the stage came (st_alloc) and read again: 220 sectors. Only fighters and helpers (3 to 13), not the big faces and the pieces of the cursor. It waits like a file that finds the store in the way and is asked for again when the stage is known, behind the stage's own file */
+        if (no_room(cj.secs / 2u + MX_TAB_PAGES, c->prio)) { chr_refuse(3); return 1; }
+#else
         if (pool_free_pages() < cj.secs / 2u + MX_TAB_PAGES) { chr_refuse(3); return 1; }     /* the file's size is known: no room, no reading */
+#endif
     }
     n = cj.secs - cj.have; if (n > (PIECE_SECT() & ~1u)) n = PIECE_SECT() & ~1u;      /* whole pages */
     r = d_read(sp_bounce, (long)n);
@@ -2415,6 +2458,20 @@ static void plan_tick(u32 mode)
 #else
     stage_ok = SNAP_ST[1] != 0 || ((snap_gf - card_gf0) & 0xffffu) >= 100u;
 #endif
+#if MVC_STAGE_WAIT      /* lane art, off by default: the select screen after a fight (a player joins, CHANGE TEAM) still has the stage number of the old fight. The game draws the new one 5 fields after the last player is done (state 11), together with the card number (13 runs on b1). Until then the old number brought the old stage's file (88 sectors) and its sprites in, in all runs, and the piece of a figure had to wait for it: gone for 30 fields. Word 5 of low_room.h: the time of the last picture with a player still choosing (states 1 to 10), bit 16: waits */
+#if MVC_STAGE_ROOM
+    if (mode != 4u || !SNAP_ST[3]) stage_wake(1);
+#else
+    if (mode != 4u || !SNAP_ST[3]) LR(5) = 0;
+#endif
+    else {
+        if ((u32)SNAP_SEL[0] - 1u < 10u || (u32)SNAP_SEL[1] - 1u < 10u) LR(5) = 0x10000u | (u16)snap_gf;
+        if (LR(5)) stage_ok = ((snap_gf - LR(5)) & 0xffffu) >= 12u;      /* and then also a 0 is the new number */
+#if MVC_STAGE_ROOM
+        stage_wake(0);
+#endif
+    }
+#endif
     for (i = 0; i < 4; i++) if (pk_prev[i] != SNAP_PK[i]) { pk_prev[i] = SNAP_PK[i]; pk_gf0 = snap_gf; }
     /* some routes never raise the card number before the fight (stage 0 by the stage cursor): then picks that sit still for 3 seconds count as final, and the stage byte as read after 5 seconds */
     if (mode == 4 && SNAP_ST[2] == 0) { u32 still = (snap_gf - pk_gf0) & 0xffffu; if (still >= 300u) stage_ok = 1; if (!nfin) { fighters_drop(); return; } }
@@ -2663,6 +2720,42 @@ static int chr_step(u32 slot);
 static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) void cv_step(void)      /* no test of the mode: the upper half is only set while mode 4 runs, and the clock starts with it. The hold flag past the cache */
 { if (!(map_gf0 >> 16) || (u16)(SNAP_GF[0] - map_gf0) > CV_LATE_N || chr[cj.slot].reg != REG_CV || *(volatile u32 *)((u32)&sat_ld_hold_on + 0x20000000u)) chr_step((u32)cj.slot); }
 #endif
+#if MVC_POSE_CUT      /* lane art, off by default: the piece of the first movement (priority 14, 15: 10 sectors at most, one read) waited behind a fighter file that was in work, up to 200 fields, and the figure stood in pieces. It is read in between:
+   the fighter file is closed, keeps its pages and goes on from its sector. Only an open file is interrupted, and the interruption closes it: at least one piece of it is read between two of these. Never ahead of MX32 */
+static __attribute__((noinline, section(".blk_k"), optimize("Os"))) u32 pose_cut(void)
+{
+    int o = cj.slot; u32 i, h = cj.have, p = cj.page, n = cj.secs;
+    if (!cj.open || chr[o].reg == REG_CV || chr[o].reg >= REG_MAP0) return 0;
+    for (i = 0; chr[i].state != 1 || chr[i].wait || chr[i].prio < 14u; ) if (++i == NCHR) return 0;
+    if (pool_free_pages() < (n - h) / 2u + 8u) return 0;      /* room for the rest of the file and for the piece */
+    chr_close(); cj.slot = -1; chr[o].state = 2;      /* 2: its table block counts as taken (mv6_busy) */
+    chr_step(i);
+    chr_abort();      /* nothing to do: the piece was one read */
+    if (chr[o].state == 2) { chr[o].state = 1; cj.slot = o; cj.have = h; cj.page = p; cj.secs = n; }
+    return 1;
+}
+#endif
+#if MVC_GRAN_STEP
+#ifndef GRAN_SECT
+#define GRAN_SECT 10u
+#endif
+#if MVC_LOW_ROOM
+#define gr_off LR(3)      /* words 3 and 4 of low_room.h */
+#define gr_did LR(4)
+#if MVC_GRAN_STEP
+__asm__(".set _gr_off, _sat_gfx_ev + 396\n\t.set _gr_did, _sat_gfx_ev + 400");      /* the names stay for the recorders */
+#endif
+#else
+static u32 gr_off __attribute__((section(".lwbss"))), gr_did __attribute__((section(".lwbss")));      /* sectors of the open request that are in; a piece was read since the last picture's disc step */
+#endif
+void sat_ovl_poll(void);
+static __attribute__((noinline, section(".blk_k"), optimize("Os"))) u32 gran_step(void)      /* one piece a picture, of the blob or of a file */
+{
+    if (!gr_off) return 0;
+    if (!gr_did) sat_ovl_poll();
+    gr_did = 0; return 1;
+}
+#endif
 static void disc_tick(u32 want, u32 mode, u32 stage)
 {
     u32 i, best = 99, bs = 0;
@@ -2722,6 +2815,12 @@ static void disc_tick(u32 want, u32 mode, u32 stage)
     }
     if (pl.active) cons_step();
     if (st.open || st.susp) { st_produce(); return; }
+#if MVC_GRAN_STEP
+    if (gran_step()) return;
+#endif
+#if MVC_POSE_CUT
+    if (cj.slot >= 0 && pose_cut()) return;
+#endif
 #if MVC_CV_LATE
     if (cj.slot >= 0) { cv_step(); return; }
 #else
@@ -2810,6 +2909,9 @@ static u32 sp_name(const SpLayer *l, u32 L, u32 code, u32 attr, u32 q, u32 *miss
 #define BG_NAMES_WRITTEN() (sat_gfxdbg.names_written++)
 #define BG_STORE_NAME(a, v) sat_v2g_name(&v2g, (a), (v))   /* queued: written when VDP1 shows this picture (lane vsync) */
 #include "sat_bgcells.h"     /* dirty tracked compare (lane bakebg): scroll_cells below stays as the full compare for the scene diagnostic and for -USAT_BGDIRTY builds */
+#if MVC_ANIM_AHEAD      /* speed lane: the next picture of stage 3's full-screen scroll 1 animation goes into the hidden half of the map */
+#include "inc/anim_ahead.h"
+#endif
 #endif
 /* translate the visible cells of one CPS map into VDP2 names; wx, wy = world position of the picture's top left in pixels */
 static void scroll_cells(u32 L, u32 wx, u32 wy)
@@ -2868,6 +2970,21 @@ static u8 white_on __attribute__((section(".blk_b"))), white_n __attribute__((se
 static u16 white_gf __attribute__((section(".blk_b"))), white_vb __attribute__((section(".blk_b")));
 static __attribute__((noinline, optimize("Os"), section(".blk_a"))) u32 white_page(void) { return SNAP_REG[3] == 0x9280u && SNAP_REG[10] == 0x200u && !SNAP_REG[11]; }
 /* the white screen is counted in fields, not in game frames: 40 at most at the start of a fight, 12 in a super, whatever the game does */
+#if MVC_KEEP_TEAM      /* lane art, off by default: after a join in a fight the card byte still holds the last fight's number while the new player chooses, so sel_final (rt/sel_final.h) takes every step of the cursor for a new team and rt.c drops all ROM pieces and granule files and reads them again (six times in the recorded joins; the program's own 20 frames without pads after a pick grew to over 90 fields). rt.c's sel_picks (master, both callers) asks here instead: while one player chooses (state 1 to 3) the team that player began with stays; from state 4 on the real picks count, a different team starts again once. The slave's planner keeps asking sel_final. lo: rt.c's two flags; sel_final never reads them while the card is up, below 2 = nothing kept yet, and mode != 4 clears them */
+unsigned int sel_keep(unsigned int mode, unsigned int card, unsigned int s1, unsigned int s2, unsigned int cage, unsigned char *lo, const unsigned char *id, unsigned char *out) __attribute__((noinline, used, optimize("Os"), section(".blk_k")));
+unsigned int sel_keep(unsigned int mode, unsigned int card, unsigned int s1, unsigned int s2, unsigned int cage, unsigned char *lo, const unsigned char *id, unsigned char *out)
+{
+    unsigned int n = sel_final(mode, card, s1, s2, cage, lo, id, out);
+    if (mode == 4 && card && cage >= SEL_CAGE_N) {
+        if (s2 - 1u < 3u) { s1 = s2; out += 2; }
+        if (s1 - 1u < 3u) {
+            if (lo[0] < 2u) { lo[0] = out[0]; lo[1] = out[1]; }
+            out[0] = lo[0]; out[1] = lo[1];
+        }
+    }
+    return n;
+}
+#endif
 #if MVC_PAUSE_WHITE      /* lane art, off by default: the limit counts sat_dbg.vblanks, and that stands still in a pause (rt.c iq_vblank delivers no game interrupt): a pause that began in a white picture stayed plain white to its end, the menu hidden with the other sprites. A picture drawn for the pause is past the limit. In .blk_k: the 2 KB block is full */
 static __attribute__((noinline, optimize("Os"), section(".blk_k"))) u32 white_late(void) { return home_drawing || (u16)(UNCACHED(sat_dbg.vblanks) - white_vb) >= (white_n == 2u ? 40u : 12u); }
 #else
@@ -3283,11 +3400,34 @@ u32 mvc_rcut __attribute__((section(".lwbss")));
 #define RCUT_N 16u      /* at most so many ended updates; the black ends with the first list that has the bars of both players */
 #endif
 #define RCUT_T 0x0a34u      /* the attribute word of the strip under player 2's level bar, near the end of the list: a constant in the game's bar routine (0x6c10), so it holds at every level; the strip's code does not (table 0x6b9a: 6e44, 7020, 7030, 7030 at levels 0 to 3, 6e44 in the special state). Player 1's 0x0a14 also stands in the banners of that state (0x6296). The game puts the bars up in two updates, first without this half (94 or 96 tiles of 145), then all. No such strip against Onslaught: there the limit ends the black */
+#if MVC_STAGE_CUT      /* lane home, off by default: the same black for CHANGE STAGE (mark 0x20000 | mvc_upd). The new map is written while layers and sprites are off, and picture and bars come on together. fight_cut returns 0 then, so the stage file is asked for and its load runs as before; NOW LOADING stays, the load leaves scroll_frame before stage_hide */
+#ifndef SCUT_N
+#define SCUT_N 120u      /* at most so many ended updates */
+#endif
+static u8 scut_on __attribute__((section(".blk_b")));
+static __attribute__((noinline, section(".blk_k"), optimize("Os"))) void stage_hide(void) { if (scut_on) { cut_now(); sat_v2l_write(&v2l, 0x20, 0); } }
+static __attribute__((noinline, section(".blk_k"), optimize("Os"))) u32 fight_cut(u32 mode)
+#else
 static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) u32 fight_cut(u32 mode)
+#endif
 {
     const u16 *o = (const u16 *)SNAP; volatile u32 *c = (volatile u32 *)((u32)&mvc_rcut | 0x20000000u); u32 d;
+#if MVC_STAGE_CUT
+    scut_on = 0;
+#endif
     if (mode != 8u) return res_cut(mode);
     if (!(d = *c)) return 0;
+#if MVC_STAGE_CUT
+    if (d & 0x20000u) {
+        d = (u16)(SNAP_GF[0] - (u16)d + 16u);
+        if (d > 16u) {
+            if (d > 16u + SCUT_N) goto end;
+            for (;; o += 4) { if ((short)o[1] < 0 || o[3] >= 0xff00u) goto hide; if (o[3] == RCUT_T) break; }
+end:        *c = 0; return 0;
+        }
+hide:   SNAP_PAL[0xbff] = 0; scut_on = 1; return 0;
+    }
+#endif
     d = (u16)(SNAP_GF[0] - (u16)d + 16u);      /* the clock of the pictures. 16 and less: handed over before the reset, the old fight's list belongs to it */
     if (d > 16u) {
         if (d <= 16u + RCUT_N) for (;; o += 4) { if ((short)o[1] < 0 || o[3] >= 0xff00u) goto black; if (o[3] == RCUT_T) break; }
@@ -3403,6 +3543,9 @@ static void scroll_frame(void)
 #ifndef SAT_BGNET_OFF
         { u32 wx[3], wy[3]; for (L = 0; L < 3; L++) { wx[L] = (u32)SNAP_REG[6 + 2 * L] + 64 + 16; wy[L] = (u32)SNAP_REG[7 + 2 * L] + 16; } bg_net(wx, wy); }   /* safety net: rolling full compare ignoring the marks (RUNTIME 48) */
 #endif
+#if MVC_ANIM_AHEAD
+        anim_ahead();
+#endif
     } else
 #endif
     for (L = 0; L < 3; L++) scroll_cells(L, (u32)SNAP_REG[6 + 2 * L] + 64 + 16, (u32)SNAP_REG[7 + 2 * L] + 16);
@@ -3457,6 +3600,9 @@ off:
     }
 #if MVC_FLASH_FIX
     WHITE_COVER();
+#endif
+#if MVC_STAGE_CUT
+    stage_hide();
 #endif
 #if MVC_CLEAN_CUT && MVC_MAP_ART
     if (rc) sat_v2g_urgent(&v2g);
@@ -4090,6 +4236,30 @@ static RK_AT void fill_poll(u32 sec, u32 dst, u32 cap)
 #endif
 #ifdef ROMGRAN
 /* lane align (RUNTIME 69): one blob of ROMG.BIN (granule file of a fighter or a stage, tools/build/granpack.py): sector `sec` of the file, `bytes` long, into the cart arena at dst */
+#if MVC_GRAN_STEP      /* lane art, off by default: on the select screen in pieces of 10 sectors with a picture between two of them: a blob in one go kept the slave from drawing for 11 to 19 fields. The request stays open (1) until the last piece; the file is closed after each one.
+   The picture's own polls are off meanwhile (sat_draw_poll_on), else one picture would read all of it; a master that waits for the end stops handing over pictures and the idle loop reads on */
+static __attribute__((noinline, section(".blk_k"), optimize("Os"))) void gran_poll(u32 sec, u32 dst, u32 bytes)
+{
+    u32 o = gr_off, left = (bytes + 2047u) / 2048u - o, n, e = 0, all = SNAP_ST[0] != 4u || sp_stage != 0x101u;
+    long r;
+    gr_off = 0; sat_draw_poll_on = 1; gr_did = 1;
+    disc_suspend();
+    if (!LDAPI[0] || !LDAPI[3]) { e = 0xfd; goto out; }
+    r = d_open("ROMG.BIN", 5);
+    if (r < 2048) { e = r < 0 ? (u32)(-r) & 0xff : 0xfe; goto out; }
+    if (d_seek((long)(sec + o)) < 0) e = 0xf8;
+    else do {
+        n = all ? 16u : GRAN_SECT; if (n > left) n = left;
+        r = d_read((void *)((dst | 0x20000000u) + o * 2048u), (long)n);
+        if (r < (long)(n * 2048u)) { e = 0xfc000000u | ((u32)r & 0xffffffu); break; }
+        o += n; left -= n;
+    } while (all && left);
+    d_close();
+    if (!e && left) { gr_off = o; sat_draw_poll_on = 0; return; }
+out:
+    ovl_done(!e, e);
+}
+#else
 static void gran_poll(u32 sec, u32 dst, u32 bytes)
 {
     long r, rd = 0;
@@ -4110,6 +4280,7 @@ static void gran_poll(u32 sec, u32 dst, u32 bytes)
     d_close();
     ovl_done(1, 0);
 }
+#endif
 #endif
 #if !defined(SAT_OVL)
 void sat_ovl_poll(void)
@@ -4157,7 +4328,7 @@ extern volatile u32 sat_ovl_opxa;
 #if MVC_SLOT_HELD
 /* lane speed: rt.c ovl_pick1 with one rule before it. Task 2 stands inside the code group of the title and demo (mode groups 0x14 to 0x19, 0x85) for as long as a demo fight runs. When that group had one of the two largest slots
    and Jin's part T24.0 the other, his main code (43,792 bytes, fits those two only) found no slot: fatal e7 8. A group that can be held so takes the smallest large slot nobody is inside (slots 3 to 0 are in rising order of size, each is big enough).
-   Nobody inside means no call is open there: what it holds is evicted, also a picked fighter. No such slot at all: the old rule, which then stops as before. */
+   Nobody inside means no call is open there: what it holds is evicted, also a picked fighter. No such slot at all: the old rule, which then stops as before. HOST: lane-speed/e7/prove.py */
 extern u32 ovl_pick1(u32 g); extern u8 ovl_act[18][OVL_NSLOT];
 volatile u32 mvc_slot_held __attribute__((section(".keep_lw.on"))) = MVC_SLOT_HELD - 1;      /* 1: off, 2: on */
 __attribute__((noinline, optimize("Os"))) u32 mvc_slot_pick(u32 g)

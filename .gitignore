@@ -20,4 +20,4 @@ __pycache__/
 
 # lists of the disc builder, no game data
 !maker/data/lists/rom_granules.bin
-!maker/link8/lists/rom_granules.bin
+!maker/link9/lists/rom_granules.bin

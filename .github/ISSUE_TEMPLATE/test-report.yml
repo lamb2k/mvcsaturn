@@ -5,7 +5,7 @@ body:
     id: build
     attributes:
       label: Test build
-      placeholder: M8 or M9
+      placeholder: M9
     validations:
       required: true
   - type: input
