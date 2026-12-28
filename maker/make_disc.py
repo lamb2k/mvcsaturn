@@ -107,8 +107,8 @@ for n in('ABS.TXT','BIB.TXT','CPY.TXT'):(F/n).write_bytes(b'MVC SATURN PLATFORM 
 import iso
 want={l.split()[0] for l in (HOME/'disc/layout.txt').read_text().splitlines()[2:]};files={p.name:p.read_bytes() for p in F.iterdir() if p.name in want}
 if set(files)!=want:stop('These files of the disc were not made: '+', '.join(sorted(want-set(files))))
-I=iso.make(files,HOME/'disc/layout.txt',HEAD,N/'art.iso');q=['FILE "art.iso" BINARY','  TRACK 01 MODE1/2048','    INDEX 01 00:00:00']
-for i in range(2,68):q+=['FILE "tracks/t%02d.raw" BINARY'%i,'  TRACK %02d AUDIO'%i]+['    PREGAP 00:02:00','    INDEX 01 00:00:00']
+I=iso.make(files,HOME/'disc/layout.txt',HEAD,N/'art.iso');q=['FILE "art.iso" BINARY','  TRACK 01 MODE1/2048','    INDEX 01 00:00:00','    POSTGAP 00:02:00']      # gaps as in our own package: after the data and before the first sound track only
+for i in range(2,68):q+=['FILE "tracks/t%02d.raw" BINARY'%i,'  TRACK %02d AUDIO'%i]+['    PREGAP 00:02:00']*(i==2)+['    INDEX 01 00:00:00']
 (N/'art.cue').write_text('\n'.join(q)+'\n')
 # ---------------------------------------------------------------- is it the disc we know?
 import hashlib

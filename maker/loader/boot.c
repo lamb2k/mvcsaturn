@@ -241,9 +241,21 @@ static void load(const char *name, void *dest, unsigned long code)
    calls the boot uses. Table at 0x06013fc0: [0] open(name) -> bytes, or a negative code; [1] read(dest, sectors) -> bytes read; [2] close(). One file at a time, CPU transfer mode
    (polled: no CD interrupt is used). GFS_Init runs once, in the boot on the master (lane hwmodel2): GFS_Init writes the SCU interrupt mask register (0x25fe00a0 = all masked but the CD block), which is one register shared by both SH-2s, so an open that called it from the runtime's slave masked the master's vblank interrupt (RUNTIME 58). The boot no longer resets GFS and ld_open/ld_close do not init or reset it (-DSAT_LD_LEGACY: the old behaviour, a test switch). */
 #define LOADER_API ((volatile unsigned long *)0x06013fc0u)
-#ifdef SAT_BOOT_SOAK
-#include "../../kit/saturn/boot/sat_cart_soak.c"      /* lane console (94): the kit's cart soak, compiled into the loader of the console disc only */
-#endif
+/* The cart test of AvP and our kit (sat_cart_soak.c): four blocks of 64 KB, one bit pattern each, written past the cache and read back through it, as the game reads the cart.
+   Nothing is loaded there yet. Returns 1 if a word came back wrong. */
+#define SOAK_WORDS 0x4000u
+static int cart_soak(void)
+{
+    volatile unsigned long *w = (volatile unsigned long *)0x22700000u, *r = (volatile unsigned long *)0x02700000u;
+    unsigned long bad = 0, x = 0;
+    unsigned b, i;
+    for (b = 0; b < 4; b++, w += SOAK_WORDS, r += SOAK_WORDS, x += 0x55555555u) {
+        for (i = 0; i < SOAK_WORDS; i++) w[i] = (i * 0x9e3779b9u) ^ x;
+        for (i = 0; i < SOAK_WORDS; i++) bad |= r[i] ^ ((i * 0x9e3779b9u) ^ x);
+    }
+    *(volatile unsigned char *)0xfffffe92 |= 0x10;      /* cache purge, so no line of this test outlives it */
+    return bad != 0;
+}
 int main(void)
 {
     unsigned char *c;
@@ -261,7 +273,10 @@ int main(void)
     clock_352();                                        /* first: it resets the chips and, in Ymir, the cart RAM, so nothing is loaded yet */
     diag_stage_k(0, 0);
     /* The 4 MB cart (ST-TECH-47: ASR0, AREF, then a WORD write of 1 to 0x257efffe); the BIOS timing, as AvP's default build does first. */
+    /* a SAROO runs its RAM cart on its own timing, set during the clock change: leave it alone (as AvP does) */
+    if (*(volatile unsigned long *)0x25fe00b0 != 0x38803880u) {
     *(volatile unsigned long *)0x25fe00b0 = 0x1ff01ff0; *(volatile unsigned long *)0x25fe00b4 = 0x1ff01ff0; *(volatile unsigned long *)0x25fe00b8 = 0x0000001f;
+    }
     *(volatile unsigned short *)0x257efffe = 1;
     spin(300000);
     for (k = 0; k < 4; k++) {
@@ -273,20 +288,20 @@ int main(void)
     }
     diag_info(0x1000u | id);                            /* the cart's ID byte: 5c is a 4 MB RAM cart */
     if (cart[0] != 0x12345678 || cart[1] != 0xedcba987) diag_fail(id == 0x5c ? 0xe0f0u : 0xe0f2u, C_RED, id);
-#ifdef SAT_BOOT_SOAK
-    /* lane console (94), the console diagnostic disc only: the kit's cart soak (256 KB, four bit patterns, written through the cache-through alias and read back cached, as the game reads the cart) on the BIOS timing this loader
-       keeps. It changes no timing. Result: stripe code 0x2100 (all words right) or 0x2101 (a word came back wrong); not the kit's 0x2001, which means the faster timing fell back to the BIOS timing, held on screen for 4 seconds so a photo can read it, and one word at 0x06013fe0 for the runtime
-       (0x5ac00000 | blocks run << 8 | 1 if any word was wrong; 0 on a disc without the soak). Nothing is loaded in that cart area yet (CART.BIN follows). */
-    {
-        int soak_bad = sat_boot_cart_soak();
+    /* The result stays in one word for a debugger (5ac00400 good, 5ac00401 bad). A bad word shows code 2101 for 4 seconds, for a photo; then the start goes on. */
+    k = cart_soak();
 #ifdef SAT_BOOT_SOAK_FAIL
-        soak_bad = 1;      /* the failing control: the report must say 2101 */
+    k = 1;      /* the failing control */
 #endif
-        *(volatile unsigned long *)0x06013fe0u = 0x5ac00000u | (sat_boot_soak_blocks << 8) | (unsigned long)(soak_bad != 0);
-        diag_info(soak_bad ? 0x2101u : 0x2100u);
+    LOADER_DIAG[0] = 0x5ac00400u | (unsigned long)k;
+    if (k) {
+        diag_takeover();
+        diag_render(0x2101u);
         diag_wait(240);
-    }
+#ifdef SAT_BOOT_LABEL
+        boot_label_show();
 #endif
+    }
     diag_stage_k(0, 0);
     *(volatile unsigned long *)0x25fe00a0 = 0xffffffffu;  /* SCU: no interrupt while loading; the runtime sets its own mask */
     *(volatile unsigned long *)0x06000348u = 0xfffff7ffu; /* the BIOS's own copy of that mask, as M7's loader leaves it: bit 11 open (level 0 DMA end). Only BIOS calls read it */

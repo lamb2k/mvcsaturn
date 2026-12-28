@@ -31,6 +31,8 @@ Only use a ROM set and a boot ROM you're entitled to use. Please don't ask for t
 4. At the end it compares every file with stored checksums. Only use the disc if it says **READY**. The disc is
    `art.cue`, `art.iso` and the `tracks` folder in your `--out` folder; keep them together.
 
+The disc is made for optical drive emulators and Saturn emulators. Burning a CD-R wasn't tried.
+
 If it stops, it says why. Adding `--resume` goes on after a stop. `build.log` in the `--out` folder has the details.
 
 The finished disc contains the game and a piece of Sega's boot ROM. Please don't share it.
@@ -40,15 +42,22 @@ The finished disc contains the game and a piece of Sega's boot ROM. Please don't
 The game's files and all the music are the same, byte for byte. The loader at the start and the disc's header are
 different: they were written for this tool, so that it needs nothing from Sega's libraries.
 
+## If the screen shows stripes
+
+At the start, the loader tests a part of the cartridge memory. If a word comes back wrong, it shows coloured bands and black and
+white stripes for 4 seconds, then goes on. If the screen turns red and stays, the start failed. Please photograph both and
+add the photo to your report.
+
 ## What was tested
 
 - One full build on one Windows 11 computer: all 224 checksums were right.
 - In the Ymir emulator, the built disc started with three boot ROMs and reached the end of a fight in three cold starts.
-- The long tests in the [notes on M9](../docs/M9_NOTES.md) ran on our own M9 disc, with the other loader.
-- The CD music was heard only on the M8 disc this tool made before, four of the 66 tracks. The tracks are the same.
-- **Never on a real Saturn.** Whether the disc starts there is open.
-- **SAROO: please wait for the next version.** The loader on this disc doesn't yet leave the SAROO's own memory timing
-  alone, so the game may not start or may read its data wrongly. A 4 MB cartridge isn't affected by this.
+- One long game with 50 calls of a routine that once crashed ran on the disc of this tool's first M9 version. Its
+  loader reads the disc with the same code. The other long tests in the [notes on M9](../docs/M9_NOTES.md) ran on our
+  own M9 disc, with the other loader.
+- We checked the sound of six of the 66 CD tracks against their files. In Ymir, the first 2 seconds of track 2 are missing.
+- **Never on a real Saturn.** Whether the disc starts there is open. With a SAROO cartridge, the loader now leaves the
+  cartridge's own memory timing alone. We tested that rule on a PC only, not with a SAROO.
 - Not tested: other computers, and other versions of Windows, MAME or Python.
 
 Tell us how it went in a [test report](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml), please

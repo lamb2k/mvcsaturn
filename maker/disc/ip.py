@@ -32,7 +32,7 @@ def find(p,stop):
 def ident():
     t=lambda s,n:s.encode('ascii').ljust(n) if len(s)<=n else 1/0
     d=(t('SEGA SEGASATURN',16)      # the console looks for this name of the machine
-      +t('MVC SATURN PORT',16)+t('MVCSAT-001',10)+t('V0.013',6)+t('20261227',8)+t('CD-1/1',8)
+      +t('MVC SATURN PORT',16)+t('MVCSAT01',10)+t('V1.000',6)+t('20261227',8)+t('CD-1/1',8)
       +t(''.join(a for a,_ in AREA),16)+t('J',16)      # regions; control pad
       +t('MVC SATURN, PRIVATE PRESERVATION BUILD, NOT MADE OR LICENSED BY SEGA OR CAPCOM',112)+bytes(16))
     d+=struct.pack('>8I',SIZE,0,0,0,FIRST,0,0,0);assert len(d)==256;return d      # size, stacks as the console sets them, address of the first file, its whole size
