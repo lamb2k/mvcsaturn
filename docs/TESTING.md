@@ -1,13 +1,13 @@
 # For testers
 
 The newest test build is **M8** ([what's new and the known faults](M8_NOTES.md)). The disc image is not offered here,
-because it contains the whole game. A tool that makes the disc from your own arcade ROM is planned, but does not exist
-yet.
+because it contains the whole game. [The tool in `maker/`](../maker/README.md) makes the disc from your own arcade ROM
+set on Windows. It is new, so reports about the tool itself help too.
 
 ## What a test needs
 
 - A Saturn with the 4 MB RAM cartridge, or an emulator that supports it (Ymir is the one we test with)
-- On CachyOS or Arch, the scripts in [`linux/`](../linux/README.md) set up Ymir for a disc image you already have
+- On CachyOS or Arch, the scripts in [`linux/`](../linux/README.md) set up Ymir for the disc you made
 
 ## What to try
 

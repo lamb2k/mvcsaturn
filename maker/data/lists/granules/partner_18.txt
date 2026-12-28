@@ -1,0 +1,13 @@
+# piece granule_mask_hex (64 bit, bit k = 64 byte granule k of the piece), 277 granules; special partner DEVILOT (roulette word 0xff40d8/da = 4 x 18), fights with the partner 34
+247 2000000
+358 61ffff8000
+465 30
+779 7f00000000000000
+780 1fffff
+815 7ffffffffe000000
+816 7fffffffffff87ff
+817 38fffff
+857 1ffffff000000000
+861 b800000000000000
+862 bffffffffe3fffff
+863 1ffff

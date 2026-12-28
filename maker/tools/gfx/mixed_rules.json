@@ -1,0 +1,14 @@
+{
+ "note": "mixed sharpness rule set (lane mixed, 2026-11-16). Data, tunable. A frame's art class comes from the animations (category, animation) that reach it: a block drawn by any full animation is stored full. 'shrink' lists categories (all animations) or {cat: [anim, ...]}; 'full_override' lists (cat, anim) pairs kept full inside a shrunk category; per character tables override the default by key.",
+ "scale": [0.75, 0.75],
+ "tiers": {
+  "T0_full": {"shrink": {}},
+  "T1_hyper": {"shrink": {"23": "all"}},
+  "T2_hyper_effect": {"shrink": {"23": "all", "24": "all"}},
+  "T3_mixed": {"shrink": {"22": "all", "23": "all", "24": "all", "26": "all", "27": "all", "28": "all", "29": "all", "30": "all", "31": "all"}},
+  "T4_mixed_plus": {"shrink": {"19": "all", "20": "all", "21": [2, 4, 5], "22": "all", "23": "all", "24": "all", "26": "all", "27": "all", "28": "all", "29": "all", "30": "all", "31": "all"}},
+  "T5_all75": {"shrink": "ALL"}
+ },
+ "category_names": {"0": "stand/walk", "1": "jump", "2": "crouch", "3": "land/stand up", "4": "dash", "5": "block", "6": "turn", "7": "push block", "8": "stand punch", "9": "stand kick", "10": "crouch punch", "11": "crouch kick", "12": "jump punch", "13": "jump kick", "14": "hit reaction", "15": "misc reaction", "16": "throw", "17": "knockdown", "18": "get up", "19": "intro", "20": "win", "21": "taunt and tag-in", "22": "special", "23": "hyper", "24": "effect object", "25": "tag out", "26+": "misc (demo, etc, twin, fly)"},
+ "per_character": {}
+}

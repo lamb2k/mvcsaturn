@@ -1,0 +1,19 @@
+# piece granule_mask_hex (64 bit, bit k = 64 byte granule k of the piece), 221 granules; special partner LOU (roulette word 0xff40d8/da = 4 x 0), fights with the partner 140
+5 3c000000000
+124 2c000000000000
+143 3df80
+188 c0000
+209 3ff0080000000000
+448 ffff
+454 1ffc0000000
+474 3fff800000000000
+475 3c00000000
+577 3c000000000000
+607 bfffffffc0000000
+608 7ffffffffff
+611 f0000000000
+621 1e000000
+828 7800000000
+868 1000
+1008 bfffff80ffffffe0
+1009 1

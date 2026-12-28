@@ -1,0 +1,8 @@
+# group kind need_bytes (groups of the release recipe's grouping, called in a fight of this common, share of 513 fights)
+36 1 8912
+230 1 16384
+231 1 16384
+232 1 16384
+233 1 16384
+234 1 16384
+235 1 16384

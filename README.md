@@ -6,12 +6,12 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 
 *Cover mock-up for this fan project, not an official product. The artwork and logos belong to Capcom, Marvel and Sega.*
 
-**There is no public release yet.** The game is playable from start to finish in test builds; the newest is M8. This page
-shows where it stands.
+**There is no finished release yet.** The game is playable from start to finish in test builds; the newest is M8. You can
+[make the M8 disc from your own arcade ROM set](maker/README.md).
 
 ![Arcade fight](docs/images/fight.jpg)
 
-[Test videos](https://github.com/lamb2k/mvcsaturn/releases/tag/early-demos-1) | [For testers](docs/TESTING.md) | [Notes on the M8 test build](docs/M8_NOTES.md)
+[Test videos](https://github.com/lamb2k/mvcsaturn/releases/tag/early-demos-1) | [For testers](docs/TESTING.md) | [Make the disc](maker/README.md) | [Notes on the M8 test build](docs/M8_NOTES.md)
 
 - **What works:** the whole arcade game with all fighters and helpers, Onslaught, endings and credits, music and
   sound.
@@ -19,12 +19,12 @@ shows where it stands.
   ([see below](#what-the-arcade-doesnt-have)).
 - **How it was tested:** in the Ymir emulator only, including one full game from start to credits. Tests on a real Saturn
   are still to come.
-- **What you'll need when it's ready:** a Saturn with the 4 MB RAM cartridge, or an emulator that supports it.
+- **What you'll need:** a Saturn with the 4 MB RAM cartridge, or an emulator that supports it.
 - **What's rough:** it slows down in busy fights, some pictures load late, and the character select has no music yet.
 - **Coming next:** faster fights, music on the character select, and the first tests on a real Saturn. A test build that
   shows its own speed on screen and reports crashes and most freezes is ready for that.
-- **Before a release:** tests on a real Saturn, and a way to make the disc from your own arcade ROM. The disc image
-  itself isn't offered here, because it contains the whole game.
+- **Before a release:** tests on a real Saturn. The disc image itself isn't offered here, because it contains the whole
+  game; [the tool in `maker/`](maker/README.md) makes it from your own ROM set.
 
 | Title menu | Character select |
 |---|---|
@@ -66,19 +66,20 @@ The general tools for porting CPS2 games to the Saturn live in their own repo,
 
 ## For developers
 
-`src/` is the state of the M8 test build. The sources don't build on their own yet, because the parts that come from the
-game are left out.
+`src/` is the state of the M8 test build. It doesn't build on its own, because the parts that come from the game are left
+out. `maker/` holds everything needed to build the M8 disc, except the ROM set, boot ROM, compiler and MAME.
 
 | Folder | Contents |
 |---|---|
 | `src/runtime/` | loading, sprites and scroll layers, pads, sound driver |
 | `src/home/` | home menu, pause menu, practice, versus rules, options |
 | `src/tests/` | tests that run on a PC |
+| `maker/` | the tool that makes the M8 disc from your own ROM set (Windows) |
 | `linux/` | scripts that set up Ymir on CachyOS or Arch for a disc image you already have |
 | `saturn/` | headers, codecs, probes and tests for the Saturn side, from the working tree before M3 |
 | `tools/` | capture, conversion, build and test tools that run on a PC |
 | `docs/` | notes on the test builds; `docs/notes/` has the design and measurement notes |
 
 Left out because they are read from the game: the translated program, all pictures and sound, the menu letters
-(`menu_font.h`), the move list (`home_moves.inc`), and lists of addresses in the game's program. Some tools and notes refer
-to those files, so not everything here runs as it is.
+(`menu_font.h`) and the move list (`home_moves.inc`). The lists that the disc builder needs are in `maker/`. Some tools and
+notes refer to files that are left out, so not everything here runs as it is.

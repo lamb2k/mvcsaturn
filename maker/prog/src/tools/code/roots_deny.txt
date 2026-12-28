@@ -1,0 +1,3 @@
+# Scanned roots reviewed as data decoded as code (address, reason). Survives regeneration (read by cfg68k.py build).
+6ac1e not executed on any route; body is junk (jmp -$33f1(a4) after unrelated ops), reached only by a scan root
+c9ee not executed on any route; first word decodes to a 68020-only memory-indirect mode, so it is data

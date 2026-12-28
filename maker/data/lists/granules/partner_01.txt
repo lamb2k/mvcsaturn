@@ -1,0 +1,1 @@
+# piece granule_mask_hex (64 bit, bit k = 64 byte granule k of the piece), 0 granules; special partner JUGGERNAUT (roulette word 0xff40d8/da = 4 x 1), fights with the partner 33

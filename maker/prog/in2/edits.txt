@@ -1,0 +1,29 @@
+# our own functions in place of the game's. call: unit, return address of the call, called function, our macro, our function. byte: unit, function, place, address of the ROM byte, macro, our function
+g53 call cdfd0 42c MVC_DEMO_WAIT home_demo_wait
+c13 call a9ea 8f54 MVC_MAIN_TAIL mvc_home_tick
+c49 call 1b552 1cc54 MVC_HIT mvc_home_hit
+c18 call b752c 1eda MVC_HELPER mvc_home_helper
+c65 call 1bc8e 1cc54 MVC_HIT mvc_home_hit
+c36 byte c76e c76e c8 MVC_ALL_CODES mvc_home_secret
+c65 call cd9a4 d0568 MVC_f_d0568 home_f_d0568
+c65 call cdade d0568 MVC_f_d0568 home_f_d0568
+c65 call cd9ba d0990 MVC_f_d0990 home_f_d0990
+c65 call cd9c8 d0ffe MVC_f_d0ffe home_f_d0ffe
+c65 call cd9ce d118c MVC_f_d118c home_f_d118c
+c65 call cd9d4 d0bee MVC_f_d0bee home_f_d0bee
+c65 call cd9da d0da2 MVC_f_d0da2 home_f_d0da2
+c65 call cd9fa cf3ac MVC_f_cf3ac home_f_cf3ac
+c65 call cda04 d003a MVC_f_d003a home_f_d003a
+c65 call cdabc d003a MVC_f_d003a home_f_d003a
+c65 call cda0e cec2e MVC_f_cec2e home_f_cec2e
+c65 call cda18 cfcb4 MVC_f_cfcb4 home_f_cfcb4
+c65 call cda2c cdc34 MVC_f_cdc34 home_f_cdc34
+c65 call cda36 ce91e MVC_f_ce91e home_f_ce91e
+c65 call cda40 ce624 MVC_f_ce624 home_f_ce624
+c65 call cda4a cf9c0 MVC_f_cf9c0 home_f_cf9c0
+c65 call cda54 cf5dc MVC_f_cf5dc home_f_cf5dc
+c65 call cda7e cdc42 MVC_f_cdc42 home_f_cdc42
+c65 call cda9e d0376 MVC_f_d0376 home_f_d0376
+c65 call cdaa8 cf7c4 MVC_f_cf7c4 home_f_cf7c4
+c65 call cdab2 cefe6 MVC_f_cefe6 home_f_cefe6
+c65 call cdacc cdedc MVC_f_cdedc home_f_cdedc

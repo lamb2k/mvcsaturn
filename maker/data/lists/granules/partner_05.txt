@@ -1,0 +1,5 @@
+# piece granule_mask_hex (64 bit, bit k = 64 byte granule k of the piece), 4 granules; special partner COLOSSUS (roulette word 0xff40d8/da = 4 x 5), fights with the partner 34
+234 200000000
+247 4000
+356 1000
+464 800000

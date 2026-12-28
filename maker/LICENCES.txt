@@ -1,0 +1,26 @@
+THIRD PARTY PARTS
+
+This folder holds no compiled programs of other people, no files from Sega and no ROM files. Our own files have no open-source licence unless the file says so.
+
+NOT INCLUDED, you bring them
+  The compiler: Jo Engine v2025.1, folder Compiler/WINDOWS, https://github.com/johannes-fetz/joengine . GCC 9.3.0 and GNU Binutils 2.34 are under the GPL, version 3 or later. GCC's own small functions (division, shifts) get onto the finished disc; the GCC Runtime Library Exception 3.1 allows that.
+  MAME 0.289, https://www.mamedev.org
+
+INCLUDED
+  link8/src/sh2zam      SH2ZAM, MIT, see link8/src/sh2zam/LICENSE
+  link8/src/cw_kit      from cps2saturn, MIT, see link8/src/cw_kit/LICENSE
+                        saturn/cd/sat_lzdec.h follows the method of puff.c by Mark Adler (zlib licence)
+  link8/src/cw_saturn   files marked MIT in their first line: the same MIT text, Copyright (c) 2026 lamb2k and cps2saturn contributors
+  ref/cps2crypt.cpp     from MAME, BSD-3-Clause:
+
+Copyright (c) Paul Leaman, Andreas Naive, Nicola Salmoria, Charles MacDonald
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

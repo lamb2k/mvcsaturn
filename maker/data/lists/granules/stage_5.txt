@@ -1,0 +1,16 @@
+# piece granule_mask_hex (64 bit, bit k = 64 byte granule k of the piece), 264 granules
+184 e0000
+190 1c00000000000
+386 8000000000
+438 40
+596 b1e7c00000000000
+597 f1f1f1f1
+599 37cf9f1f1f
+637 bffffc0000000000
+638 3c00fc3fffffff
+641 1fc000000
+644 1fffff8000
+645 7ffffffffffffffe
+646 3ffffffff
+809 6000000000000000
+810 7fc

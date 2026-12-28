@@ -1,0 +1,4 @@
+# group kind need_bytes (groups of the release recipe's grouping, called in a fight of this stage, share of 45 fights)
+40 1 9744
+41 1 9072
+42 1 9168

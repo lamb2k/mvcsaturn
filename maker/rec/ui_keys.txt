@@ -1,0 +1,83 @@
+1200 Coin 1 1
+1208 Coin 1 0
+1220 Coin 1 1
+1228 Coin 1 0
+1500 1 Player Start 1
+1506 1 Player Start 0
+1700 P1 Left 1
+1704 P1 Left 0
+1708 P1 Left 1
+1712 P1 Left 0
+1716 P1 Left 1
+1720 P1 Left 0
+1724 P1 Up 1
+1728 P1 Up 0
+1732 P1 Up 1
+1736 P1 Up 0
+1740 P1 Up 1
+1744 P1 Up 0
+1748 P1 Up 1
+1752 P1 Up 0
+1756 P1 Up 1
+1760 P1 Up 0
+1784 P1 Button 1 1
+1790 P1 Button 1 0
+1844 P1 Left 1
+1848 P1 Left 0
+1852 P1 Left 1
+1856 P1 Left 0
+1860 P1 Left 1
+1864 P1 Left 0
+1868 P1 Up 1
+1872 P1 Up 0
+1876 P1 Up 1
+1880 P1 Up 0
+1884 P1 Up 1
+1888 P1 Up 0
+1892 P1 Up 1
+1896 P1 Up 0
+1900 P1 Up 1
+1904 P1 Up 0
+1908 P1 Right 1
+1912 P1 Right 0
+1916 P1 Down 1
+1920 P1 Down 0
+1924 P1 Down 1
+1928 P1 Down 0
+1952 P1 Button 1 1
+1958 P1 Button 1 0
+2012 P1 Left 1
+2016 P1 Left 0
+2020 P1 Left 1
+2024 P1 Left 0
+2028 P1 Left 1
+2032 P1 Left 0
+2036 P1 Left 1
+2040 P1 Left 0
+2044 P1 Up 1
+2048 P1 Up 0
+2052 P1 Up 1
+2056 P1 Up 0
+2060 P1 Up 1
+2064 P1 Up 0
+2068 P1 Up 1
+2072 P1 Up 0
+2076 P1 Up 1
+2080 P1 Up 0
+2084 P1 Right 1
+2088 P1 Right 0
+2092 P1 Down 1
+2096 P1 Down 0
+2100 P1 Down 1
+2104 P1 Down 0
+2128 P1 Button 1 1
+2134 P1 Button 1 0
+2188 P1 Button 1 1
+2194 P1 Button 1 0
+2278 P1 Button 1 1
+2284 P1 Button 1 0
+2678 mash 2678 4578 200
+2778 gfxram
+2978 wram
+3578 gfxram
+4178 gfxram
