@@ -17,8 +17,9 @@ Everything here was measured in an emulator, not on a console.
   bars. In all our test runs the screen stayed black, with NOW LOADING,
   until then.
 - Very short taps (about 1/30 of a second) now arrive while the game reads
-  from the disc. None of about 18,000 test presses was lost; on M8 it was 3
-  of about 18,000, in the same tests.
+  from the disc. None of about 18,000 test presses in fights was lost;
+  on M8 it was 3 of about 18,000, in the same tests. (Corrected: the tests
+  covered fights only.)
 - When a second player joins during a fight and moves the cursor, the select
   screen reacts much faster. It ran at about 40 % of its normal speed on M8
   and now runs at about 80 %.
@@ -112,9 +113,13 @@ The known faults below describe what you may see. The disc has not run on a real
   later than on M8.
 - On the very last credits card, the CAPCOM logo can appear a few seconds
   after the rest of the picture. (Should be fixed; tell us if you see it.)
-- Some fights still slow down clearly for 2 to 4 seconds while the game
-  loads. In our tests this happened in 3 of 12 fights. How often it happens
-  on a real Saturn is one of the things this test is for.
+- Most fights still slow down now and then while the game loads. In our
+  twelve test fights, every one had at least one stretch of two seconds or
+  more at about 40 to 60 % of full speed, and shorter ones besides. The
+  longest lasted almost 14 seconds. In all, it was a little over a tenth of
+  the fight time. (Corrected: we first wrote 3 of 12 fights, by a much
+  stricter measure.) How this looks on a real Saturn is one of the things
+  this test is for.
 - If you skip the winner's quote very early, SELECT YOUR HEROES! can be
   missing on the next screen for a moment. M6 does this too.
 - A name under a fighter there can also be missing for a moment.

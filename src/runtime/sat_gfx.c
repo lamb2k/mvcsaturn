@@ -1801,10 +1801,10 @@ static void chr_name(char *n, u32 reg, u32 alt) { u32 ci = reg < 58 ? reg_ci[reg
 static void chr_unwait(void) { u32 i; for (i = 0; i < NCHR; i++) chr[i].wait = 0; }
 #if MVC_STAGE_ROOM
 static u32 stage_ok;
-#define STAGE_PEND() (LR(5) && !stage_ok)
+#define STAGE_PEND() (LR(5) >> 16 == 1u)      /* until the stage's own file has begun: with the number alone the fighter's file came in between on the way without moving (the map picture is up 160 fields later) and was thrown away again */
 /* free pages, less the 64 that a stage may take while its number is not known; only for fighters and helpers (prio 3 to 13), not for the big faces and the pieces of the cursor */
 static __attribute__((noinline, section(".blk_k"), optimize("Os"))) u32 no_room(u32 need, u32 prio) { return pool_free_pages() < need + (prio - 3u < 11u && STAGE_PEND() ? 64u : 0u); }
-static __attribute__((noinline, section(".blk_k"), optimize("Os"))) void stage_wake(u32 end) { if (LR(5) >> 16 == 1u && (stage_ok || end)) { LR(5) |= 0x20000u; chr_unwait(); } if (end) LR(5) = 0; }      /* once: the files that waited for the stage's number are asked for again; end: the select screen is over */
+static __attribute__((noinline, section(".blk_k"), optimize("Os"))) void stage_wake(u32 end) { if (LR(5) >> 16 == 1u && (end || (stage_ok && st.id == SNAP_ST[1] && (st.open || st.have || st.fail)))) { LR(5) |= 0x20000u; chr_unwait(); } if (end) LR(5) = 0; }      /* once: the files that waited for the stage's number are asked for again; end: the select screen is over */
 #endif
 static void chr_drop(u32 slot) { pool_release(2 + slot); chr[slot].state = 0; }
 static void chr_close(void) { if (cj.open) { d_close(); cj.open = 0; } }
@@ -3436,7 +3436,18 @@ hide:   SNAP_PAL[0xbff] = 0; scut_on = 1; return 0;
     }
 black:
     SNAP_PAL[0xbff] = 0;      /* the back colour. 0 in the fight on all twelve stages (MAME, about 4,000 frames), 0xffff only in the white flash of a super: a reset out of the flash must not bring the white back, so it is not kept */
+#if MVC_CUT_EARLY      /* an emptied list: the sprites stay on, so NOW LOADING (a sprite behind the list, after 60 held fields) can stand in the black */
+    if ((short)((const u16 *)SNAP)[1] < 0) { spr_pri(0x0606u); return 1; }
+#endif
     cut_now(); return 1;
+}
+#endif
+#if MVC_CUT_EARLY      /* lane home, off by default: a RESTART while files still come in stands in the fight start hold (rt.c) with the emptied stage on the screen: the picture of the clearing had been drawn before the mark. HOME calls this in place of f_1254, before the lists are emptied. The mark lies three updates ahead, so every picture up to the reset's own mark (home_match.c) is black without a look at its list, which can be the old fight's. Only where the stage stays (kind 1), not in a replay loop. Only while files are still on their way (sat_load_idle 0: the word the fight start hold itself waits for): everywhere else the black began four fields earlier and the game stood longer behind it (c1 9, e1b 18 fields on the mean of 12 resets). High RAM, run by the master */
+extern volatile u32 match_trace[8]; extern volatile u8 home_tape; extern void f_1254(void);
+__attribute__((noinline, section(".blk_k"), optimize("Os"))) void mvc_cut_early(void)
+{
+    if (match_trace[6] == 1u && home_tape != 3u && !UNCACHED(sat_load_idle)) *(volatile u32 *)((u32)&mvc_rcut | 0x20000000u) = 0x10000u | (u16)(mvc_upd + 3u);
+    f_1254();
 }
 #endif
 static void scroll_frame(void)
@@ -3592,7 +3603,11 @@ off:
         *(volatile u16 *)(V2VRAM + 0x7fffe) = bk;
         /* stage 9 raster split (lane screens, docs/notes/STAGES.md 6.1): the game draws the top rows with the register set of the vblank, where scroll 3 shows its sky strip, a flat (0, 0, 68); the end of frame set (what the pictures here use)
            has transparent cells there. Without a raster interrupt the top STG9_BAND lines take a per-line back screen of that blue behind the layers (the table in the last 480 bytes of VDP2 VRAM, which the pack never uses) */
+#if MVC_BAND_CUT      /* lane home, off by default: no blue strip in the black of a reset. The address of the back screen goes in at the next blank with the layers and the sprites, so the strip leaves and comes back in the same field as they do; the table itself is in VRAM at once */
+        if (!((sp_stage ^ 9u) | (mode ^ 8u) | rc | scut_on)) {
+#else
         if (sp_stage == 9u && mode == 8u) {
+#endif
             volatile u16 *t = (volatile u16 *)(V2VRAM + 0x7fe00); u32 i;
             for (i = 0; i < 240u; i++) t[i] = i < STG9_BAND ? (u16)(0x8000 | (8u << 10)) : bk;
             sat_v2l_write(&v2l, 0xac, 0x8003); sat_v2l_write(&v2l, 0xae, 0xff00);

@@ -310,7 +310,20 @@ static void raster_arm(u32 v);
 #error MVC_OBJ_HOLD needs MVC_OBJ_LATCH_BANK
 #endif
 #include "bank_rule.h"
-static ObjHold obj_hw; static u32 obj_busy;      /* obj_busy: the byte 0xfff60e as it was before the vblank handler */
+/* lane home: where the rule works. 8 = fights only (as ART wrote it), 28 = only the end screens (mode 28), 36 = both. Ending 12 showed lists half second build, half first (END12M, PASS-P.txt); scene clears: e1h/bank_model.py */
+#ifndef MVC_OBJ_HOLD_WHERE
+#define MVC_OBJ_HOLD_WHERE 8
+#endif
+#define OBJ_HOLD_MODE (MVC_OBJ_HOLD_WHERE == 36 ? (1u << (RAMB[0x4105] & 31u) & 0x10000100u) != 0 : RAMB[0x4105] == MVC_OBJ_HOLD_WHERE)      /* modes are 0 to 28 (0x1c) */
+#if MVC_OBJ_HOLD_OUT
+static void obj_turn(u32 v) __attribute__((noinline));
+#endif
+extern u32 sat_gfx_ev[64][3];
+typedef struct { ObjHold h; u32 busy; } ObjTwo;      /* lane home: words 6 and 7 of low_room.h (speed lane's list; 5 is ART's stage wait), so .bss does not grow; master only */
+#define OBJ2 ((ObjTwo *)&sat_gfx_ev[34][0])
+#define obj_hw (OBJ2->h)
+#define obj_busy (OBJ2->busy)
+      /* obj_busy: the byte 0xfff60e as it was before the vblank handler */
 #endif
 static int irq_now(void);      /* 1 while the lifted level 2 or 4 handler runs (defined with in_irq below) */
 void IOW8(u32 a, u32 v) { u8 *p = iop(a); SND_IOW(a, v); if (a == 0x804040u) ee_port((v << 8) | (IOIMG[0x4041] & 0xff)); if (a == 0x619ffbu && v == 0) QSRAM[0x1fff] = 0x77; if (!p) { sat_dbg.iowrite_unk++; return; } PALD_IO(a); *p = (u8)v; BGD_IO(a); if ((a & ~1u) == 0x804150u && !SAT_RASTER_GAME_OFF) raster_arm(rd16(IOIMG + 0x4150)); }
@@ -319,11 +332,14 @@ void IOW16(u32 a, u32 v)
     u8 *p = iop(a);
     SND_IOW16(a);
     if (a == 0x8040e0u) {
+#if MVC_OBJ_HOLD && MVC_OBJ_HOLD_OUT      /* lane home, off by default: the same lines in a function of their own behind mvc_rom_tick, so IOW16 does not grow and nothing the overlays call moves */
+        obj_turn(v);
+#else
 #ifdef MVC_OBJ_LATCH_BANK
         /* The 0x708000 window writes one bank while the display reads the other.
            Re-selecting a bank must keep the same display list. */
 #if MVC_OBJ_HOLD
-        unsigned show, next = obj_hold(&obj_hw, v, obj_busy, irq_now() && RAMB[0x4105] == 8u, &show);
+        unsigned show, next = obj_hold(&obj_hw, v, obj_busy, irq_now() && OBJ_HOLD_MODE, &show);
         u8 *done = OBJB[show];
         obj_busy = 0;
 #else
@@ -338,6 +354,7 @@ void IOW16(u32 a, u32 v)
         bank_switch(v);
 #endif
         sat_gfx_flip(done, irq_now());
+#endif
     }
     if (a == 0x804040u) ee_port(v);
     if (!p) { sat_dbg.iowrite_unk++; return; }
@@ -3120,6 +3137,13 @@ GLK_SEC static u32 glk_stage(u32 mode, u32 ok, u32 sid, u32 card)
     return ok && sid < 10u && (mode >= 8u || (mode == 4u && card && ((sid && !s) || sel_cage >= 100u))) ? 48u + sid : 0xffu;
 }
 #endif
+#if MVC_BLOB_LATE      /* lane art, off by default, needs MVC_KEEP_BLOBS: on the select screen after a fight (0xff4107 or 0xff4125 is set) no new file of ROMG.BIN is begun before the last player is done (a state byte of 4 and more, none of 1 to 3). They are for the fight. Asked for at the first confirm, the file held the one request word while the game waited for a piece of its own: 15 to 21 fields without a game frame in 8 of 8 runs on b3, the first thing under the second cursor; and 28 fields before the first cursor for player 2's old picks. A file on its way is still taken in. If the states never get there, the VS card's hold waits for the files as for any other */
+GLK_SEC static u32 glk_late(u32 mode)
+{
+    u32 a = RAMB[0x4180], b = RAMB[0x41b0];
+    return mode == 4u && (RAMB[0x4107] | RAMB[0x4125]) && !gl_state && (a - 1u < 3u || b - 1u < 3u || (a | b) < 4u);
+}
+#endif
 static u8 pf_stage_ok; static u8 pf_pk[5], pf_sig[5]; static u16 pf_l[ROMD_LISTMAX]; static u8 pf_cv[ROMD_LISTMAX];     /* [4]: the stage's list entry (48 + stage, lane align RUNTIME 69), 0xff until the stage is final */ static u32 pf_n, pf_i, pf_stable, pf_have;
 /* lane e3b (RUNTIME 75): the owner of every mapping change the vblank interrupt asks for. mvc_rom_tick (interrupt, any instruction of a task) only sets requests; the scheduler (f_318, top of each pass: no task is running, so no lifted
    ROM read is in flight) gives the frames back and clears the granule index. What the interrupt still does itself: publish a prefetched piece in a free frame, enter keys of a new blob into free index tables (they add, they never remove). */
@@ -3215,6 +3239,10 @@ FL_SM3 void mvc_rom_tick(void)
         mvc_title_tick(mode, ok);
         crit_out(sr);
     }
+#endif
+#if MVC_BLOB_LATE
+    if (glk_late(mode)) ;
+    else
 #endif
     if (ok || gl_rst) { u8 gk[6]; for (j = 0; j < 5; j++) gk[j] = pf_pk[j]; gk[5] = ok ? 63u : 0xffu; sr = crit_in(); gl_active = gl_want(gk); crit_out(sr); }
 #endif
@@ -3914,6 +3942,17 @@ void sat_vblank(u32 *sp)
 u8 sat_gt_ring[4096];   /* lane mastercpu (diagnostic build only): game ticks gained between this vblank entry and the one before it (0, 1, 2 ...), index = vblank count mod 4096; read at the end of a run (mvy.py --dumpsym) and set against the V lines' task run counts */
 #endif
 volatile u8 sat_gtick_b;    /* a clean 8 bit count of the game's ticks for the kit's console readout (SatReadoutCfg.tick_byte): the game's own byte 0xff4114 has a flag in bit 7 and wraps at 128 */
+#if MVC_OBJ_HOLD && MVC_OBJ_HOLD_OUT
+static void obj_turn(u32 v)
+{
+    ObjTwo *q = OBJ2; const int irq = irq_now(); unsigned show, next;
+    __asm__ ("" : "+r"(q));      /* one address for both words: the function has to fit the padding */
+    next = obj_hold(&q->h, v, q->busy, irq && OBJ_HOLD_MODE, &show);
+    q->busy = 0;
+    bank_switch(next);
+    sat_gfx_flip(OBJB[show], irq);
+}
+#endif
 static void vblank_game(u32 *sp, int hw)
 {
     static Cpu save;

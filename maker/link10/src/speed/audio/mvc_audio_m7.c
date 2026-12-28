@@ -7,6 +7,9 @@
  * Lane sound 2026-11-20: the driver runs on both SH-2s. The master half (mailbox, voices) never touches the disc or the CD block; the slave half (match plan, disc reads, CD audio) is the only
  * code that does. The two share the block `snd_sh`, which both read and write only through its cache-through alias (S), so neither CPU's cache can hold a stale word of it. */
 #include "mvc_audio.h"
+#ifndef MVC_STR_GIVE
+#define MVC_STR_GIVE 0
+#endif
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -323,6 +326,24 @@ static void cd_level(unsigned level)
 #ifdef MVC_AUDIO_STREAM
 volatile u32 mvc_audio_sstat[32] __attribute__((section(".lwbss")));   /* low RAM: the harness reads it. 0 state, 1 starts, 2 steps, 3 sectors, 4 opens, 5 loops, 6 underrun events, 7 underrun calls, 8 min margin (signed, samples), 9 refills later than 8 vblanks, 10 CA last, 11 CA units seen, 12 wtot, 13 rpos by clock, 14 spare, 15 prefill vblanks, 16 stops, 17 header errors, 18 open failures, 19 longest wait for a refill (vblanks), 20 last read result, 21 key ons, 22 id, 23 spare */
 static int str_known(unsigned id);
+#ifndef MVC_STR_JINGLE
+#define MVC_STR_JINGLE 0                   /* 1: two short pieces come as a stream too: 03 (HERE COMES A NEW CHALLENGER, in a fight) and 05 (the win quote). Their files MUS03.BIN and MUS05.BIN end in a loop of silence */
+#endif
+#if MVC_STR_JINGLE
+#define JINGLE(id) ((id) == 3u || (id) == 5u)
+#if MVC_STR_JINGLE >= 4      /* str_id holds only what str_known took: 0, 3, 5 or 9 and more */
+#define JINGLES (str_id < 9u)            /* where str_id is not 0 */
+#define JINGLES0 ((u8)(str_id - 1u) < 8u)
+#else
+#define JINGLES JINGLE(str_id)
+#define JINGLES0 JINGLE(str_id)
+#endif
+volatile u8 mvc_audio_pri;                 /* slave: 1 while such a piece is asked for and not yet heard: the slave's own loads may let it go first (with a time limit of their own) */
+#else
+#define JINGLE(id) 0
+#define JINGLES 0
+#define JINGLES0 0
+#endif
 static u8 str_id, str_on;
 static void str_stop(void);
 #endif
@@ -331,7 +352,7 @@ static int music_start(unsigned id)
     u32 i;
 #ifdef MVC_AUDIO_STREAM
     mvc_audio_sstat[26 + (mvc_audio_sstat[25]++ & 3u)] = id | ((u32)mvc_audio_music_block << 8) | (str_known(id) << 12);     /* diagnostic: the last four music commands that reached the slave: id, music block, known */
-    if (mvc_audio_music_block == 2u) {                 /* in a fight (lane music2): the stage music is streamed, nothing else plays */
+    if (mvc_audio_music_block == 2u || (JINGLE(id) && !mvc_audio_music_block)) {                 /* in a fight (lane music2): the stage music is streamed, nothing else plays */
         if (!mvc_audio_nomusic && str_known(id)) { if (str_on || str_id) str_stop(); str_id = (u8)id; mvc_audio_stats.music_started++; }
         else mvc_audio_stats.music_dropped++;
         return 1;
@@ -493,7 +514,7 @@ static void file_name(char *out, u32 f)
     out[n++] = '.'; out[n++] = 'B'; out[n++] = 'I'; out[n++] = 'N'; out[n] = 0;
 }
 #ifdef MVC_STR_COMMIT
-volatile u32 mvc_str_commit __attribute__((section(".keep_lw.on"))) = MVC_STR_COMMIT;      /* run time switch (A/B arms poke it); read past the cache */
+volatile u32 mvc_str_commit __attribute__((section(".keep_lw.on"))) = MVC_STR_COMMIT + (MVC_STR_GIVE == 2 ? 2 : 0);      /* run time switch (A/B arms poke it); read past the cache */
 #endif
 static void scsp_copy(u32 addr, const u8 *src, u32 bytes)
 {
@@ -781,7 +802,7 @@ static volatile u16 test_mslc;
 #endif
 static u8 str_open;                       /* the stream's file is open (str_id and str_on are declared above music_start) */
 static u32 str_pitch, str_ls, str_end, str_rate, str_fpos, str_wtot, str_vb0, str_t0, str_last_step, str_ur_last, str_need_vb, str_ca_units, str_ca_last;
-static int str_known(unsigned id) { return id >= 0x09u && id <= 0x2eu; }     /* the stage tracks of the game (the h1 stage 0 fight asks for 0x12, k01 stage 1 for 0x1c): every looping track has a file MUSxx.BIN; a missing file is counted and the music stays off */
+static int str_known(unsigned id) { return (id >= 0x09u && id <= 0x2eu) || JINGLE(id); }     /* the stage tracks of the game (the h1 stage 0 fight asks for 0x12, k01 stage 1 for 0x1c): every looping track has a file MUSxx.BIN; a missing file is counted and the music stays off */
 static void str_stop(void)
 {
     if (str_on || str_id) mvc_audio_sstat[16]++;
@@ -803,12 +824,51 @@ static __attribute__((noinline, section(".text.str_commit"))) void str_got(const
     str_commit(d, str_pend_n, str_pend_secs, str_pend_space);
 }
 #endif
+#if MVC_STR_GIVE
+/* A request of the game goes first: the music's read on its way is cut and the sectors that are in are kept (lane speed, 28 Dec).
+   The arrival mark: the last long of each sector's place in the bounce buffer, written before the read starts. The CPU moves a sector from front to back, so a mark that is gone means a whole sector;
+   music that equals the mark only makes the count smaller. Not cut: a tune that has not started, a ring with less than STR_GIVE_MIN samples ahead of the reader, a read with fewer than STR_GIVE_LEFT
+   sectors to come. str_give decides, counts and stops; the wait in str_release goes on as before: after a stop GFS calls the read complete, and str_got keeps the sectors counted here and no others.
+   What did not come is read again later. Switch: bit 1 of mvc_str_commit (3 on, 1 off). */
+#define STR_MARK (-127L)      /* a small constant: no literal */
+#define STR_GIVE_MIN 28672      /* a refill starts at 32,768 */
+#define STR_GIVE_LEFT 3
+#define STR_GIVE_QUICK 12u      /* fields; the slowest drive modelled (267 ms a seek) needs 18 or more: there a cut costs the ring more than it can win back */
+#define GIVE_K static __attribute__((noinline, optimize("Os"), section(".blk_k")))      /* high RAM, speed's block: about 200 bytes are there */
+GIVE_K long str_begin(const MvcAudioDisc *d, u32 secs)
+{
+    volatile long *m = (volatile long *)(bounce + 2048u * secs - 4u), v = 0; u32 i = secs;
+#ifndef STR_GIVE_NOGUARD      /* failing control: cut again and again */
+    if (str_pend_secs >= STR_STEPF && str_last_step - str_pend_vb <= STR_GIVE_QUICK)      /* the read before came whole and quickly (its begin to its commit). Else no marks: this one looks as if all of it were in, and is not cut */
+#endif
+        v = STR_MARK;
+    do { *m = v; m -= 512; } while (--i);
+    return d->nwbegin(bounce, (long)secs);
+}
+/* The lead comes from the status block as str_track left it at the driver's last call (0 state, 11 ring units, 12 written, 13 reader by the clock): some fields old when the slave has been drawing. */
+GIVE_K void str_give(const MvcAudioDisc *d)
+{
+    volatile u32 *t = mvc_audio_sstat; volatile long *m = (volatile long *)(bounce + 2044u); long w, u; u32 n = 0, k = str_pend_secs;
+    if (!(U(mvc_str_commit) & 2u) || t[0] != 2u) return;
+    w = (long)t[12] - STR_GIVE_MIN; u = (long)t[11];
+    if (w < (long)t[13] || w < (u - (u >> 4)) << 12) return;      /* both reader clocks, as str_step */
+    for (;; m += 512, n++) { if (n + STR_GIVE_LEFT > k) return; if (*m == STR_MARK) break; }
+#ifdef STR_GIVE_BAD      /* failing control: a sector that is not there */
+    n++;
+#endif
+    str_pend_secs = n; str_pend_n = n * 2048u;
+    d->nwstop();
+}
+#endif
 static int str_release(const MvcAudioDisc *d)
 {
     int done = 0;
 #ifdef MVC_AUDIO_NW
-    if (str_pend) {                           /* another load wants the one handle: let the read on its way finish (a few frames at most; NwStop followed by the close left the handle in use in a production run, fatal 0xeb), drop its data, then close */
+    if (str_pend) {                           /* another load wants the one handle: let the read on its way finish (a few frames at most; NwStop followed by the close was blamed for a fatal 0xeb in a production run: a guess; HOST shows a double open, lane-speed/d1), drop its data, then close */
         u32 n; long r = 0;
+#if MVC_STR_GIVE
+        str_give(d);
+#endif
         for (n = 0; n < 4000000UL && (r = d->nwpoll()) == 0; n++) ;
         if (r <= 0) d->nwstop();
         str_pend = 0;
@@ -885,6 +945,9 @@ static void str_commit(const MvcAudioDisc *d, u32 n, u32 secs, u32 space)       
         if (g > 8u) mvc_audio_sstat[9]++;
         str_need_vb = 0;
     }
+#if MVC_STR_JINGLE >= 4                    /* 03 and 05: the voice has no loop bit and ends at what is loaded so far; every read moves the end on. If the loads take the drive, the tune ends early and nothing old from the ring is heard (m7e: half a second of the stage music) */
+    if (JINGLES) { SLOT(STR_SLOT, 0x06) = (u16)str_wtot; SLOT(STR_SLOT, 0x00) = (u16)(SLOT(STR_SLOT, 0x00) & ~(KEY_EXECUTE | LOOP_NORMAL)); }
+#endif
 }
 /* one disc step of the stream: returns 1 when the disc was used */
 /* Called solely from a synchronous one-sector ROMD fill after a positive
@@ -950,7 +1013,7 @@ static int str_step(const MvcAudioDisc *d, unsigned flags)
 #endif
     if (!str_on && !str_id) return 0;
     if (!(flags & MVC_SVC_SLAVEIDLE) || !(flags & MVC_SVC_IDLE)) return 0;
-    if (!str_on && !(flags & MVC_SVC_FIGHT)) return 0;                 /* the stream starts after the fight start hold */
+    if (!str_on && !(flags & MVC_SVC_FIGHT) && !JINGLES) return 0;                 /* the stream starts after the fight start hold */
 #ifdef MVC_AUDIO_NW
     if (str_pend) {                                                     /* a refill is on its way: one poll a call (the sectors that arrived are moved) */
         long r = d->nwpoll();
@@ -976,7 +1039,11 @@ static int str_step(const MvcAudioDisc *d, unsigned flags)
             if (floor >= rpos + STR_MARGIN) rpos = floor;
             lim = (rpos > STR_MARGIN ? rpos - STR_MARGIN : 0) + STR_RING;
             space = lim > str_wtot ? lim - str_wtot : 0;
+#if MVC_STR_JINGLE >= 4
+            if (space < STR_REFILL || (JINGLES && str_wtot >= str_ls)) { str_need_vb = 0; return 0; }
+#else
             if (space < STR_REFILL) { str_need_vb = 0; return 0; }
+#endif
         } else space = STR_PRE > str_wtot ? STR_PRE - str_wtot : 0;
         if (!str_need_vb) str_need_vb = VB;
     }
@@ -1011,7 +1078,11 @@ static int str_step(const MvcAudioDisc *d, unsigned flags)
     n = secs * 2048u; if (n > left) n = left;
 #ifdef MVC_AUDIO_NW
     if (d->nwbegin) {                                                   /* lane music2: start the read and go on drawing; str_commit runs when a poll finds it done */
+#if MVC_STR_GIVE
+        got = str_begin(d, secs);
+#else
         got = d->nwbegin(bounce, (long)secs);
+#endif
         if (got < 0) { d->close(); str_open = 0; mvc_audio_sstat[18]++; str_stop(); mvc_audio_disc_end(); return 1; }
         str_pend = 1; str_pend_n = n; str_pend_secs = secs; str_pend_space = space; str_pend_vb = VB; str_last_step = VB;
         mvc_audio_disc_end();
@@ -1026,7 +1097,11 @@ static int str_step(const MvcAudioDisc *d, unsigned flags)
     return 1;
 }
 #endif
+#if MVC_SEL_MUSIC     /* lane speed, off by default: sel_mus_snd.h answers the call first */
+static __attribute__((noinline, section(".text.mvc_audio_release"))) int mvc_audio_release0(const MvcAudioDisc *d)
+#else
 int mvc_audio_release(const MvcAudioDisc *d)
+#endif
 {
     if (load_open) { d->close(); load_open = 0; }
 #ifdef MVC_AUDIO_STREAM
@@ -1154,7 +1229,7 @@ static void slave_frame(u32 frames)
     mvc_audio_stats.cd_hist[mvc_audio_stats.frames & 7u] = CD_CR1;
     cd_level(fade_level >> 13);
 #ifdef MVC_AUDIO_STREAM
-    if ((str_on || str_id) && mvc_audio_music_block != 2u) str_stop();
+    if ((str_on || str_id) && mvc_audio_music_block != 2u && !(JINGLES && !mvc_audio_music_block)) str_stop();
 #endif
     if (mvc_audio_music_block && (music_want || cd_audio)) music_stop();       /* the VS card and the fight start: the drive belongs to the loads */
     if (busy_now) { idle_frames = 0; busy_now = 0; } else idle_frames += frames;
@@ -1248,9 +1323,20 @@ static int service_body(const MvcAudioDisc *d, unsigned flags)
     return used;
 }
 /* The slave's one call (once a vblank when mvc_audio_more, or when the master posted work; sat_gfx.c snd_poll decides). mvc_audio_more says whether the next vblank needs a call without a master event. */
+#if MVC_SEL_MUSIC     /* lane speed, off by default: sel_mus_snd.h answers the call first */
+static __attribute__((noinline, section(".text.mvc_audio_service"))) int mvc_audio_service0(const MvcAudioDisc *d, unsigned flags)
+#else
 int mvc_audio_service(const MvcAudioDisc *d, unsigned flags)
+#endif
 {
     int used = service_body(d, flags);
+#if MVC_STR_JINGLE
+#if MVC_STR_JINGLE >= 4
+    mvc_audio_pri = JINGLES0 && (str_on != 2 || str_wtot < str_ls);     /* art's loader limits how long the wish counts */
+#else
+    mvc_audio_pri = JINGLES0 && str_on != 2;
+#endif
+#endif
     mvc_audio_more = !S->tab_ready ? tab_tries < 3u : (S->match_loading || req_pending() || music_want || cd_audio || cd_want || S->mus_r != S->mus_w
 #ifdef MVC_AUDIO_STREAM
         || str_on || str_id
@@ -1462,3 +1548,6 @@ int mvc_audio_init(const void *table, void *scratch, unsigned long scratch_bytes
     cd_level(fade_level >> 13);
     return 1;
 }
+#if MVC_SEL_MUSIC
+#include "sel_mus_snd.h"
+#endif

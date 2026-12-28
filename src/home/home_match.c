@@ -92,13 +92,21 @@ static void play_on(void)
 }
 #endif
 extern void f_1254(void);
+#ifdef HOME_CUT_EARLY
+extern void mvc_cut_early(void);
+#endif
 #ifdef HOME_LIST_CLEAR
 extern void f_11c2(void);
 #endif
 /* The shared reset. stage: 0..8, or 255 for the stage of the match. */
 void match_reset(u32 kind, u32 stage)
 {
-    static void (*const clear[])(void) = {f_248da, f_25dd6, f_25e7c, f_26010, f_261c6, f_2634a, f_9c4c, f_1254
+    static void (*const clear[])(void) = {f_248da, f_25dd6, f_25e7c, f_26010, f_261c6, f_2634a, f_9c4c,
+#ifdef HOME_CUT_EARLY      /* f_1254 and before it the mark for the black (sat_gfx.c, MVC_CUT_EARLY) */
+        mvc_cut_early
+#else
+        f_1254
+#endif
 #ifdef HOME_LIST_CLEAR      /* the arcade's own: empties both sprite lists, one field between them. The first list of the new fight could be handed over half written, and behind its first sprites stood the old fight's */
         , f_11c2
 #endif

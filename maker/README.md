@@ -1,6 +1,6 @@
-# Make the M9 disc from your own ROM set
+# Make the M10 disc from your own ROM set
 
-This tool builds the M9 test disc for the Sega Saturn from your own arcade ROM set. It contains no ROM files, pictures,
+This tool builds the M10 test disc for the Sega Saturn from your own arcade ROM set. It contains no ROM files, pictures,
 sound or program code of the game, so you bring those. It does contain lists of numbers and names that describe the
 game, for example addresses in its program and how its sounds are played.
 
@@ -37,26 +37,26 @@ If it stops, it says why. Adding `--resume` goes on after a stop. `build.log` in
 
 The finished disc contains the game and a piece of Sega's boot ROM. Please don't share it.
 
-## How it differs from our own M9 disc
+## How it differs from our own M10 disc
 
 The game's files and all the music are the same, byte for byte. The loader at the start and the disc's header are
 different: they were written for this tool, so that it needs nothing from Sega's libraries.
 
 ## If the screen shows stripes
 
-At the start, the loader tests a part of the cartridge memory. If a word comes back wrong, it shows coloured bands and black and
-white stripes for 4 seconds, then goes on. If the screen turns red and stays, the start failed. Please photograph both and
-add the photo to your report.
+At the start, the loader tests a part of the cartridge memory. If a word comes back wrong, it shows coloured bands and
+black and white stripes for 4 seconds, then goes on. If the screen turns red and stays, the start failed. New in M10:
+this also happens when the small file `EE.BIN` was read wrongly. Please photograph both and add the photo to your report.
 
 ## What was tested
 
 - One full build on one Windows 11 computer: all 224 checksums were right.
 - In the Ymir emulator, the built disc started with three boot ROMs and reached the end of a fight in three cold starts.
-- One long game with 50 calls of a routine that once crashed ran on the disc of this tool's first M9 version. Its
-  loader reads the disc with the same code. The other long tests in the [notes on M9](../docs/M9_NOTES.md) ran on our
-  own M9 disc, with the other loader.
-- We checked the sound of six of the 66 CD tracks against their files. In Ymir, the first 2 seconds of track 2 are missing.
-- **Never on a real Saturn.** Whether the disc starts there is open. With a SAROO cartridge, the loader now leaves the
+- The long tests in the [notes on M10](../docs/M10_NOTES.md) ran on our own M10 disc, with the other loader. We didn't
+  repeat them on a disc from this tool.
+- The CD music wasn't listened to again on this disc. Its files are the same as in M9, where we checked six of the 66
+  tracks. In Ymir, the first 2 seconds of track 2 were missing.
+- **Never on a real Saturn.** Whether the disc starts there is open. With a SAROO cartridge, the loader leaves the
   cartridge's own memory timing alone. We tested that rule on a PC only, not with a SAROO.
 - Not tested: other computers, and other versions of Windows, MAME or Python.
 

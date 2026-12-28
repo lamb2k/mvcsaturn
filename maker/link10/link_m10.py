@@ -36,18 +36,19 @@ D_MUSIC='-DMVC_AUDIO_STREAM=1 -DSTR_REFILL=20480UL -DSTR_STEPF=10u -DSAT_LD_NW -
 D_LIVE='-DMVC_HOME_LIVE -DSAT_VBT_N=16'.split()
 D_AUDIO='''-DMVC_STREAM_HANDOFF=1 -DMVC_STR_SLOT_REFILL -DMVC_STR_REUSE_DRAIN -DMVC_AUDIO_COMPACT=2 -DMVC_DEMAND_RESUME=1 -DMVC_STR_COMMIT=1 -DMVC_NK_BYTES=8192 -DMVC_UI_BYTES=40960UL -DMVC_MUS07=1 -DMVC_LOOP_FADE=1 -DMVC_BUSY_FIX=1 -DMVC_RESUME_IDENTITY=1 -DMVC_CACHE_SKIP_BUSY=1'''.split()
 D_RT='''-DROMG_TAIL_MIN_FREE=512 -DMVC_FILL_BOOT_SLOTS=16 -DMVC_STAGE_RESERVE=1 -DMVC_MATCH_ROM=2 -DMVC_BOUNDARY -DMVC_TITLE_ROM=1 -DMVC_TITLE_OVERLAYS=1 -DMVC_INTRO_OVERLAY=1 -DMVC_OVL_RUN=1 -DOVL_LOGN=32
- -DMVC_DEMO_HOLD=1 -DSAT_IQB -DMVC_UPD_CLOCK=1 -DSAT_FLHOLD -DMVC_KEEP_BLOBS=1 -DMVC_KEEP_PACK=1 -DMVC_STAGE_WAIT=1'''.split()
+ -DMVC_DEMO_HOLD=1 -DSAT_IQB -DMVC_UPD_CLOCK=1 -DSAT_FLHOLD -DMVC_KEEP_BLOBS=1 -DMVC_KEEP_PACK=1 -DMVC_STAGE_WAIT=1 -DMVC_OBJ_HOLD=1 -DMVC_OBJ_HOLD_OUT=1 -DMVC_OBJ_HOLD_WHERE=28'''.split()
 D_GFX='''-DMVC_CAD_PLOT_COST=1 -DMVC_OVL_IN_PLACE -USAT_GFX_YABA -DMVC_OVL_ASYNC=0 -DMVC_OVL_KEEP=1 -DMVC_ROMD_KEEP=2 -DMVC_BOSS_QUOTE=1 -DMVC_BLANK_LAST=1 -DMVC_SCORE_ART=1 -DMVC_END_ART=1 -DMVC_MAP_ART=1
  -DMVC_OVL_KEEP_START=1 -DMVC_SPLIT_LATE=1 -DMVC_OVL_RUN=2 -DMVC_CAD_LAX=1 -DMVC_ROMD_PIECE=1 -DMVC_CAD_LAX_START=1 -DMVC_CLEAN_CUT=1 -DMVC_PIECE_SOON=0 -DMVC_LOSER_ART=1 -DMVC_SEL_AHEAD=1 -DMVC_ATTRACT_ART=1
  -DMVC_BOSS_AHEAD=1 -DMVC_SEL_POSE=1 -DMVC_KEEP_SCATTER=0 -DMVC_HIDDEN_AHEAD=1 -DMVC_SLOT_HELD=2 -DMVC_PRIO_CAP=1 -DMVC_BIG_N=256 -DMVC_SEL_SOON=1 -DMVC_SUPER_BG=1 -DMVC_DEMO_HOLD=1 -DMVC_DEMO_PIECE=1
  -DMVC_WHITE_PAL=1 -DMVC_UPD_CLOCK=1 -DMVC_VS_CARD=1 -DMVC_TITLE_AGAIN=1 -DMVC_SEL_JOIN=1 -DMVC_TITLE_LATE=1 -DMVC_QUOTE_WHITE=1 -DMVC_TITLE_FIRST=1
  -DMVC_SEL_CUT=1 -DMVC_AGE_WRAP=1 -DMVC_SEL_BACK=1 -DMVC_MUS_FIRST=0 -DMVC_CAD_LAX_MAX=16u
  -DMVC_RK_ARENA=1 -DMVC_KO_AHEAD=1 -DMVC_ST_TRUST=1 -DMVC_MAP_CLOCK=1 -DMVC_BOOT_SKIP=1 -DMVC_RESET_CUT=1 -DMVC_OFF_FIRST=1 -DMVC_CUT_LIST=1 -DMVC_CV_LATE=1 -DMVC_FIG_WHOLE=1 -DMVC_PAUSE_WHITE=1
- -DMVC_ANIM_AHEAD=1 -DMVC_LATE_FIGHT=1 -DMVC_LATE_WAIT=1 -DMVC_STAGE_CUT=1 -DMVC_POSE_CUT=1 -DMVC_GRAN_STEP=1 -DMVC_LOW_ROOM=1 -DMVC_STAGE_WAIT=1 -DMVC_STAGE_ROOM=1'''.split()
-D_HOME='-DHOME_SCORE -DHOME_KEYS -DHOME_SEL_SOON -DHOME_STATE -DHOME_ADV_SKIP -DHOME_DEMO_START -DHOME_CART_GATE -DHOME_STAGE_KEEP -DHOME_LOOP_ASK -DHOME_LIST_CLEAR -DHOME_RESET_CUT -DHOME_STAGE_CUT'.split()
+ -DMVC_ANIM_AHEAD=1 -DMVC_LATE_FIGHT=1 -DMVC_LATE_WAIT=1 -DMVC_STAGE_CUT=1 -DMVC_POSE_CUT=1 -DMVC_GRAN_STEP=1 -DMVC_LOW_ROOM=1 -DMVC_STAGE_WAIT=1 -DMVC_STAGE_ROOM=1
+ -DMVC_BAND_CUT=1 -DMVC_CUT_EARLY=1'''.split()
+D_HOME='-DHOME_SCORE -DHOME_KEYS -DHOME_SEL_SOON -DHOME_STATE -DHOME_ADV_SKIP -DHOME_DEMO_START -DHOME_CART_GATE -DHOME_STAGE_KEEP -DHOME_LOOP_ASK -DHOME_LIST_CLEAR -DHOME_RESET_CUT -DHOME_STAGE_CUT -DHOME_CUT_EARLY'.split()
 D_TELE='-DTELE_WATCH=0 -DTELE_WORDS=0xc00 -DTELE_COPY=0x1400'.split()     # WAS: tele.o was changed by hand in one byte (12 to 20 KB copied at start) and its source was not kept; src/speed/tele/tele.c is its tele_c.c without the later pause mark
-# rt.o is placed by hand so that no other function moves: these functions go behind _mvc_rfx, then 28 free bytes; the other free bytes stand where M9's code got shorter
-RT_BEHIND=('_mvc_rfx',['_fl_held','_fl_take','_fl_enter']);RT_PADS=[('_mvc_rfx','_iqb_pad',28),('_mvc_ld_hold_fs','_pad2__mvc_ld_hold_fs',16),('_gl_demand_table','_pad2__gl_demand_table',240),('_mvc_ovl_tick','_pad2__mvc_ovl_tick',48),('_mvc_rom_quiesce','_pad2__mvc_rom_quiesce',100),('_mvc_rom_tick','_pad2__mvc_rom_tick',64)]
+# rt.o is placed by hand so that no other function moves: these functions go behind _mvc_rfx, then 28 free bytes; _obj_turn goes behind _gl_demand_table; the other free bytes stand where the code got shorter than M8's
+RT_TURN=('_gl_demand_table','_obj_turn');RT_BEHIND=('_mvc_rfx',['_fl_held','_fl_take','_fl_enter']);RT_PADS=[('_mvc_rfx','_iqb_pad',28),('_mvc_ld_hold_fs','_pad2__mvc_ld_hold_fs',16),('_gl_demand_table','_pad2__gl_demand_table',12),('_IOW16','_pad2__IOW16',60),('_mvc_ovl_tick','_pad2__mvc_ovl_tick',48),('_mvc_rom_quiesce','_pad2__mvc_rom_quiesce',100),('_mvc_rom_tick','_pad2__mvc_rom_tick',44)]
 HOME_STUBS='f_d0bee f_d0da2 f_cf3ac f_cec2e f_cfcb4 f_cdc34 f_ce91e f_ce624 f_cf9c0 f_cf5dc f_cdc42 f_d0376 f_cf7c4 f_cefe6 f_cdedc f_d003a'.split()
 HOME_KEEP='''home_boundary home_irq home_response home_begin home_video home_claim home_append home_plotted home_complete home_text mvc_home_secret mvc_home_tick home_pads home_wait mvc_home_hit home_demo_wait home_f_d0ffe home_f_d118c
  home_f_d0568 home_f_d0990 home_f_d0bee home_f_d0da2 home_f_cf3ac home_f_d003a home_f_cec2e home_f_cfcb4 home_f_cdc34 home_f_ce91e home_f_ce624 home_f_cf9c0 home_f_cf5dc home_f_cdc42 home_f_d0376 home_f_cf7c4 home_f_cefe6 home_f_cdedc
@@ -60,7 +61,7 @@ AUDIO_CART='mvc_audio_service be32 tab_bind cd_play_track cd_level channel_end r
 CART2=[81]
 LOW=[33,34,35,36,38,39,40,41,42,43,45,('at',0x32b78)]
 HIGH=[('at',0x12c18),0,1,2,3,4,5,6,7,8,('at',0x2a4bc),*range(9,33),37,71]
-AT=dict(tele=0x600e000,cartin=0x24d1e00,cart0=0x2460000,cart2=0x24d2900,homecart=0x245e580,hometext=0x245fd84,blk=0x6011000,blk_k=0x600f1c0,sup=0x6010600,homeblk=0x6011800,lw=0x259000,hw=0x6014000)
+AT=dict(eerow=0x6013080,tele=0x600e000,cartin=0x24d1e00,cart0=0x2460000,cart2=0x24d2900,homecart=0x245e580,hometext=0x245fd84,blk=0x6011000,blk_k=0x600f1c0,sup=0x6010600,homeblk=0x6011800,lw=0x259000,hw=0x6014000)
 RT_SPLIT=0x5adc;LW_SIZE=0x3a0a0;HW_SIZE=0x9287d;HOME_DATA=0x6c0      # rt's data starts here; sizes of LW and RT; HOME's zeroed data in front of the rest
 MUST=dict(_sat_vbt=0x293760,___lw_end=0x2ffbf4,___hw_end=0x60efde0);FREE=dict(low=(0x300000,'___lw_end',1024),high=(0x60f0000,'___hw_end',512))
 RT_CLEAR='_mvc_intro_overlay'                                 # this byte is 0 in RT.BIN and 1 in the link
@@ -153,7 +154,7 @@ def small():
     for f in(CW/'gfx/readout.c',CW/'gfx/loadind.c',CW/'codec/mvt6.c',KIT/'gfx/sat_tilecache.c',KIT/'gfx/sat_vdp1.c',KIT/'gfx/sat_vdp2.c',KIT/'gfx/sat_layer.c'):cc(f,f.stem)
     for f in(CW/'rt/ctx.S',CW/'codec/hrd_dec.S',CW/'codec/mvt6_v2.S',S/'map/bgdmark.S'):run(GCC,'-m2','-mb','-DSAT_PALTRAP','-c',f,'-o',f.stem+'.o')
     cc(S/'speed/pad/pad.c','pad',*D_LIVE,'-DPAD_LATE')
-    cc(S/'speed/audio/mvc_audio_m7.c','mvc_audio',*D_MUSIC,'-Os','-ffunction-sections',*D_AUDIO,*I(S/'speed/audio'))
+    cc(S/'speed/audio/mvc_audio_m7.c','mvc_audio',*D_MUSIC,'-Os','-ffunction-sections',*D_AUDIO,*I(S/'speed/audio',S/'art/inc'))
     cc(S/'speed/tele/tele.c','tele',*I(REPO/'gfx',REPO),'-Os',*D_TELE)
     cc(S/'art/sat_gfx.c','sat_gfx',*D_MUSIC,*D_LIVE,*I(CW/'gfx',REPO/'gfx',REPO,S/'speed/obj44',S/'speed',S/'art/obj13'),*D_GFX,'-iquote',S/'art/base')
 def runtime():       # rt.c, with four changes in the assembler text
@@ -163,9 +164,12 @@ def runtime():       # rt.c, with four changes in the assembler text
     t=t[:i]+'\tsts\tpr,r6\n\tmov.l\t.Ltele,r0\n\tjmp\t@r0\n\tnop\n\t.align 2\n.Ltele:\n\t.long\t_tele_fatal\n\t.space\t76\n'+t[j:]
     def behind(f,x):
         nonlocal t;k='\t.size\t%s, .-%s\n'%(f,f);need(t.count(k)==1,f);t=t.replace(k,k+x)
+    def body(f):
+        nonlocal t;m=re.search(r'(?:\t\.align \d+\n)*\t\.type\t'+f+r', @function\n'+f+r':\n.*?\t\.size\t'+f+r', \.-'+f+r'\n',t,re.S);need(m,f);t=t[:m.start()]+t[m.end():];return m[0]
+    behind(RT_TURN[0],body(RT_TURN[1]))
     for f,name,n in RT_PADS:behind(f,'\t.align 2\n%s:\n\t.space %d\n'%(name,n))
     mv=''
-    for f in RT_BEHIND[1]:m=re.search(r'(?:\t\.align \d+\n)*\t\.type\t'+f+r', @function\n'+f+r':\n.*?\t\.size\t'+f+r', \.-'+f+r'\n',t,re.S);mv+=m[0];t=t[:m.start()]+t[m.end():]
+    for f in RT_BEHIND[1]:mv+=body(f)
     behind(RT_BEHIND[0],mv);(O/'rt.s').write_text(t);run(GCC,'-m2','-mb','-c','rt.s','-o','rt0.o')
     run(OBJCOPY,'--globalize-symbol=_ovl_pick1','--globalize-symbol=_ovl_act','--globalize-symbol=_ga_top','--redefine-sym','_sat_pad_tick=_tele_vblank','--redefine-sym','_sat_gfx_unstick=_tele_wait','--redefine-sym','_rd_init=_tele_boot','rt0.o','rt.o')
 def home():          # HOME: all units as one text, so that the compiler sees every caller
@@ -210,6 +214,7 @@ SECTIONS {{
     .homecart {AT['homecart']:#x} : {{ *home.o(.menu_data) }}
     .hometext {AT['hometext']:#x} : {{ {' '.join('*home.o(.text.home_'+k+')' for k in HOME_STUBS)} *home.o(.text.skip) *home.o(.menu_text) }}
     .blk_k {AT['blk_k']:#x} : {{ *sat_gfx.o(.blk_k) . = ALIGN(4); *rt.o(.blk_k) . = ALIGN(4); }}
+    .eerow {AT['eerow']:#x} : {{ *mvc_audio.o(.eerow) . = ALIGN(4); *sat_gfx.o(.eerow) . = ALIGN(4); *mvc_audio.o(.eerow_r) . = ALIGN(4); *sat_gfx.o(.eerow_r) . = ALIGN(4); }}
     .sup {AT['sup']:#x} : {{ *sat_gfx.o(.blk_d) *sat_gfx.o(.blk_s) }}
     .homeblk {AT['homeblk']:#x} : {{ *menu.o(.text .text.* .rodata .rodata.* .data .data.*) }}
     .blk {AT['blk']:#x} : {{ *sat_gfx.o(.blk_a) *sat_gfx.o(.blk_b) LONG(0) . = ALIGN(16); }}
@@ -246,6 +251,7 @@ glob={n:v for n,v,_,info,_,shn in symbols if info>>4 and shn}
 for k,v in MUST.items():need(sy[k]==v,'%s is at %#x, must be %#x'%(k,sy[k],v))
 for k,(end,s_,floor) in FREE.items():need(end-sy[s_]>=floor,'%s RAM: %d bytes free, floor %d'%(k,end-sy[s_],floor));print(k,'RAM free',end-sy[s_])
 files={'LW.BIN':sec['.lw'][1]}
+row=sec['.eerow'][1] if '.eerow' in sec else b'';need(len(row)<=0x690,'the code row behind the settings: %d bytes'%len(row));files['EEROW.BIN']=row      # goes into EE.BIN behind its 128 bytes (../text/ee.py)
 rt=bytearray(sec['.hw'][1]);k=sy[RT_CLEAR]-AT['hw'];need(rt[k]==1,RT_CLEAR);rt[k]=0;files['RT.BIN']=bytes(rt)
 
 cart=rom

@@ -220,17 +220,20 @@ static void clock_352(void)
 }
 static void spin(unsigned long n) { while (n--) __asm__ volatile ("nop"); }
 
+#include "ee_check.h"
+static long ld_size, ld_total;                          /* of the last load(): the size the directory gives, the bytes really read */
 static void load(const char *name, void *dest, unsigned long code)
 {
     long size = cdl_open(name), left, got;
     unsigned char *d = (unsigned char *)dest;
     if (size < 0) halt(code | (size == CDL_NOFILE ? 1 : 2), (unsigned long)size);
+    ld_size = size; ld_total = 0;
     cdl_ahead = 0xffff;                                  /* one long read of the whole file */
     for (left = (size + 2047) / 2048; left > 0; ) {
         long c = left > LOAD_CHUNK ? LOAD_CHUNK : left;
         got = cdl_read(d, c);
         if (got <= 0) { cdl_close(); halt(code | 3, (unsigned long)got); }
-        d += 2048 * c; left -= c;
+        d += 2048 * c; left -= c; ld_total += got;
         diag_tick();
     }
     cdl_close();
@@ -310,6 +313,7 @@ int main(void)
     load("RT.BIN", (void *)ENTRY, 0x400);
     diag_stage_k(0, 0);
     load("EE.BIN", (void *)0x06013000u, 0x500);   /* 128 byte EEPROM image the runtime starts from */
+    { unsigned e = ee_check(ld_size, ld_total, (const volatile unsigned long *)0x26013000u); if (e) halt(0x504, e); }
     diag_stage_k(0, 0);
     load("OPX.BIN", (void *)0x00200000u, 0x600);   /* opcode view bytes of the jump tables */
     diag_stage_k(0, 0);
