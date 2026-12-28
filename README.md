@@ -6,12 +6,12 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 
 *Cover mock-up for this fan project, not an official product. The artwork and logos belong to Capcom, Marvel and Sega.*
 
-**There is no finished release yet.** The game is playable from start to finish in test builds; the newest is M8. You can
-[make the M8 disc from your own arcade ROM set](maker/README.md).
+**There is no finished release yet.** The game is playable from start to finish in test builds; the newest is M9. You can
+[make a disc from your own arcade ROM set](maker/README.md); the tool makes M8 for now.
 
 ![Arcade fight](docs/images/fight.jpg)
 
-[Test videos](https://github.com/lamb2k/mvcsaturn/releases/tag/early-demos-1) | [For testers](docs/TESTING.md) | [Make the disc](maker/README.md) | [Notes on the M8 test build](docs/M8_NOTES.md)
+[Test videos](https://github.com/lamb2k/mvcsaturn/releases/tag/early-demos-1) | [For testers](docs/TESTING.md) | [Make the disc](maker/README.md) | [Notes on the M9 test build](docs/M9_NOTES.md)
 
 - **What works:** the whole arcade game with all fighters and helpers, Onslaught, endings and credits, music and
   sound.
@@ -66,7 +66,7 @@ The general tools for porting CPS2 games to the Saturn live in their own repo,
 
 ## For developers
 
-`src/` is the state of the M8 test build. It doesn't build on its own, because the parts that come from the game are left
+`src/` is the state of the M9 test build. It doesn't build on its own, because the parts that come from the game are left
 out. `maker/` holds everything needed to build the M8 disc, except the ROM set, boot ROM, compiler and MAME.
 
 | Folder | Contents |

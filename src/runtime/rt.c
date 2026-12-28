@@ -1757,6 +1757,29 @@ static u32 sel_picks(u32 mode, const u8 *raw, u8 *fin, u32 who)
     return ok ? 4 : 0;
 }
 #else
+#if MVC_KEEP_BLOBS
+/* one block of 28 bytes, so that low RAM grows by one step of 16 only: the blobs in the arena (offset >> 6, entry), how many, how many of them were kept; game frames since a second pick is on the cursor */
+static struct { u16 ab[8]; u8 ae[8], an, held, lk; } glk __attribute__((section(".lwbss"), aligned(4)));
+#define gl_ab glk.ab
+#define gl_ae glk.ae
+#define gl_an glk.an
+#define gl_held glk.held
+#define sel_lk glk.lk
+/* a player who joins chooses under a standing card, and sel_final takes the cursor for his picks. Here his first pick counts 20 game frames after the second cursor opened (so long the program reads no pads), the second at its confirm; until then the team he began with stays */
+__attribute__((section(".blk_k"), noinline)) static u32 sel_late(const u8 *raw, u8 *fin, u32 n)
+{
+    u32 s = RAMB[0x41b0], p = 2;
+    if (s - 1u >= 3u) { s = RAMB[0x4180]; p = 0; }
+    if (s - 1u < 3u) {
+        if (sel_lo[0] < 2u) { sel_lo[0] = fin[p]; sel_lo[1] = fin[p + 1]; }
+        if (s != 3u || sel_lk < 20u) fin[p] = sel_lo[0];
+        fin[p + 1] = sel_lo[1];
+    }
+    (void)raw;
+    return n;
+}
+__attribute__((section(".blk_k"), noinline))      /* .text is full */
+#endif
 static u32 sel_picks(u32 mode, const u8 *raw, u8 *fin, u32 who)
 {
     u32 card = RAMB[0x4160];
@@ -1766,9 +1789,21 @@ static u32 sel_picks(u32 mode, const u8 *raw, u8 *fin, u32 who)
 #else
         u32 gf = *(const u16 *)(RAMB + 0x448a);
 #endif
-        if (mode == 4 && card) { if (gf != sel_cage_gf) { sel_cage_gf = gf; if (sel_cage < 255) sel_cage++; } } else { sel_cage = 0; sel_cage_gf = gf; }
+        if (mode == 4 && card) { if (gf != sel_cage_gf) {
+            sel_cage_gf = gf; if (sel_cage < 255) sel_cage++;
+#if MVC_KEEP_BLOBS
+            if (RAMB[0x4180] != 3u && RAMB[0x41b0] != 3u) sel_lk = 0; else if (sel_lk < 255u) sel_lk++;
+#endif
+        } } else { sel_cage = 0; sel_cage_gf = gf; }
     }
+#if MVC_KEEP_TEAM      /* lane art, off by default: the old team stays loaded while a player who joined chooses (sat_gfx.c, sel_keep) */
+    extern unsigned int sel_keep(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned char *, const unsigned char *, unsigned char *);
+    return sel_keep(mode, card, RAMB[0x4180], RAMB[0x41b0], sel_cage, sel_lo, raw, fin);
+#elif MVC_KEEP_BLOBS
+    { u32 n = sel_final(mode, card, RAMB[0x4180], RAMB[0x41b0], sel_cage, sel_lo, raw, fin); return mode == 4 && card && sel_cage >= SEL_CAGE_N ? sel_late(raw, fin, n) : n; }
+#else
     return sel_final(mode, card, RAMB[0x4180], RAMB[0x41b0], sel_cage, sel_lo, raw, fin);
+#endif
 }
 #endif
 #ifdef OVL_MATCH
@@ -2140,6 +2175,9 @@ u32 sat_gran[16];       /* 0 blobs mapped, 1 blobs refused (arena full), 2 granu
 static u16 *const gt_tab = (u16 *)ROMG_BASE;
 static u32 gt_n, ga_top, gl_state, gl_k, gl_n, gl_dof, gl_base, gl_ent;       /* gl_state 0 idle, 1 read in flight, 2 entering keys */
 static u8 gl_done[64], gl_rst, gl_active;
+#if MVC_KEEP_BLOBS      /* lane art, off by default: a player who joins changes one pick, and every blob of the arena was read again, also the common one, player 1's and the stage's; the blob of the fighter whose pose the game was playing came last and was read piece by piece on demand. Here the blobs that are still wanted stay where they are and are entered again without the disc; only the others are read, into a gap that fits. No gap: the old full reset (gl_rst 2) */
+#define GL_CARTFN __attribute__((section(".blk_k"), noinline))
+#endif
 #ifdef SAT_ROMG_TAIL_TABLES
 #if !defined(ROMG_FILL_N) || ROMG_ARENA != ROMG_BASE + ROMG_NT * 128 || ROMG_ARENA_BYTES % 128 || ROMG_NT + ROMG_ARENA_BYTES / 128 > 65535
 #error "Tail tables require a fill ring and a contiguous, u16-indexable table/data arena"
@@ -2161,8 +2199,16 @@ volatile u32 sat_romg_tail_on = 1;
 #define GL_STAGE_RETRY 2u
 static u8 gl_loaded_stage;
 #endif
+#if MVC_KEEP_BLOBS
+#define FL_RESET_AT GL_CARTFN
+#else
+#define FL_RESET_AT
+#endif
 #ifdef ROMG_FILL_N
 static void fl_reset(void);
+#endif
+#if MVC_KEEP_BLOBS
+GL_CARTFN      /* .text is full */
 #endif
 static void gl_reset(void)
 {
@@ -2170,6 +2216,9 @@ static void gl_reset(void)
     for (i = 0; i < 1024; i++) sat_gt_idx[i] = 0;
     for (i = 0; i < 64; i++) gl_done[i] = 0;
     gt_n = 0; ga_top = 0; gl_state = 0; sat_gran[9]++;
+#if MVC_KEEP_BLOBS
+    gl_an = 0; gl_held = 0;
+#endif
 #ifdef SAT_ROMG_TAIL_TABLES
     gl_tail_count = 0;
     gl_recent_next = 0;
@@ -2242,10 +2291,10 @@ static volatile u32 fl_phase;
 #define FL_LIMIT ROMG_FILL_N
 #endif
 #ifdef SAT_FLXTRA
-static void fl_reset(void) { u32 i; for (i = 0; i < FL_NN; i++) fl_own[i] = 0xffffu; fl_next = FL_X; fl_init = 1;
+FL_RESET_AT static void fl_reset(void) { u32 i; for (i = 0; i < FL_NN; i++) fl_own[i] = 0xffffu; fl_next = FL_X; fl_init = 1;
     fl_in = 0; fl_own[16] = 0xfffeu;      /* a run of free slots never reaches over the tail tables */
 #else
-static void fl_reset(void) { u32 i; for (i = 0; i < ROMG_FILL_N; i++) fl_own[i] = 0xffffu; fl_next = 0; fl_init = 1;
+FL_RESET_AT static void fl_reset(void) { u32 i; for (i = 0; i < ROMG_FILL_N; i++) fl_own[i] = 0xffffu; fl_next = 0; fl_init = 1;
 #endif
 #ifdef MVC_FILL_BOOT_SLOTS
 #ifdef SAT_FLXTRA
@@ -2786,6 +2835,9 @@ static FL_GIVE_AT void fl_give(void)
     fl_next = FL_X; fl_in = 0; fl_init = 2;
 }
 #endif
+#if MVC_KEEP_BLOBS
+GL_CARTFN      /* it grew: no game function behind it may move */
+#endif
 FL_SM1 static void gl_finish_read(void)     /* the slave is done (req 2) with the blob of gl_ent */
 {
     const u8 *h = (const u8 *)(ROMG_ARENA + gl_base);
@@ -2815,6 +2867,9 @@ FL_SM1 static void gl_finish_read(void)     /* the slave is done (req 2) with th
 #endif
     if (!ok) { gl_done[gl_ent] = 1; sat_gran[1]++; sat_gran[10] = UNCACHED(sat_ovl_rd); sat_gran[11] = gl_ent; gl_state = 0; return; }     /* a failed read: the fallback covers it */
     gl_n = ((u32)h[0] << 8) | h[1]; gl_dof = ((u32)h[4] << 24) | ((u32)h[5] << 16) | ((u32)h[6] << 8) | h[7]; gl_k = 0; gl_state = 2;
+#if MVC_KEEP_BLOBS
+    if (gl_an < 8u) { gl_ae[gl_an] = (u8)gl_ent; gl_ab[gl_an++] = (u16)(gl_base >> 6); }
+#endif
 }
 /* Leave fresh ROM page indices available to the live granule fill path. */
 #ifndef ROMG_DEMAND_RESERVE
@@ -2882,6 +2937,67 @@ static void gl_drain(void)      /* masked wait: a blob read in flight must end b
 #include "assist_rom.h"
 #endif
 #endif
+#if MVC_KEEP_BLOBS
+#define GLK_FIRST && gl_rst != 2u      /* a full reset that waits stays one */
+#else
+#define GLK_FIRST
+#endif
+#if MVC_KEEP_BLOBS
+#ifndef GLK_SEC
+#define GLK_SEC __attribute__((section(".blk_k"), noinline))
+#endif
+#define GL_AT(i) ((u32)gl_ab[i] << 6)
+#define GL_END(i) (GL_AT(i) + ((rom_gdir[gl_ae[i]][1] + 63u) & ~63u))
+GLK_SEC static u32 gl_room(u32 bytes)      /* the lowest place where bytes fit between the blobs that are there */
+{
+    u32 b = 0, i;
+    for (i = 0; i < gl_an; i++) if (b < GL_END(i) && GL_AT(i) < b + bytes) { b = GL_END(i); i = 0xffffffffu; }
+    return b;
+}
+static u8 pf_pk[5];      /* defined below */
+/* by the scheduler only, as gl_reset. The keys (up to 4,000) go in by portions of 384 with the interrupts let in between them: gl_rst 3 meanwhile, so the tick reads nothing and a new pick (gl_rst 1) is seen at the end */
+#if MVC_KEEP_PACK && !MVC_STAGE_WAIT
+#error "MVC_KEEP_PACK needs MVC_STAGE_WAIT: else the old stage is read again at every change of mind on the select screen"
+#endif
+GLK_SEC static void gl_keep(u32 sr)
+{
+    u32 i, n = 0;
+#if MVC_KEEP_PACK      /* lane speed, off by default: the files that stay move down to the bottom, so nothing is left free below ga_top (the copies of game data lie above it only). gl_ab is always in order of address then: a new file goes on top of all. The stage's file is not kept: its number may still be the old one */
+    u32 k, b, m;
+#define GLK_STAGE(e) 0
+#else
+#define GLK_STAGE(e) ((e) == pf_pk[4])
+#endif
+    for (i = 0; i < gl_an; i++) {
+        u32 e = gl_ae[i];
+        if (e == 63u || e == pf_pk[0] || e == pf_pk[1] || e == pf_pk[2] || e == pf_pk[3] || GLK_STAGE(e)) { gl_ab[n] = gl_ab[i]; gl_ae[n++] = (u8)e; }
+    }
+    gl_reset(); gl_rst = 3;
+    for (i = 0; i < n; i++) {
+#if MVC_KEEP_PACK
+        b = ga_top >> 2; m = GL_AT(i) >> 2;
+        if (m != b) {      /* only after gl_reset: nobody finds a key; a read already under way in the slave is a hint only */
+            for (k = 0; k < rom_gdir[gl_ae[i]][1]; k += 4u) {
+                UNCACHED(((u32 *)ROMG_ARENA)[b++]) = UNCACHED(((u32 *)ROMG_ARENA)[m++]);
+                if (!(k & 1020u)) { crit_out(sr); crit_in(); }
+            }
+            gl_ab[i] = (u16)(ga_top >> 6);
+            R8(0xfffffe92) = 0x11;      /* purge the cache: written behind it */
+        }
+#endif
+        const u8 *h = (const u8 *)(ROMG_ARENA + GL_AT(i));
+        gl_ent = gl_ae[i]; gl_base = GL_AT(i); gl_an = (u8)(i + 1u);
+        if (GL_END(i) > ga_top) ga_top = GL_END(i);
+        gl_n = ((u32)h[0] << 8) | h[1]; gl_dof = ((u32)h[4] << 24) | ((u32)h[5] << 16) | ((u32)h[6] << 8) | h[7]; gl_k = 0; gl_state = 2;
+        while (gl_state == 2) { gl_enter(); crit_out(sr); crit_in(); }
+    }
+    gl_held = (u8)n; sat_gran[7] = ga_top;
+    if (gl_rst == 3u) { gl_rst = 0; rom_q_req &= ~2u; }
+}
+#define GL_TOP_FOR(bytes) (gl_held ? gl_room(bytes) : ga_top)
+#else
+#define GL_TOP_FOR(bytes) ga_top
+#endif
 static u32 gl_want(const u8 *pk)      /* 1 when something is still to load or enter */
 {
     static const u8 ord[6] = { 5, 0, 2, 1, 3, 4 };     /* the common granules (entry 63) first, then P1 first, P2 first, P1 second, P2 second, the stage */
@@ -2943,13 +3059,16 @@ static u32 gl_want(const u8 *pk)      /* 1 when something is still to load or en
         bytes = rom_gdir[e][1];
         if (!bytes) { gl_done[e] = 1; continue; }
 #ifdef SAT_FLXTRA
-        if (fl_in && ga_top + bytes > FL_XTOP) { rom_q_req |= 4u; return 1; }      /* the scheduler gives the extra slots back first */
+        if (fl_in && GL_TOP_FOR(bytes) + bytes > FL_XTOP) { rom_q_req |= 4u; return 1; }      /* the scheduler gives the extra slots back first */
 #endif
-        if (ga_top + bytes > ROMG_ARENA_BYTES
+        if (GL_TOP_FOR(bytes) + bytes > ROMG_ARENA_BYTES
 #ifdef SAT_ROMG_TAIL_TABLES
             - gl_tail_count * 128u
 #endif
         ) {
+#if MVC_KEEP_BLOBS
+            if (gl_held) { gl_rst = 2; return 1; }      /* the gaps are too small: as before, everything new */
+#endif
 #if MVC_MATCH_ROM
             GL_VETO();
 #endif
@@ -2962,7 +3081,13 @@ static u32 gl_want(const u8 *pk)      /* 1 when something is still to load or en
             continue;
         }     /* no room: the demand loads cover it */
         if (UNCACHED(sat_ovl_req) || rf_pend != 0xffffu) return 1;     /* the handshake is busy: next tick */
-        gl_ent = e; gl_base = ga_top; ga_top = (ga_top + bytes + 63u) & ~63u; sat_gran[7] = ga_top;
+        gl_ent = e;
+#if MVC_KEEP_BLOBS
+        gl_base = GL_TOP_FOR(bytes); if (((gl_base + bytes + 63u) & ~63u) > ga_top) ga_top = (gl_base + bytes + 63u) & ~63u; sat_gran[7] = ga_top;
+#else
+        gl_base = ga_top; ga_top = (ga_top + bytes + 63u) & ~63u; sat_gran[7] = ga_top;
+#endif
+       
         UNCACHED(sat_ovl_g) = 0x4000u | rom_gdir[e][0]; UNCACHED(sat_ovl_dst) = ROMG_ARENA + gl_base; UNCACHED(sat_ovl_cap) = bytes; UNCACHED(sat_ovl_ok) = 0; UNCACHED(sat_ovl_req) = 1;
         gl_state = 1;
         return 1;
@@ -2991,6 +3116,14 @@ u8 *mvc_rfx(u32 a, u32 n)
 #ifdef SAT_ROM_STRESS
 u8 sat_rom_stress;
 #endif
+#if MVC_STAGE_WAIT      /* lane art, off by default; the slave has the same rule (sat_gfx.c). On the select screen after a fight (0xff4107 or 0xff4125 is set) the stage number is the old fight's until 5 frames after the last player is done (states 1 to 10: still choosing). It was trusted: 18 sectors of the old stage were read from ROMG.BIN under the first cursor, and its piece list. sel_cage counts the frames of the card: a player who chooses holds it at 88, so the number counts 12 frames after the last one is done, then also a 0 */
+GLK_SEC static u32 glk_stage(u32 mode, u32 ok, u32 sid, u32 card)
+{
+    u32 s = mode == 4u && (RAMB[0x4107] | RAMB[0x4125]);
+    if (s && ((u32)RAMB[0x4180] - 1u < 10u || (u32)RAMB[0x41b0] - 1u < 10u)) sel_cage = 88;
+    return ok && sid < 10u && (mode >= 8u || (mode == 4u && card && ((sid && !s) || sel_cage >= 100u))) ? 48u + sid : 0xffu;
+}
+#endif
 static u8 pf_stage_ok; static u8 pf_pk[5], pf_sig[5]; static u16 pf_l[ROMD_LISTMAX]; static u8 pf_cv[ROMD_LISTMAX];     /* [4]: the stage's list entry (48 + stage, lane align RUNTIME 69), 0xff until the stage is final */ static u32 pf_n, pf_i, pf_stable, pf_have;
 /* lane e3b (RUNTIME 75): the owner of every mapping change the vblank interrupt asks for. mvc_rom_tick (interrupt, any instruction of a task) only sets requests; the scheduler (f_318, top of each pass: no task is running, so no lifted
    ROM read is in flight) gives the frames back and clears the granule index. What the interrupt still does itself: publish a prefetched piece in a free frame, enter keys of a new blob into free index tables (they add, they never remove). */
@@ -3003,7 +3136,13 @@ FL_SM2 void mvc_rom_quiesce(void)
 #ifdef SAT_FLXTRA
     if (rom_q_req & 4u) fl_give();      /* before the reset, which lets them in again */
 #endif
-    if ((rom_q_req & 2u) && gl_state != 1) { rom_q_req &= ~2u; gl_reset(); gl_rst = 0; }
+    if ((rom_q_req & 2u) && gl_state != 1) {
+        rom_q_req &= ~2u;
+#if MVC_KEEP_BLOBS
+        if (gl_rst == 1u && RAMB[0x4105] == 4u && RAMB[0x4160]) gl_keep(sr); else
+#endif
+        { gl_reset(); gl_rst = 0; }
+    }
 #endif
     crit_out(sr);
 }
@@ -3023,7 +3162,11 @@ FL_SM3 void mvc_rom_tick(void)
 #endif
     {   /* lane align (RUNTIME 69): the stage's own piece list, from the card on (the game sets the stage byte about 80 frames after the card number: stage 0 is trusted after 100 frames, as the slave's planner does) */
         u32 sid = RAMB[0x4113], card = RAMB[0x4160];
+#if MVC_STAGE_WAIT
+        u8 e = (u8)glk_stage(mode, ok, sid, card);
+#else
         u8 e = (ok && sid < 10u && (mode >= 8 || (mode == 4 && card && (sid != 0 || sel_cage >= 100u)))) ? (u8)(48u + sid) : 0xffu;
+#endif
         if (e != pf_pk[4]) { pf_pk[4] = e; same = 0; }
         pf_stage_ok = (e != 0xffu) || (ok && sid >= 10u);     /* a stage without a list (10, 11) is as final as one with */
     }
@@ -3035,7 +3178,7 @@ FL_SM3 void mvc_rom_tick(void)
             rom_q_req |= 1u;
         }
 #ifdef ROMGRAN
-        { u32 chg = 0; for (f = 0; f < 4; f++) if (pf_sig[f] != 0xffu && pf_sig[f] != pf_pk[f]) chg = 1; if (chg) gl_rst = 1; }     /* other fighters than before: the granule files of the old ones go too, once a read in flight has ended (a stress drop of the frames keeps them) */
+        { u32 chg = 0; for (f = 0; f < 4; f++) if (pf_sig[f] != 0xffu && pf_sig[f] != pf_pk[f]) chg = 1; if (chg GLK_FIRST) gl_rst = 1; }     /* other fighters than before: the granule files of the old ones go too, once a read in flight has ended (a stress drop of the frames keeps them) */
 #endif
         /* lane preload (RUNTIME 67): the picks now arrive one at a time during the select screen (a pick counts at its confirm). A set that only grows (P1's team, then the CPU team at the stage card) drops nothing: every frame is kept and
            the new pieces go into free frames. So the cache is not full of the first picks, each fighter gets at most a quarter of the frames (ROMD_N / 4 pieces, hot first) */
