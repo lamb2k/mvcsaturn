@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# MvC Saturn M8: sets this folder up for testing on CachyOS or Arch Linux.
+# MvC Saturn: sets this folder up for testing on CachyOS or Arch Linux.
 #   ./setup.sh [path/to/saturn-bios.bin]
 # Everything stays inside this folder, except a menu entry in ~/.local/share/applications.
 set -euo pipefail
@@ -26,9 +26,24 @@ fi
 echo "ok"
 
 say "2/5 Game files"
-[ -f game/SHA256SUMS ] && [ -f game/mvc_m8.cue ] || die "the game folder is missing. Copy the disc folder here as '$HERE/game'."
-(cd game && sha256sum --quiet -c SHA256SUMS) || die "a game file is damaged. Copy the folder again."
-echo "ok, all $(wc -l < game/SHA256SUMS) files match"
+shopt -s nullglob; cues=(game/*.cue); shopt -u nullglob
+[ ${#cues[@]} -gt 0 ] || die "there is no disc. Copy the .cue file and everything that belongs to it into '$HERE/game'."
+[ ${#cues[@]} -eq 1 ] || die "there is more than one .cue file in '$HERE/game'. Keep one disc there."
+while IFS= read -r f; do
+  [ -f "game/$f" ] || die "game/$f is missing. Copy the disc again, with all its files and folders."
+done < <(tr -d '\r' < "${cues[0]}" | sed -n 's/^FILE "\(.*\)".*/\1/p')
+if [ -f game/SHA256SUMS ]; then
+  (cd game && sha256sum --quiet -c SHA256SUMS) || die "a game file is damaged. Copy the folder again."
+  echo "ok, all $(wc -l < game/SHA256SUMS) files match"
+elif [ "${cues[0]}" = game/art.cue ] && [ -f ../maker/disc/sums.txt ]; then
+  # a disc made with the tool in maker/: compare it with that tool's list
+  tr -d '\r' < ../maker/disc/sums.txt | awk '$1=="art.iso" || $1=="art.cue" || $1 ~ /^tracks\// {print $2 "  " $1}' > game/.sums
+  [ -s game/.sums ] || die "the list ../maker/disc/sums.txt is not as expected. Download the repository again."
+  (cd game && sha256sum --quiet -c .sums) || die "a file differs from the disc that maker/ makes. Copy it again."
+  echo "ok, all $(wc -l < game/.sums) files match"
+else
+  echo "ok, all files are there (no checksums to compare them with)"
+fi
 
 say "3/5 Ymir $YMIR_VERSION (Saturn emulator)"
 if grep -qw avx2 /proc/cpuinfo; then kind=AVX2 sum=$SUM_AVX2; else kind=SSE2 sum=$SUM_SSE2; fi
@@ -105,14 +120,14 @@ mkdir -p profile/state/updates
 chmod +x play.sh
 apps=${XDG_DATA_HOME:-$HOME/.local/share}/applications
 mkdir -p "$apps"
-cat > "$apps/mvc-saturn-m8.desktop" <<D
+cat > "$apps/mvc-saturn.desktop" <<D
 [Desktop Entry]
 Type=Application
-Name=MvC Saturn M8 (test disc)
+Name=MvC Saturn (test disc)
 Exec="$HERE/play.sh"
 Path=$HERE
 Icon=applications-games
 Categories=Game;Emulator;
 D
 echo "ok"
-printf '\nReady. Start it with ./play.sh, or "MvC Saturn M8" in your application menu.\n'
+printf '\nReady. Start it with ./play.sh, or "MvC Saturn" in your application menu.\n'

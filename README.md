@@ -75,7 +75,7 @@ out. `maker/` holds everything needed to build the M8 disc, except the ROM set, 
 | `src/home/` | home menu, pause menu, practice, versus rules, options |
 | `src/tests/` | tests that run on a PC |
 | `maker/` | the tool that makes the M8 disc from your own ROM set (Windows) |
-| `linux/` | scripts that set up Ymir on CachyOS or Arch for a disc image you already have |
+| `linux/` | scripts that set up Ymir on CachyOS or Arch for the disc you made |
 | `saturn/` | headers, codecs, probes and tests for the Saturn side, from the working tree before M3 |
 | `tools/` | capture, conversion, build and test tools that run on a PC |
 | `docs/` | notes on the test builds; `docs/notes/` has the design and measurement notes |

@@ -1,8 +1,9 @@
 # Ymir setup for CachyOS / Arch
 
-For a disc image you already have. No game data is included.
+For the disc you made with [the tool in `maker/`](../maker/README.md). No game data is included.
 
-1. Put the disc files (`mvc_m8.cue`, its tracks and `SHA256SUMS`) in a folder `game` next to these scripts.
+1. Make a folder `game` next to these scripts and copy `art.cue`, `art.iso` and the `tracks` folder into it. The tool that
+   makes them needs Windows, so copy them over from there.
 2. Put your own Saturn BIOS in a folder `bios` (US 1.01a is the one the tests used).
 3. Run `bash setup.sh`, then `./play.sh` (`-f` for full screen).
 
