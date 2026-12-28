@@ -75,6 +75,9 @@ The game itself is the same.
 
 ## Known faults
 
+- In the second half of the fight against Onslaught, his giant body is
+  missing: only his head and hands are drawn. The fight itself can be played
+  to the end.
 - There is no music on the character select screen and on the VS card. The
   select screen can be silent for half a minute, apart from your picks.
 - When you pick a fighter or a helper, the arcade calls out the name. This
