@@ -47,6 +47,8 @@ different: they were written for this tool, so that it needs nothing from Sega's
 - The long tests in the [notes on M9](../docs/M9_NOTES.md) ran on our own M9 disc, with the other loader.
 - The CD music was heard only on the M8 disc this tool made before, four of the 66 tracks. The tracks are the same.
 - **Never on a real Saturn.** Whether the disc starts there is open.
+- **SAROO: please wait for the next version.** The loader on this disc doesn't yet leave the SAROO's own memory timing
+  alone, so the game may not start or may read its data wrongly. A 4 MB cartridge isn't affected by this.
 - Not tested: other computers, and other versions of Windows, MAME or Python.
 
 Tell us how it went in a [test report](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml), please
