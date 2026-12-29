@@ -14,9 +14,9 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 - **What’s rough.** Fights still slow down while the game loads graphics. The first team hyper can stutter, and some sprites turn up late.
 - **Coming next.** Smoother fights and tests on a real Saturn. So far we’ve tested M11 in Ymir.
 
-| Ryu and Morrigan | Zangief and Gambit |
+| Ryu and Morrigan | Zangief’s throw |
 |---|---|
-| ![Ryu and Morrigan in the M11 demo](docs/images/m11/ryu.png) | ![Zangief grabs Gambit in the M11 demo](docs/images/m11/zangief.png) |
+| ![Ryu and Morrigan in the M11 demo](docs/images/m11/ryu.png) | ![Zangief lands a throw in the M11 demo](docs/images/m11/zangief.png) |
 
 *M11 arcade demos running in Ymir.*
 
