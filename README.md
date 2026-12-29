@@ -6,31 +6,21 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 
 *Cover mock-up for this fan project, not an official product. The artwork and logos belong to Capcom, Marvel and Sega.*
 
-[**M11 pre-release and downloads**](https://github.com/lamb2k/mvcsaturn/releases/tag/m11-test)
+**[Download the M11 test build](https://github.com/lamb2k/mvcsaturn/releases/tag/m11-test)** · [Report a bug](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml)
 
-**M11 is a pre-release test build.** Testing is ongoing in Ymir. Real Saturn performance and compatibility remain unverified.
+- **New in M11.** Onslaught’s full body appears in the second half of the fight. Two moves involving Morrigan no longer freeze the game. Character select has music again, and the announcer calls out your picks.
+- **What works.** Play through Arcade Mode to the credits, take on a friend in Versus or record an opponent in Practice. Pause during a fight to check either character’s moves.
+- **What you need.** A Saturn with a Fenrir and a 4 MB RAM cartridge, or a Saturn emulator with 4 MB expansion RAM enabled.
+- **What’s rough.** Fights still slow down while the game loads graphics. The first team hyper can stutter, and some sprites turn up late.
+- **Coming next.** Smoother fights and tests on a real Saturn. So far we’ve tested M11 in Ymir.
 
-M11 restores Onslaught’s body in the second phase, fixes two crashes involving Morrigan, and adds music and voice calls to character select. Short button presses register more reliably during brief loading pauses.
+| Ryu and Morrigan | Zangief and Gambit |
+|---|---|
+| ![Ryu and Morrigan in the M11 demo](docs/images/m11/ryu.png) | ![Zangief grabs Gambit in the M11 demo](docs/images/m11/zangief.png) |
 
-## Testing M11
+*M11 arcade demos running in Ymir.*
 
-Use a Saturn with a 4 MB RAM cartridge or an emulator with 4 MB expansion RAM enabled. For Fenrir, extract the ZIP into its own folder and open `mvc_m11.cue` with all 67 tracks beside it.
-
-**Builder warning** — The M11 release builder targets an earlier revision. Its first data track starts with SHA-256 `02934d47`. The Fenrir package starts with `8e131ab5`. Please identify which package you used in your report.
-
-## What to expect
-
-The development build completed an arcade run and 93 demos in an hour-long Ymir test. The packaged disc uses a different loader. Its cue and all 67 tracks passed checksum verification. Hardware testing is still pending.
-
-Large attacks can stutter on first use, fights can slow down during loading, and some sprites arrive late. Character-select music ends with the first pick.
-
-[Report a problem](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml) with your setup, teams, stage and steps to reproduce it. A photo or short clip helps. Please leave game files and BIOS images out of reports.
-
-## Screenshots
-
-*Captured in Ymir across development builds. Individual images may differ from M11.*
-
-![Arcade fight](docs/images/fight.jpg)
+## Saturn extras
 
 | Title menu | Character select |
 | --- | --- |
@@ -38,7 +28,7 @@ Large attacks can stutter on first use, fights can slow down during loading, and
 | **Practice mode** | **Pause menu** |
 | ![Practice settings during a fight](docs/images/practice.jpg) | ![Pause menu during a fight](docs/images/pause-menu.jpg) |
 
-## What the arcade doesn't have
+*Menu and practice screenshots from earlier Ymir builds.*
 
 - **Practice mode:** normal or unlimited health and super meter. The dummy stands, crouches, jumps, blocks, or is
   played on the second pad. You can record what it does and play it back once or in a loop.
@@ -46,6 +36,8 @@ Large attacks can stutter on first use, fights can slow down during loading, and
   menu.
 - **Options:** switch the secret characters on without codes, and set the buttons for each pad.
 - **After a two-player match:** rematch, change teams, change the stage, or play to a set number of wins.
+
+Found a bug? [Open an issue](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml) with your setup, both teams, the stage and what happened. A photo of any error screen helps.
 
 ## About the project
 
@@ -66,7 +58,7 @@ The general tools for porting CPS2 games to the Saturn live in their own repo,
 
 ## For developers
 
-The source and builder on `main` predate this M11 candidate. The repository omits game-derived files. See the release page for package differences.
+The source and disc builder here predate the M11 test disc. See the [release notes](https://github.com/lamb2k/mvcsaturn/releases/tag/m11-test) for the differences.
 
 | Folder | Contents |
 |---|---|
