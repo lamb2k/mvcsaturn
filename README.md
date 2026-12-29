@@ -6,36 +6,39 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 
 *Cover mock-up for this fan project, not an official product. The artwork and logos belong to Capcom, Marvel and Sega.*
 
-**There is no finished release yet.** The game is playable from start to finish in test builds; the newest is M10. You can
-[make the M10 disc from your own arcade ROM set](maker/README.md).
+[**M11 pre-release and downloads**](https://github.com/lamb2k/mvcsaturn/releases/tag/m11-test)
+
+**M11 is a pre-release test build.** Testing is ongoing in Ymir. Real Saturn performance and compatibility remain unverified.
+
+M11 restores Onslaught’s body in the second phase, fixes two crashes involving Morrigan, and adds music and voice calls to character select. Short button presses register more reliably during brief loading pauses.
+
+## Testing M11
+
+Use a Saturn with a 4 MB RAM cartridge or an emulator with 4 MB expansion RAM enabled. For Fenrir, extract the ZIP into its own folder and open `mvc_m11.cue` with all 67 tracks beside it.
+
+**Builder warning** — The M11 release builder targets an earlier revision. Its first data track starts with SHA-256 `02934d47`. The Fenrir package starts with `8e131ab5`. Please identify which package you used in your report.
+
+## What to expect
+
+The development build completed an arcade run and 93 demos in an hour-long Ymir test. The packaged disc uses a different loader. Its cue and all 67 tracks passed checksum verification. Hardware testing is still pending.
+
+Large attacks can stutter on first use, fights can slow down during loading, and some sprites arrive late. Character-select music ends with the first pick.
+
+[Report a problem](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml) with your setup, teams, stage and steps to reproduce it. A photo or short clip helps. Please leave game files and BIOS images out of reports.
+
+## Screenshots
+
+*Captured in Ymir across development builds. Individual images may differ from M11.*
 
 ![Arcade fight](docs/images/fight.jpg)
 
-[Test videos](https://github.com/lamb2k/mvcsaturn/releases/tag/early-demos-1) | [For testers](docs/TESTING.md) | [Make the disc](maker/README.md) | [Notes on the M10 test build](docs/M10_NOTES.md)
-
-- **What works:** the whole arcade game with all fighters and helpers, Onslaught, endings and credits, music and
-  sound. The two biggest known faults: the game stops at two of Morrigan's
-  moves ([details](docs/M10_NOTES.md#known-faults)), and in Onslaught's second form his body is missing.
-- **New on the Saturn:** a practice mode with record and replay, a pause menu with move lists, and more
-  ([see below](#what-the-arcade-doesnt-have)).
-- **How it was tested:** in the Ymir emulator only, including one full game from start to credits. Tests on a real Saturn
-  are still to come.
-- **What you'll need:** a Saturn with the 4 MB RAM cartridge, or an emulator that supports it.
-- **What's rough:** it slows down in busy fights, some pictures load late, and the character select has no music yet.
-- **Coming next:** faster fights, music on the character select, and the first tests on a real Saturn. A test build that
-  shows its own speed on screen and reports crashes and most freezes is ready for that.
-- **Before a release:** tests on a real Saturn. The disc image itself isn't offered here, because it contains the whole
-  game; [the tool in `maker/`](maker/README.md) makes it from your own ROM set.
-
 | Title menu | Character select |
-|---|---|
+| --- | --- |
 | ![Title menu](docs/images/title-menu.jpg) | ![Character select](docs/images/character-select.jpg) |
+| **Practice mode** | **Pause menu** |
+| ![Practice settings during a fight](docs/images/practice.jpg) | ![Pause menu during a fight](docs/images/pause-menu.jpg) |
 
 ## What the arcade doesn't have
-
-| Practice mode | Pause menu |
-|---|---|
-| ![Practice settings over a fight between Ryu and Spider-Man](docs/images/practice.jpg) | ![Pause menu](docs/images/pause-menu.jpg) |
 
 - **Practice mode:** normal or unlimited health and super meter. The dummy stands, crouches, jumps, blocks, or is
   played on the second pad. You can record what it does and play it back once or in a loop.
@@ -43,10 +46,6 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
   menu.
 - **Options:** switch the secret characters on without codes, and set the buttons for each pad.
 - **After a two-player match:** rematch, change teams, change the stage, or play to a set number of wins.
-
-*Pictures from private test builds in the Ymir emulator.*
-
-Found a problem or have a question? [Open an issue](https://github.com/lamb2k/mvcsaturn/issues).
 
 ## About the project
 
@@ -67,17 +66,16 @@ The general tools for porting CPS2 games to the Saturn live in their own repo,
 
 ## For developers
 
-`src/` is the state of the M10 test build. It doesn't build on its own, because the parts that come from the game are left
-out. `maker/` holds everything needed to build the M10 disc, except the ROM set, boot ROM, compiler and MAME.
+The source and builder on `main` predate this M11 candidate. The repository omits game-derived files. See the release page for package differences.
 
 | Folder | Contents |
 |---|---|
 | `src/runtime/` | loading, sprites and scroll layers, pads, sound driver |
 | `src/home/` | home menu, pause menu, practice, versus rules, options |
 | `src/tests/` | tests that run on a PC |
-| `maker/` | the tool that makes the M10 disc from your own ROM set (Windows) |
+| `maker/` | Windows disc builder for the source snapshot |
 | `linux/` | scripts that set up Ymir on CachyOS or Arch for the disc you made |
-| `saturn/` | headers, codecs, probes and tests for the Saturn side, from the working tree before M3 |
+| `saturn/` | headers, codecs, probes and tests for the Saturn side, from the original working tree |
 | `tools/` | capture, conversion, build and test tools that run on a PC |
 | `docs/` | notes on the test builds; `docs/notes/` has the design and measurement notes |
 
