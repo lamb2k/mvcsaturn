@@ -72,6 +72,8 @@ Speed and loading:
   M11 ran at about half speed.
 - Big moves, above all team hypers, stutter the first time they are used in a fight.
 - The screen stays black for several seconds before a demo fight.
+- START pressed during a demo fight can skip the main menu and go straight to the arcade character select. Fighters
+  can then load later in that game. Press START on the title screen instead.
 - With a slow disc drive, the second of two quick taps in the main menu can be lost; press again.
 - In the opening, the group picture with Spider-Man in front first shows wrong colours: for about 10 fields at normal
   drive speed, longer with a slow drive. M11 does this too.
