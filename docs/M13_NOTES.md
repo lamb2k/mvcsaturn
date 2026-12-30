@@ -72,7 +72,9 @@ Speed and loading:
   M11 ran at about half speed.
 - Big moves, above all team hypers, stutter the first time they are used in a fight.
 - The screen stays black for several seconds before a demo fight.
-- With a slow disc drive, a short tap in the main menu can do nothing in the first second after it opens; press again.
+- With a slow disc drive, the second of two quick taps in the main menu can be lost; press again.
+- In the opening, the group picture with Spider-Man in front first shows wrong colours: for about 10 fields at normal
+  drive speed, longer with a slow drive. M11 does this too.
   This can happen more often than on M11.
 - START while a demo fight is loading: the menu can take up to about 40 seconds. The game didn't crash there on
   earlier test discs.
