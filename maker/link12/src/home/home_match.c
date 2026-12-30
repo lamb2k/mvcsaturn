@@ -362,14 +362,24 @@ volatile u16 mvc_upd;               /* updates that have ended, 16 bits (0x448a 
 static struct pads { u32 was[3]; struct side { u16 last, cur; u8 n, h; u16 q[KEYQ]; } p[2]; u8 upd, k, hold; volatile u8 end; } ps;     /* end: updates that have ended (written by mvc_home_tick only); upd: end at the last pop; k: 1 when an update was under way or woken at that pop */
 PADTEXT void home_push(u32 raw)
 {
-    static const u8 bit[11] = {9, 8, 10, 3, 4, 5, 6, 12, 13, 14, 15};       /* pad bit of game bit 10 (kick 3) down to 0 (right); 7 is none */
+    static const u8 bit[11] = {9, 8, 10,
+#ifdef HOME_PAD_PASS
+                                   11,
+#else
+                                   3,
+#endif
+                                   4, 5, 6, 12, 13, 14, 15};       /* pad bit of game bit 10 (kick 3) down to 0 (right); 7 is none */
     struct side *p = ps.p;
     const u8 *b;
     u32 w;
     raw = ~raw;
     do {
         for (w = 0, b = bit; b != bit + 11; b++) w = w << 1 | (raw >> *b & 1u);
+#ifdef HOME_PAD_PASS
+        w &= 0x7ffu;                    /* bit 7: START */
+#else
         w &= 0x77fu;
+#endif
         if (w != p->last) {
             p->last = w;
             if (p->n == KEYQ) p->n--;
@@ -394,6 +404,46 @@ PADTEXT void home_wait(void)
     else { if (m != 4u || r != home_out) return; r = home_in; }     /* something else has the pads: nothing is put in */
     home_push(home_out = r);
 }
+#ifdef HOME_PAD_PASS
+/* The next queued word of both sides into the game's words, START with it (0x4450, bit 0 player 1, bit 1 player 2). Interrupts are off. */
+__attribute__((section(".eerow_h"), optimize("Os"), noinline)) void pads_next(void)
+{
+    struct side *p = ps.p; u16 *c = (u16 *)(RAMB + 0x444c); u32 s = B(0x4450) >> 2, w;
+    do {
+        if (p->n) { p->n--; p->cur = p->q[p->h++ & (KEYQ - 1u)]; }
+        w = p->cur; *c++ = w & 0x77fu;
+        s = s << 1;
+        if (w & 0x80u) s |= 1u;          /* player 1 first: turned round below */
+    } while (p++ == ps.p);
+    B(0x4450) = (s & ~3u) | (s >> 1 & 1u) | (s << 1 & 2u);
+}
+#ifndef NOFRESH
+volatile u8 home_new __attribute__((section(".padrow_d"))) = 0;     /* high RAM, beside home_pass. 1: the words came with an interrupt and no pass has begun since; 2: an interrupt was held back in the pass under way */
+#endif
+/* A pass over the tasks begins (rt.c). Outside fights: if an interrupt was held back in the last pass, that pass has had the words; the pass that begins
+ * now runs without an interrupt between them, so it gets the next ones, and "before" becomes what was. So a press is new for one pass only. */
+__attribute__((section(".padrow"), optimize("Os"), noinline)) void home_pass(void)
+{
+    u32 sr, k; u16 *l = (u16 *)(RAMB + 0x444c);
+#ifndef NOFRESH
+    if (!home_new) return;              /* most passes: one byte of high RAM */
+#endif
+    __asm__ volatile ("stc sr,%0\n\tldc %1,sr" : "=&r"(sr) : "r"(0xf0) : "memory");
+#ifndef NOFRESH
+    k = home_new; home_new = 0;         /* read again: an interrupt may have come. New words (1): this pass is the first to have them, whatever was held back before it */
+#else
+    k = home_held ? 2u : 0u;
+#endif
+    if (k == 2u && *(u32 *)(RAMB + 0x4104) != 0x80004u && !B(0xf9b0)) {
+        home_held = 0; l[3] = l[0]; l[4] = l[1]; l[5] = l[2];
+        pads_next();
+    }
+    __asm__ volatile ("ldc %0,sr" : : "r"(sr) : "memory");
+}
+#define HOLD_MAX 60u
+#else
+#define HOLD_MAX 10u
+#endif
 PADTEXT void home_pads(int task)      /* before the interrupt the task under way (below 0 none), behind it 99 */
 {
     struct pads *s = &ps;
@@ -407,11 +457,23 @@ PADTEXT void home_pads(int task)      /* before the interrupt the task under way
         a = l; b = s->was;
         k = fight ? (u8)(s->end - s->upd) <= s->k : w;
         if (!k) home_held = 0;
-        s->hold = k && (fight || home_held < 10u) && !demo;      /* in a fight no limit: the queue waits for an update (h10x) */
+        s->hold = k && (fight || home_held < HOLD_MAX) && !demo;      /* in a fight no limit: the queue waits for an update (h10x) */
+#if defined(HOME_PAD_PASS) && !defined(NOFRESH)
+        if (s->hold) { home_held++; home_new |= 2u; }
+#else
         if (s->hold) home_held++;
+#endif
         else { s->upd = s->end; s->k = w; }
     } else if (!s->hold) {
         u16 *c = (u16 *)l;
+#ifdef HOME_PAD_PASS
+        if (demo) do { p->n = 0; p->cur = p->last; } while (p++ == s->p); else { pads_next();
+#ifndef NOFRESH
+            home_new = 1;
+#endif
+        }
+        (void)c;
+#else
         do {
             if (demo) { p->n = 0; p->cur = p->last; }
             else {
@@ -419,6 +481,7 @@ PADTEXT void home_pads(int task)      /* before the interrupt the task under way
                 *c++ = p->cur;
             }
         } while (p++ == s->p);
+#endif
         tape_show();                    /* practice playback: the taped side's word, by the update that begins now */
         return;
     }

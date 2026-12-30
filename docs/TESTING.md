@@ -1,8 +1,9 @@
 # For testers
 
-The newest test build is **M10** ([what's new and the known faults](M10_NOTES.md)). The disc image is not offered here,
-because it contains the whole game. [The tool in `maker/`](../maker/README.md) makes the disc from your own arcade ROM
-set on Windows. It is new, so reports about the tool itself help too.
+The newest test build is **M13** ([what's new and the known faults](M13_NOTES.md)). The [disc builder](https://github.com/lamb2k/mvcsaturn/releases/tag/m13-test) is one
+download and makes the disc from your own arcade ROM set. If you want the files one by one, they are in
+[`maker/`](../maker/README.md). The builder is new, so reports about it help too. If you have an older disc,
+please [build it again](M13_NOTES.md#if-you-have-an-older-disc) first.
 
 ## What a test needs
 
@@ -17,12 +18,15 @@ set on Windows. It is new, so reports about the tool itself help too.
 4. VERSUS MODE with two players, and a second player joining an arcade game
 5. A long session, more than twenty minutes without switching off
 
-M10 has never run on a real Saturn, so every report from one helps, also when everything works.
+One tester ran M11 on a Saturn with a Fenrir: it starts and plays, at about half speed, with faults in the intro. The
+same tester also tried it on a Saturn with a SAROO. We don't know yet how this version runs there. Every report from a
+console helps, also when everything works.
 
 ## What to report
 
-Please look at the [known faults](M10_NOTES.md#known-faults) first, then open a
+Please look at the [known faults](M13_NOTES.md#known-faults) first, then open a
 [test report](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml). A photo or a short video helps
-most. If a dark red page with white text comes up, please photograph the whole page.
+most. If a dark red page with white text comes up, or a grey page with stripes at the start, please photograph it. The
+grey page shows two numbers in turn; photograph both.
 
 Please don't post disc images, ROMs or BIOS files, or links to them.

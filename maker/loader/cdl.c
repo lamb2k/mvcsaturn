@@ -210,6 +210,7 @@ long cdl_nwpoll(void)
     if (r < 0) q.err = r;
     return r;
 }
+unsigned short cdl_beats(void) { return beats; }     /* for a waiting display */
 void cdl_nwstop(void) { q.on = 0; q.err = 0; quiet(); }
 long cdl_read(void *dest, long n)
 {
@@ -264,6 +265,9 @@ long cdl_init(void *sec)
     if (b[0] != 1 || b[1] != 'C' || b[2] != 'D' || b[3] != '0' || b[4] != '0' || b[5] != '1') return CDL_FORMAT;
     lba = FAD0 + be32(b + 156 + 6); end = lba + (be32(b + 156 + 14) + 2047u) / 2048u;
     for (; lba < end; lba++) {
+#if CDL_DIR_AHEAD        /* the folder's sectors lie side by side: one read command for all of them */
+        cdl_ahead = (unsigned short)(end - lba - 1);
+#endif
         begin(sec, lba, 1); if ((r = finish()) < 0) return r;
         for (o = 0; o < 2048u && b[o]; o += b[o]) {
             const u8 *e = b + o; Entry *d = dir + ndir;
@@ -276,5 +280,8 @@ long cdl_init(void *sec)
             d->fad = FAD0 + be32(e + 6); d->size = be32(e + 14); ndir++;
         }
     }
+#if CDL_DIR_AHEAD
+    cdl_ahead = 0;
+#endif
     return 0;
 }

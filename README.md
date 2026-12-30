@@ -8,13 +8,14 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 
 *Cover mock-up for this fan project, not an official product. The artwork and logos belong to Capcom, Marvel and Sega.*
 
-**[Download the M11 test build](https://github.com/lamb2k/mvcsaturn/releases/tag/m11-test)** · [Report a bug](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml)
+**[Download the M13 test build](https://github.com/lamb2k/mvcsaturn/releases/tag/m13-test)** · [Report a bug](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml)
 
-- **New in M11.** Onslaught’s full body appears in the second half of the fight. Two moves involving Morrigan no longer freeze the game. Character select has music again, and the announcer calls out your picks.
+- **New in M13.** The fire scene in the opening is drawn whole when the disc is slow. The character select usually appears in one go. The start is shorter when the disc is slow. A fault that could damage short pieces of the music is gone. When the disc is slow, the fight comes sooner after the helpers are chosen.
+- **Since M11.** Onslaught’s full body appears in the second half of the fight. Two moves involving Morrigan no longer freeze the game. Character select has music again, and the announcer calls out your picks.
 - **What works.** Play through Arcade Mode to the credits, take on a friend in Versus or record an opponent in Practice. Pause during a fight to check either character’s moves.
-- **What you need.** A Saturn with a Fenrir and a 4 MB RAM cartridge, or a Saturn emulator with 4 MB expansion RAM enabled.
+- **What you need.** A Saturn with a Fenrir and a 4 MB RAM cartridge, a Saturn with a SAROO, or a Saturn emulator with 4 MB expansion RAM enabled.
 - **What’s rough.** Fights still slow down while the game loads graphics. The first team hyper can stutter, and some sprites turn up late.
-- **Coming next.** Smoother fights and tests on a real Saturn. So far we’ve tested M11 in Ymir.
+- **Coming next.** Smoother fights and more tests on real Saturns. One tester ran M11 on a Saturn with a Fenrir: it starts and plays, at about half speed, with faults in the intro. The same tester also tried it on a Saturn with a SAROO. We don't know yet how this version runs on a real console. Our own checks were all made in the Ymir emulator or on a PC.
 
 | Ryu and Morrigan | Zangief’s throw |
 |---|---|
@@ -60,14 +61,14 @@ The general tools for porting CPS2 games to the Saturn live in their own repo,
 
 ## For developers
 
-The source and disc builder here predate the M11 test disc. See the [release notes](https://github.com/lamb2k/mvcsaturn/releases/tag/m11-test) for the differences.
+The source and disc builder here are the state of the M13 test disc. See the [release notes](https://github.com/lamb2k/mvcsaturn/releases/tag/m13-test) for what is new.
 
 | Folder | Contents |
 |---|---|
 | `src/runtime/` | loading, sprites and scroll layers, pads, sound driver |
 | `src/home/` | home menu, pause menu, practice, versus rules, options |
 | `src/tests/` | tests that run on a PC |
-| `maker/` | Windows disc builder for the source snapshot |
+| `maker/` | Windows disc builder for the M13 test disc |
 | `linux/` | scripts that set up Ymir on CachyOS or Arch for the disc you made |
 | `saturn/` | headers, codecs, probes and tests for the Saturn side, from the original working tree |
 | `tools/` | capture, conversion, build and test tools that run on a PC |

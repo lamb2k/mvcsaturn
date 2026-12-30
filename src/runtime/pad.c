@@ -107,7 +107,7 @@ void sat_pad_script(void)   /* a software delivered interrupt (strict pacing) mo
 #define PL_D __attribute__((section(".data")))
 PL_D u16 sat_pad_pl_frc;
 PL_D u8 sat_pad_pl_fly;     /* in flight: 0 none, 1 issued late, 2 issued at the vblank */
-/* IN3: the issue path, the interrupt and the arming are asm (lane-speed in1/padb/in3/late.S): IN2's behaviour in fewer bytes */
+/* IN3: the issue path, the interrupt and the arming are asm (late.S): IN2's behaviour in fewer bytes */
 void sat_pad_pl_vbl(void), sat_pad_pl_arm(void), sat_pad_late_isr(void);
 __asm__(
 "	.pushsection .text\n"

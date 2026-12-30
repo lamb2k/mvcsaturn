@@ -1,4 +1,4 @@
-"""data_m6.py OUT [--compare DIR]: ROMG.BIN, ROMD.BIN and OPX.BIN from the program ROM's two views, the piece lists and step one's translated sources.
+"""data11.py OUT [--compare DIR]: ROMG.BIN, ROMD.BIN and OPX.BIN from the program ROM's two views, the piece lists and step one's translated sources.
 Everything that belongs to M6 stands in INPUTS."""
 import sys,re,json,struct,hashlib,bisect
 from pathlib import Path
@@ -19,6 +19,7 @@ PROMPT_AT=0x5500                        # the 64 byte piece it stands in
 OPS_PIECES=256                          # ROMD: 4 KB pieces of the opcode view behind the 1024 of the data view
 CENSUS=['opx.op','opx_holes.op']        # opcode view bytes the measured routes read (24 Nov). ORIGIN OPEN: measured, not made again
 PAD=128;HOLE=1024;WINDOW=512;REACH=640  # OPX: room around a read byte; longest hole filled; window at a site no route read; reach of a site
+OPX_ROOM=0x2c1e0                        # bytes between the place of OPX.BIN and the first code slot (link step, OVL_SLOTS)
 # ========================================================== END OF INPUTS ==========================================================
 
 OUT=Path(sys.argv[1]);OUT.mkdir();files={}
@@ -82,7 +83,9 @@ def claims(st,fn):st=sorted(st);return {k for k,(a,e,f) in enumerate(piece) if f
 mine=claims(sites[0],set().union(*[r[1] for r in res]));theirs=set().union(*[claims(x[0],x[1]) for x in grp])
 keep=merge([piece[k][:2] for k in range(len(piece)) if k in mine or k not in theirs]);head=struct.pack('>I',len(keep));body=b'';o=4+12*len(keep)
 for a,e in keep:body+=bytes((o+len(body)^a)&1);head+=struct.pack('>III',a,e-a,o+len(body));body+=ops[a:e]       # data keeps the parity of its address
-files['OPX.BIN']=head+body
+# a range must not end inside an entry that the program can read: the runtime looks only for an entry's first byte
+sys.path.insert(0,str(HERE.parent));import opxgate
+files['OPX.BIN'],longer=opxgate.complete(opxgate.Program(CODE,ops),head+body);print('OPX.BIN: entries made whole',[hex(a) for a,_ in longer]);need(len(files['OPX.BIN'])<=OPX_ROOM,'OPX.BIN is too large')
 
 for k,b in files.items():(OUT/k).write_bytes(b);print(k,len(b),hashlib.sha256(b).hexdigest()[:16])
 if '--compare' in sys.argv:

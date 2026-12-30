@@ -1,4 +1,4 @@
-"""link_m6.py OUT [--compare DIR]: RT.BIN, LW.BIN, CART.BIN and OVL.BIN from the translated objects of step one and our own sources, in one run.
+"""link_m12.py OUT [--compare DIR]: RT.BIN, LW.BIN, CART.BIN and OVL.BIN from the translated objects of step one and our own sources, in one run.
 
 What it does: 1 the ROM's pictures and program  2 generated headers  3 our own 20 objects  4 the link  5 the four files  6 compare.
 Everything that belongs to M6 stands in the part INPUTS; the code below it knows no address of M6. A later disc gets its own INPUTS.
@@ -33,10 +33,13 @@ D_ALL='''-DROMFINE -DROMDEMAND -DMVC_RFP_EXT -DSAT_OVL -DSAT_BGDIRTY -DSAT_PALDI
  -DSAT_GFX_YABA -DFIGHT_PIECE=8u -DSAT_IRQQ -DSAT_IQ_ON=1 -DBN_POLL_PC=0xd5ae4u -DBN_POLL_SLOT=14 -DSAT_SND_AUTO_GF=60 -DSAT_SND_IDLEONLY -DMVC_OBJ_LATCH_BANK -DMVC_HOME_ATTRACT_TEXT -DSAT_ROMG_TAIL_TABLES
  -DSAT_PAD2 -DSAT_RDC_COLD -DSAT_RLOG_OFF -DROMGRAN -DSAT_SOUND=1 -DSAT_SND_START=0 -DROMG_FILL -DSAT_LOADIND -DMVT6_VLC2 -DMVT6_V2ASM -DSAT_ZAM_SNAP'''.split()
 D_MUSIC='-DMVC_AUDIO_STREAM=1 -DSTR_REFILL=20480UL -DSTR_STEPF=10u -DSAT_LD_NW -DMVC_AUDIO_NW'.split()
+# --- what changes from disc to disc: written here by the step that takes a new disc over (D_NEW is added to the lists below)
+D_NEW=dict(gfx='-DMVC_POSE_WHOLE=1 -DMVC_CUT_EARLY_EE=1 -DMVC_PIECE10=1 -DMVC_SEL_MUSIC=1 -DHOME_COPY_ALL=1 -DMVC_LONG_READ=1 -DMVC_LONG_MORE=1 -DMVC_MUS_TURN=1 -DHOME_TOSS=1 -DMVC_PICK_CALL=1 -DMVC_END_TILES=1 -DMVC_CRED_AHEAD=1 -DMVC_END_BLOCK=1 -DMVC_CRED_YIELD=1 -DMVC_END_ORDER=1 -DMVC_BK_KEEP=1 -DMVC_BOSS_GIVE=1 -DMVC_ROOM=1 -DMVC_FACE_LEVEL=1 -DMVC_DEMO_TWO=1 -DMVC_READ_AGAIN=1 -DMVC_PART_SUM=1 -DMVC_DEMO_ONE=1 -DMVC_FACE_BACK=1 -DMVC_READ_ON=1 -DMVC_WAIT_SHOW=1 -DMVC_OPEN_CATCH=1 -DMVC_OPEN_QUIET=1 -DMVC_ROMD_BLOCK=1 -DMVC_PIECE_ONE=1 -DMVC_RK_QUICK=1 -DMVC_STILL_ALL=1 -DMVC_DEMO_LONE=1 -DMVC_PART_ROOM=1 -DMVC_BOUNCE_OWN=1 -DMVC_SEL_WHOLE=1 -DMVC_CV_KEEP=1 -DMVC_RK_HIT=1 -DMVC_PAGE_ROOM=1 -DMVC_STAGE_SURE=1 -DMVC_FACE_ONE=2 -DMVC_COLD_LOW=1 -DMVC_BIG_N=64 -DMVC_SMX_N=64 -DMVC_GRAN_NW=1 -DMVC_KEEP_READ=1 -DMVC_LONG_ALL=1 -DMVC_FACE_DEMO=1 -DMVC_RK_FRESH=1 -DMVC_LONG_ONE=1 -DMVC_WHITE_BACK=1 -DMVC_COPY_IDLE=1',audio='-DMVC_SEL_MUSIC=1 -DMVC_PICK_CALL=1 -DMVC_SEL_EARLY=1 -DMVC_BOUNCE_OWN=1 -DMVC_STR_PLACE=1 -DMVC_TUNE_LOW=1',rt='-DMVC_BLOCK_ONCE=1 -DHOME_PAD_PASS -DSAT_OPX_SAFE',home='-DHOME_TOSS=1 -DTOSS_HALF -DHOME_KEYQ -DTOSS_NONE -DSTR_BEGIN=32768u -DHOME_PAD_PASS',toss='-DTOSS_IQB=0x027ab400u')
+MUS_PAGE=1                                                   # 1: the last page of the cart holds the select music and HOME's start pieces; the pool has 691 pages
 D_LIVE='-DMVC_HOME_LIVE -DSAT_VBT_N=16'.split()
-D_AUDIO='''-DMVC_STREAM_HANDOFF=1 -DMVC_STR_SLOT_REFILL -DMVC_STR_REUSE_DRAIN -DMVC_AUDIO_COMPACT=2 -DMVC_DEMAND_RESUME=1 -DMVC_STR_COMMIT=1 -DMVC_NK_BYTES=8192 -DMVC_UI_BYTES=40960UL -DMVC_MUS07=1 -DMVC_LOOP_FADE=1 -DMVC_BUSY_FIX=1 -DMVC_RESUME_IDENTITY=1 -DMVC_CACHE_SKIP_BUSY=1'''.split()
+D_AUDIO='''-DMVC_STREAM_HANDOFF=1 -DMVC_STR_SLOT_REFILL -DMVC_STR_REUSE_DRAIN -DMVC_AUDIO_COMPACT=2 -DMVC_DEMAND_RESUME=1 -DMVC_STR_COMMIT=1 -DMVC_NK_BYTES=8192 -DMVC_UI_BYTES=40960UL -DMVC_MUS07=1 -DMVC_LOOP_FADE=1 -DMVC_BUSY_FIX=1 -DMVC_RESUME_IDENTITY=1 -DMVC_CACHE_SKIP_BUSY=1'''.split()+D_NEW['audio'].split()
 D_RT='''-DROMG_TAIL_MIN_FREE=512 -DMVC_FILL_BOOT_SLOTS=16 -DMVC_STAGE_RESERVE=1 -DMVC_MATCH_ROM=2 -DMVC_BOUNDARY -DMVC_TITLE_ROM=1 -DMVC_TITLE_OVERLAYS=1 -DMVC_INTRO_OVERLAY=1 -DMVC_OVL_RUN=1 -DOVL_LOGN=32
- -DMVC_DEMO_HOLD=1 -DSAT_IQB -DMVC_UPD_CLOCK=1 -DSAT_FLHOLD -DMVC_KEEP_BLOBS=1 -DMVC_KEEP_PACK=1 -DMVC_STAGE_WAIT=1 -DMVC_OBJ_HOLD=1 -DMVC_OBJ_HOLD_OUT=1 -DMVC_OBJ_HOLD_WHERE=28'''.split()
+ -DMVC_DEMO_HOLD=1 -DSAT_IQB -DMVC_UPD_CLOCK=1 -DSAT_FLHOLD -DMVC_KEEP_BLOBS=1 -DMVC_KEEP_PACK=1 -DMVC_STAGE_WAIT=1 -DMVC_OBJ_HOLD=1 -DMVC_OBJ_HOLD_OUT=1 -DMVC_OBJ_HOLD_WHERE=28'''.split()+D_NEW['rt'].split()
 D_GFX='''-DMVC_CAD_PLOT_COST=1 -DMVC_OVL_IN_PLACE -USAT_GFX_YABA -DMVC_OVL_ASYNC=0 -DMVC_OVL_KEEP=1 -DMVC_ROMD_KEEP=2 -DMVC_BOSS_QUOTE=1 -DMVC_BLANK_LAST=1 -DMVC_SCORE_ART=1 -DMVC_END_ART=1 -DMVC_MAP_ART=1
  -DMVC_OVL_KEEP_START=1 -DMVC_SPLIT_LATE=1 -DMVC_OVL_RUN=2 -DMVC_CAD_LAX=1 -DMVC_ROMD_PIECE=1 -DMVC_CAD_LAX_START=1 -DMVC_CLEAN_CUT=1 -DMVC_PIECE_SOON=0 -DMVC_LOSER_ART=1 -DMVC_SEL_AHEAD=1 -DMVC_ATTRACT_ART=1
  -DMVC_BOSS_AHEAD=1 -DMVC_SEL_POSE=1 -DMVC_KEEP_SCATTER=0 -DMVC_HIDDEN_AHEAD=1 -DMVC_SLOT_HELD=2 -DMVC_PRIO_CAP=1 -DMVC_BIG_N=256 -DMVC_SEL_SOON=1 -DMVC_SUPER_BG=1 -DMVC_DEMO_HOLD=1 -DMVC_DEMO_PIECE=1
@@ -44,11 +47,11 @@ D_GFX='''-DMVC_CAD_PLOT_COST=1 -DMVC_OVL_IN_PLACE -USAT_GFX_YABA -DMVC_OVL_ASYNC
  -DMVC_SEL_CUT=1 -DMVC_AGE_WRAP=1 -DMVC_SEL_BACK=1 -DMVC_MUS_FIRST=0 -DMVC_CAD_LAX_MAX=16u
  -DMVC_RK_ARENA=1 -DMVC_KO_AHEAD=1 -DMVC_ST_TRUST=1 -DMVC_MAP_CLOCK=1 -DMVC_BOOT_SKIP=1 -DMVC_RESET_CUT=1 -DMVC_OFF_FIRST=1 -DMVC_CUT_LIST=1 -DMVC_CV_LATE=1 -DMVC_FIG_WHOLE=1 -DMVC_PAUSE_WHITE=1
  -DMVC_ANIM_AHEAD=1 -DMVC_LATE_FIGHT=1 -DMVC_LATE_WAIT=1 -DMVC_STAGE_CUT=1 -DMVC_POSE_CUT=1 -DMVC_GRAN_STEP=1 -DMVC_LOW_ROOM=1 -DMVC_STAGE_WAIT=1 -DMVC_STAGE_ROOM=1
- -DMVC_BAND_CUT=1 -DMVC_CUT_EARLY=1'''.split()
-D_HOME='-DHOME_SCORE -DHOME_KEYS -DHOME_SEL_SOON -DHOME_STATE -DHOME_ADV_SKIP -DHOME_DEMO_START -DHOME_CART_GATE -DHOME_STAGE_KEEP -DHOME_LOOP_ASK -DHOME_LIST_CLEAR -DHOME_RESET_CUT -DHOME_STAGE_CUT -DHOME_CUT_EARLY'.split()
+ -DMVC_BAND_CUT=1 -DMVC_CUT_EARLY=1'''.split()+D_NEW['gfx'].split()
+D_HOME='-DHOME_SCORE -DHOME_KEYS -DHOME_SEL_SOON -DHOME_STATE -DHOME_ADV_SKIP -DHOME_DEMO_START -DHOME_CART_GATE -DHOME_STAGE_KEEP -DHOME_LOOP_ASK -DHOME_LIST_CLEAR -DHOME_RESET_CUT -DHOME_STAGE_CUT -DHOME_CUT_EARLY'.split()+D_NEW['home'].split()
 D_TELE='-DTELE_WATCH=0 -DTELE_WORDS=0xc00 -DTELE_COPY=0x1400'.split()     # WAS: tele.o was changed by hand in one byte (12 to 20 KB copied at start) and its source was not kept; src/speed/tele/tele.c is its tele_c.c without the later pause mark
 # rt.o is placed by hand so that no other function moves: these functions go behind _mvc_rfx, then 28 free bytes; _obj_turn goes behind _gl_demand_table; the other free bytes stand where the code got shorter than M8's
-RT_TURN=('_gl_demand_table','_obj_turn');RT_BEHIND=('_mvc_rfx',['_fl_held','_fl_take','_fl_enter']);RT_PADS=[('_mvc_rfx','_iqb_pad',28),('_mvc_ld_hold_fs','_pad2__mvc_ld_hold_fs',16),('_gl_demand_table','_pad2__gl_demand_table',12),('_IOW16','_pad2__IOW16',60),('_mvc_ovl_tick','_pad2__mvc_ovl_tick',48),('_mvc_rom_quiesce','_pad2__mvc_rom_quiesce',100),('_mvc_rom_tick','_pad2__mvc_rom_tick',44)]
+RT_TURN=('_gl_demand_table','_obj_turn');RT_BEHIND=('_mvc_rfx',['_fl_held','_fl_take','_fl_enter']);RT_PADS=[('_mvc_rfx', '_iqb_pad', 28), ('_mvc_ld_hold_fs', '_pad2__mvc_ld_hold_fs', 16), ('_gl_demand_table', '_pad2__gl_demand_table', 12), ('_IOW16', '_pad2__IOW16', 60), ('_mvc_ovl_tick', '_pad2__mvc_ovl_tick', 48), ('_mvc_rom_quiesce', '_pad2__mvc_rom_quiesce', 88), ('_mvc_rom_tick', '_pad2__mvc_rom_tick', 44)]
 HOME_STUBS='f_d0bee f_d0da2 f_cf3ac f_cec2e f_cfcb4 f_cdc34 f_ce91e f_ce624 f_cf9c0 f_cf5dc f_cdc42 f_d0376 f_cf7c4 f_cefe6 f_cdedc f_d003a'.split()
 HOME_KEEP='''home_boundary home_irq home_response home_begin home_video home_claim home_append home_plotted home_complete home_text mvc_home_secret mvc_home_tick home_pads home_wait mvc_home_hit home_demo_wait home_f_d0ffe home_f_d118c
  home_f_d0568 home_f_d0990 home_f_d0bee home_f_d0da2 home_f_cf3ac home_f_d003a home_f_cec2e home_f_cfcb4 home_f_cdc34 home_f_ce91e home_f_ce624 home_f_cf9c0 home_f_cf5dc home_f_cdc42 home_f_d0376 home_f_cf7c4 home_f_cefe6 home_f_cdedc
@@ -60,19 +63,19 @@ CART0=[('at',0),'dispatch',49,48,51,44,50,46,53,'AUDIO',('at',0x3b018),47,65,55,
 AUDIO_CART='mvc_audio_service be32 tab_bind cd_play_track cd_level channel_end req_pending file_name scsp_copy cache_forget mark_loaded plan_unmark str_stop str_commit smpc cd_service preempted.isra.0 mus_post music_stop mvc_audio_disc_begin mvc_audio_disc_end mvc_audio_release mvc_audio_match_ready mvc_audio_io_write8'.split()
 CART2=[81]
 LOW=[33,34,35,36,38,39,40,41,42,43,45,('at',0x32b78)]
-HIGH=[('at',0x12c18),0,1,2,3,4,5,6,7,8,('at',0x2a4bc),*range(9,33),37,71]
-AT=dict(eerow=0x6013080,tele=0x600e000,cartin=0x24d1e00,cart0=0x2460000,cart2=0x24d2900,homecart=0x245e580,hometext=0x245fd84,blk=0x6011000,blk_k=0x600f1c0,sup=0x6010600,homeblk=0x6011800,lw=0x259000,hw=0x6014000)
-RT_SPLIT=0x5adc;LW_SIZE=0x3a0a0;HW_SIZE=0x9287d;HOME_DATA=0x6c0      # rt's data starts here; sizes of LW and RT; HOME's zeroed data in front of the rest
-MUST=dict(_sat_vbt=0x293760,___lw_end=0x2ffbf4,___hw_end=0x60efde0);FREE=dict(low=(0x300000,'___lw_end',1024),high=(0x60f0000,'___hw_end',512))
+HIGH=[('at',0x12c18),0,1,2,3,4,5,6,7,8,'*sat_gfx.o(.art_nw) . = ALIGN(4);',('at',0x2a4bc),*range(9,33),37,71]
+AT=dict(eerow_a=0x6013080,eerow_h=0x6013710,padrow=0x6012e00,sm_rc=0x6012ea8,muspage=0x2786000,tele=0x600e000,cartin=0x24d1e00,cart0=0x2460000,cart2=0x24d2900,homecart=0x245e580,hometext=0x245fd84,blk=0x6011000,blk_k=0x600f1c0,sup=0x6010600,homeblk=0x6011800,lw=0x259000,hw=0x6014000)
+RT_SPLIT=0x5adc;LW_SIZE=0x3a670;HW_SIZE=0x9287d;HOME_DATA=0x6c0      # rt's data starts here; sizes of LW and RT; HOME's zeroed data in front of the rest
+MUST=dict(_sat_vbt=0x293d30,___lw_end=0x2ffbc0,___hw_end=0x60efde0);FREE=dict(low=(0x300000,'___lw_end',1024),high=(0x60f0000,'___hw_end',512))
 RT_CLEAR='_mvc_intro_overlay'                                 # this byte is 0 in RT.BIN and 1 in the link
 
 # --- CART.BIN outside the program. WAS: taken from the finished disc of scratch-65c74877, which had it from pack_a and build.py
 CART_BASE=0x2400000;CODE_ZONE=(0x60000,0xd3000)
 MARKERS=[(0x387000,0x3a7000,0xe5),(0x3a7000,0x400000,0xe6)]   # code window; ROM frames and granule arena
-POOL_AT=0x5e000;DIR_AT=0x5f000;POOL=(0xd3,0x387);STAGE_PAGES=53       # free pages for pictures, the page list, the directory page
+POOL_AT=0x5e000;DIR_AT=0x5f000;POOL=(0xd3,0x387-MUS_PAGE);STAGE_PAGES=53       # free pages for pictures, the page list, the directory page
 OLD_MX_PAGES=[0x45,0x52,0x67,0x65,0x74,0x49,0x69,0x6b,0x72,0x78,0x90,0x93,0x76,0x77,0x79]   # pages of the 15 fighter files of the base build (not M6's own sizes; M6 kept them)
-COPIED=[('tele',0xd3000,0x11c0),('blk_k',0xd41c0,0x1440),('sup',0xd5600,0xa00),('blk',0xd6000,0x800),('homeblk',0xd6800,0x1400)]          # link section, place in CART.BIN, room: copied to high RAM at start
-SUMMED=[('homecart',0x5e580,0xa7c),('hometext',0x5fd84,0x278)];SUM_START=0x484d454e         # HOME's tables with a sum behind them
+COPIED=[('tele',0xd3000,0x11c0),('blk_k',0xd41c0,0x1440),('sup',0xd5600,0xa00),('blk',0xd6000,0x800),('homeblk',0xd6800,0x1400),('padrow',0xd7e00,0xa8),('sm_rc',0xd7ea8,0x58)]          # link section, place in CART.BIN, room: copied to high RAM at start
+SUMMED=[('homecart',0x5e580,0xa7c),('hometext',0x5fd84,0x278)];SUM_START=0x484d454e;PAGE=(0x386000,0x1000);EEROW=(0x690,0xdc)         # HOME's tables with a sum behind them
 
 # --- OVL.BIN
 OVL_LINK=OVL_SLOTS[0][1]
@@ -186,7 +189,8 @@ def home():          # HOME: all units as one text, so that the compiler sees ev
     (H/'home_unity.c').write_text(u);cc(H/'home_unity.c','unity',*X,'-fwhole-program','-DHOME_CART')
     A='-m2 -mb -ffixed-r14 -fno-strict-aliasing -ffreestanding -fno-builtin'.split()+T+['-ffunction-sections','-fdata-sections']
     run(GCC,*A,*D_HOME,'-c',H/'home_match.c','-o','match.o');run(GCC,*A,'-c',H/'probe_memory.c','-o','probe.o')
-    run(GCC,'-m2','-mb','-nostartfiles','-nostdlib','-Wl,-r,--gc-sections',*['-Wl,-u,_'+k for k in HOME_KEEP],'unity.o','match.o','probe.o','-o','home.o')
+    if D_NEW['toss']:cc(H/'home_toss.c','toss',*X,'-fwhole-program','-DHOME_CART',*D_NEW['toss'].split())
+    run(GCC,'-m2','-mb','-nostartfiles','-nostdlib','-Wl,-r,--gc-sections',*['-Wl,-u,_'+k for k in ['toss_pre']*bool(D_NEW['toss'])+['home_pass']*('-DHOME_PAD_PASS' in D_HOME)+HOME_KEEP],*['toss.o']*bool(D_NEW['toss']),'unity.o','match.o','probe.o','-o','home.o')
     cc(H/'home_menu.c','menu',*X)
 with cf.ThreadPoolExecutor(3) as ex:
     for f in[ex.submit(k) for k in(small,runtime,home)]:f.result()
@@ -198,6 +202,7 @@ def rows(L):
     for x in L:
         if x=='AUDIO':r.append('*mvc_audio.o('+' '.join('.text.'+k for k in AUDIO_CART)+' .rodata .rodata.* .data)')
         elif isinstance(x,tuple):r.append('. = %#x;'%x[1])
+        elif isinstance(x,str) and x[0]=='*':r.append(x)
         else:r.append('"%s"(.text .text.* .rodata .rodata.* .data)'%chunk(x).as_posix())
     return '\n        '.join(r)
 ld=f'''_ROMB = {CART_BASE:#x};
@@ -210,11 +215,15 @@ SECTIONS {{
         . = ALIGN(4); *sat_gfx.o(.swap_a) }}
     .cart2 {AT['cart2']:#x} : {{ *sat_gfx.o(.fill_cart)
         {rows(CART2)}
-        *sat_gfx.o(.keep_c) . = ALIGN(4); *tele.o(.tele_stub) }}
+        *sat_gfx.o(.keep_c) . = ALIGN(4); *tele.o(.tele_stub) . = ALIGN(4); *sat_gfx.o(.sm_ra) . = ALIGN(4); *sat_gfx.o(.fill_two) }}
     .homecart {AT['homecart']:#x} : {{ *home.o(.menu_data) }}
-    .hometext {AT['hometext']:#x} : {{ {' '.join('*home.o(.text.home_'+k+')' for k in HOME_STUBS)} *home.o(.text.skip) *home.o(.menu_text) }}
-    .blk_k {AT['blk_k']:#x} : {{ *sat_gfx.o(.blk_k) . = ALIGN(4); *rt.o(.blk_k) . = ALIGN(4); }}
-    .eerow {AT['eerow']:#x} : {{ *mvc_audio.o(.eerow) . = ALIGN(4); *sat_gfx.o(.eerow) . = ALIGN(4); *mvc_audio.o(.eerow_r) . = ALIGN(4); *sat_gfx.o(.eerow_r) . = ALIGN(4); }}
+    .hometext {AT['hometext']:#x} : {{ {' '.join('*home.o(.text.home_'+k+')' for k in HOME_STUBS)} *home.o(.text.skip) *home.o(.menu_text) . = ALIGN(4); *sat_gfx.o(.sm_rb) }}
+    .padrow {AT['padrow']:#x} : {{ *home.o(.padrow) *home.o(.padrow_d) . = ALIGN(4); }}
+    .sm_rc {AT['sm_rc']:#x} : {{ *sat_gfx.o(.sm_rc) . = ALIGN(4); }}
+    .muspage {AT['muspage']:#x} : {{ *sat_gfx.o(.muspage) . = ALIGN(4); *sat_gfx.o(.muspage_r) . = ALIGN(4); *mvc_audio.o(.muspage) . = ALIGN(4); *mvc_audio.o(.muspage_r) . = ALIGN(4); *home.o(.muspage) . = ALIGN(4); *home.o(.muspage_r) . = ALIGN(4); }}
+    .blk_k {AT['blk_k']:#x} : {{ *sat_gfx.o(.blk_k) . = ALIGN(4); *rt.o(.blk_k) . = ALIGN(4); *mvc_audio.o(.blk_k) . = ALIGN(4); }}
+    .eerow_a {AT['eerow_a']:#x} : {{ *sat_gfx.o(.eerow_a) . = ALIGN(4); }}
+    .eerow_h {AT['eerow_h']:#x} : {{ *sat_gfx.o(.eerow_h) . = ALIGN(4); *home.o(.eerow_h) . = ALIGN(4); }}
     .sup {AT['sup']:#x} : {{ *sat_gfx.o(.blk_d) *sat_gfx.o(.blk_s) }}
     .homeblk {AT['homeblk']:#x} : {{ *menu.o(.text .text.* .rodata .rodata.* .data .data.*) }}
     .blk {AT['blk']:#x} : {{ *sat_gfx.o(.blk_a) *sat_gfx.o(.blk_b) LONG(0) . = ALIGN(16); }}
@@ -251,7 +260,7 @@ glob={n:v for n,v,_,info,_,shn in symbols if info>>4 and shn}
 for k,v in MUST.items():need(sy[k]==v,'%s is at %#x, must be %#x'%(k,sy[k],v))
 for k,(end,s_,floor) in FREE.items():need(end-sy[s_]>=floor,'%s RAM: %d bytes free, floor %d'%(k,end-sy[s_],floor));print(k,'RAM free',end-sy[s_])
 files={'LW.BIN':sec['.lw'][1]}
-row=sec['.eerow'][1] if '.eerow' in sec else b'';need(len(row)<=0x690,'the code row behind the settings: %d bytes'%len(row));files['EEROW.BIN']=row      # goes into EE.BIN behind its 128 bytes (../text/ee.py)
+ra,rh=(sec['.'+k][1] if '.'+k in sec else b'' for k in('eerow_a','eerow_h'));need(len(ra)<=EEROW[0] and len(rh)<=EEROW[1],'the code rows behind the settings: %d and %d bytes'%(len(ra),len(rh)));files['EEROW.BIN']=ra.ljust(EEROW[0],b'\0')+rh      # goes into EE.BIN behind its 128 bytes (../text/ee12.py)
 rt=bytearray(sec['.hw'][1]);k=sy[RT_CLEAR]-AT['hw'];need(rt[k]==1,RT_CLEAR);rt[k]=0;files['RT.BIN']=bytes(rt)
 
 cart=rom
@@ -278,17 +287,25 @@ def select_art():    # the directory page: header, sizes, and 37 tiles of the ch
     return bytes(P)
 put(DIR_AT,select_art())
 for k in('cart0','cartin','cart2'):a,b=sec['.'+k];at=a-CART_BASE;need(CODE_ZONE[0]<=at and at+len(b)<=CODE_ZONE[1],k);put(at,b)
-for k,at,room in COPIED:put(at,sec['.'+k][1],room)
+for k,at,room in COPIED:
+    if '.'+k in sec:put(at,sec['.'+k][1],room)
 for k,at,room in SUMMED:
     a,b=sec['.'+k];need(a==CART_BASE+at,k);b=b.ljust(room,b'\0');need(len(b)==room,k);v=SUM_START
     for q in struct.unpack('>%dI'%(room//4),b):v=((v<<1|v>>31)+q)&0xffffffff
     put(at,b+struct.pack('>I',v))
+if MUS_PAGE:         # the pool's last page: code, zeros, and a sum in the last word that the game checks before it enters the page
+    b=sec['.muspage'][1];at,n=PAGE;need(len(b)<=n-4,'the music page: %d bytes'%len(b));b=b.ljust(n-4,b'\0');v=SUM_START
+    for q in struct.unpack('>%dI'%(n//4-1),b):v=((v<<1|v>>31)+q)&0xffffffff
+    cart[at:at+n]=bytes(n);put(at,b+struct.pack('>I',v))
 files['CART.BIN']=bytes(cart)
 
 def table(b,drop):   # a group's jump tables (opcode view) without the range that OPX.BIN has
     R=[struct.unpack_from('>II',b,4+12*i) for i in range(struct.unpack_from('>I',b)[0])];K=[(a,n) for a,n in R if (a,a+n)!=drop];need(len(K)==len(R)-1,'range to drop');h=struct.pack('>I',len(K));body=b'';o=4+12*len(K)
     for a,n in K:body+=bytes((o+len(body)^a)&1);h+=struct.pack('>III',a,n,o+len(body));body+=ops[a:a+n]
     return h+body
+MAIN=(OUT.parent/'d/OPX.BIN').read_bytes()      # made before this step (data11.py): the runtime asks it first
+sys.path.insert(0,str(OUT.parent));import opxgate
+PROGRAM=opxgate.Program(CODE,ops)
 head=bytearray(b'OVLE'+struct.pack('>I',len(groups))+bytes(4088));body=b''
 def group(i):        # link one group at OVL_LINK: imports from the program, own addresses noted for moving it to another slot
     s_,S_,rel=elf(CODE/f'ovl/g/c{i}/g.o');t=bytearray(s_['.text'][1]);n=len(t);need(not n&3,i);own=[]
@@ -299,6 +316,7 @@ def group(i):        # link one group at OVL_LINK: imports from the program, own
         struct.pack_into('>I',t,p,v&0xffffffff)
     t+=struct.pack('>%dH'%len(own),*sorted(own));t+=bytes(-len(t)%4);at=len(t);x=(CODE/f'ovl/g/c{i}/opx.bin').read_bytes()
     if i in OVL_DROP:x=table(x,OVL_DROP[i])
+    if x:x=opxgate.complete(PROGRAM,x,MAIN)[0]      # no range ends inside an entry that the program can read
     return bytes(t+x+bytes(-len(x)%4)+struct.pack('>HHI',n,len(own),at if x else 0))
 with cf.ThreadPoolExecutor(4) as ex:
     for i,b in enumerate(ex.map(group,range(len(groups)))):struct.pack_into('>II',head,8+8*i,2+len(body)//2048,len(b));body+=b+bytes(-len(b)%2048)

@@ -94,7 +94,7 @@ def main():
         z=bytearray(max(a+c for a,c in P_)*2048);z[:8+4*k]=b'MVBO'+struct.pack('>HH',k,h)+b''.join(struct.pack('>HH',*p) for p in P_)
         for (a,c),e in zip(P_,E):
             assert len(e)<=c*2048,(n,a,c,len(e));z[a*2048:a*2048+len(e)]=e
-        if n=='SU00':q=R.pop('SU00.old0');z[2048:2048+len(q)]=q
+        if 'SU00.old0' in R and n=='SU00':q=R.pop('SU00.old0');z[2048:2048+len(q)]=q
         R[n+'.BIN']=bytes(z)
     bad=0
     for n,y in sorted(R.items()):

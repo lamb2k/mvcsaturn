@@ -832,9 +832,24 @@ static void opx_miss_note(u32 a, u32 lr)
 /* lane opx (97), -DSAT_OPX_LEAN: the cache hit is the whole body of the entry point (no saved registers, no stack frame: it only reads r0 to r7); a miss is a tail call into the old body (opx8_s ...), which keeps
    the caller's return address. The old shape saved r8, r9 and pr on every read (a stack write is 4 clocks on the model) and kept the hit test behind a second function. */
 #define OPX_SLOW(a) opx_find_slow(a)
+#ifdef SAT_OPX_SAFE
+static __attribute__((noinline)) u32 opx_safe(u32 a, u32 n) { u32 sr = cache_lock(), v; const u8 *q; opx_miss_note(a, 0); q = opx_rom(a, n); v = n == 1u ? (u32)*q : n == 2u ? (u32)rd16(q) : rd32(q); cache_unlock(sr); return v; }
+#endif
+#ifdef SAT_OPX_SAFE      /* a miss is read before interrupts come back: the vblank handler can load pieces too, and there are two frames */
+__attribute__((noinline, used)) u32 opx8_s(u32 a) { const u8 *p = OPX_SLOW(a); return p ? *p : opx_safe(a, 1); }
+#else
 __attribute__((noinline, used)) u32 opx8_s(u32 a) { const u8 *p = OPX_SLOW(a); if (!p) opx_miss_note(a, (u32)__builtin_return_address(0)); return p ? *p : (u32)*opx_rom(a, 1); }
+#endif
+#ifdef SAT_OPX_SAFE      /* a miss is read before interrupts come back: the vblank handler can load pieces too, and there are two frames */
+__attribute__((noinline, used)) u32 opx16_s(u32 a) { const u8 *p = OPX_SLOW(a); return p ? rd16(p) : opx_safe(a, 2); }
+#else
 __attribute__((noinline, used)) u32 opx16_s(u32 a) { const u8 *p = OPX_SLOW(a); if (!p) opx_miss_note(a, (u32)__builtin_return_address(0)); return p ? rd16(p) : rd16(opx_rom(a, 2)); }
+#endif
+#ifdef SAT_OPX_SAFE      /* a miss is read before interrupts come back: the vblank handler can load pieces too, and there are two frames */
+__attribute__((noinline, used)) u32 opx32_s(u32 a) { const u8 *p = OPX_SLOW(a); return p ? rd32(p) : opx_safe(a, 4); }
+#else
 __attribute__((noinline, used)) u32 opx32_s(u32 a) { const u8 *p = OPX_SLOW(a); if (!p) opx_miss_note(a, (u32)__builtin_return_address(0)); return p ? rd32(p) : rd32(opx_rom(a, 4)); }
+#endif
 /* The entry points are assembler (no registers saved: they use r0 to r7 only; a hit is 40 instructions and a return, a miss or an update under the read jumps to the C body, which keeps the caller's return address). The
    text is the C of opx_chit (opx2.inc) written out: set = (a >> 8) & 63, 24 bytes a set, way 0 then way 1: fields, the version again (a changed count is a miss), then a - lo < length and (bit 15 of the tag, or the slot
    holds the group). Check build: the C bodies below stand in (SAT_OPX_CHECK compares in them). */
@@ -3791,6 +3806,9 @@ void f_318(void)
 #ifdef SAT_READOUT
         ro_p0 = ro_frc(); ro_i0 = sat_ro_irq_t;      /* the readout's T and I: this pass's time, less the real vblank interrupts inside it */
 #endif
+#ifdef HOME_PAD_PASS
+        { extern void home_pass(void); home_pass(); }     /* lane home, off by default: outside fights the pads belong to the pass (home_match.c) */
+#endif
         PKC(0x318); w8(G_FLAG, 0); PKC(0x31c); cpu.a[0] = 0xff0000; PKC(0x320); LOWW(cpu.d[0], 15);
         for (;;) {
             u32 st;
@@ -3899,9 +3917,17 @@ void sat_vblank(u32 *sp)
 #ifdef MVC_AUDIO_DLOG_N
         { extern volatile u32 mvc_audio_gmode; mvc_audio_gmode = gm; }
 #endif
+#if MVC_BLOCK_ONCE      /* lane speed, off by default: ONE write a field. Two (1, then 2 in a fight) let the slave read the 1 in between: its driver took the fight for over and the tune was off until the next one */
+        { u32 b = ((sat_snd_mblock == 1u && ((gm == 4u && RAMB[0x4160]) || (gm >= 8u && gm < 12u))) || (sat_snd_mblock >= 2u && (gm == 4u || (gm >= 8u && gm < 12u))));
+#ifdef MVC_AUDIO_STREAM
+        if (gm >= 8u && gm < 12u) b = 2u;
+#endif
+        mvc_audio_music_block = (u8)b; }
+#else
         mvc_audio_music_block = (u8)((sat_snd_mblock == 1u && ((gm == 4u && RAMB[0x4160]) || (gm >= 8u && gm < 12u))) || (sat_snd_mblock >= 2u && (gm == 4u || (gm >= 8u && gm < 12u)))); 
 #ifdef MVC_AUDIO_STREAM
         if (gm >= 8u && gm < 12u) mvc_audio_music_block = 2u;     /* lane music2 (104): in a fight the stage music is streamed (the driver reads the value 2) */
+#endif
 #endif
         mvc_audio_gframe = *(const u16 *)(RAMB + 0x448a); mvc_audio_frame(); QSRAM[0x1f] = 0xff; }     /* the Z80's part: take the block the game wrote (it ends it with 0x61801f = 0) and answer ready */
 #endif

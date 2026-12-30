@@ -18,7 +18,7 @@ enum { TAPE_OFF, TAPE_RECORD, TAPE_PLAY, TAPE_LOOP };
 extern u32 sat_iq_n;
 extern volatile u8 match_req;
 static u16 slot_n[SLOT];
-#define slot_pad ((u16 *)0x06012c00)        /* 512 bytes of the high block (lane-speed/BLOCK-20K.txt), master only; written before it is read: entries below `used` */
+#define slot_pad ((u16 *)0x06012c00)        /* 512 bytes of the high block, master only; written before it is read: entries below `used` */
 #if 2u * SLOT > 0x300u
 #error "only 0x06012c00 to 0x06012eff belongs to HOME"
 #endif

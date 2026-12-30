@@ -1,0 +1,19 @@
+# table start, end (first byte behind the last entry), number of entries. Only for tables whose end the code before the read does not show. Read from the table itself: behind the end stand instructions or bytes that are no entries.
+2606c 261c6 pointers
+269d6 269e6 4 pointers
+4a904 4a914 4 pointers
+4b986 4b996 4 pointers
+54cdc 54d3c 6 records of 16 bytes
+54ce0 54d3c the second word of the same records
+75532 7553e 3 pointers
+75da6 75db2 3 pointers
+7bfca 7bfda 4 numbers
+8155e 8156a 3 pointers
+83efe 83f08 2 records of 6 bytes
+a783e a786e 12 pointers
+ace2c ace6c 8 records of 8 bytes
+ace30 ace6c the second word of the same records
+b2f4e b2f5a 3 pointers
+c5332 c5372 16 pointers
+ca0c2 ca102 16 pointers
+6942c 69456 jump table, the next function begins behind it

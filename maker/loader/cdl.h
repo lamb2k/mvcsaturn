@@ -10,6 +10,7 @@ long cdl_seek(long sector);               /* the new sector, negative if outside
 long cdl_nwbegin(void *dest, long sectors);/* starts a read and returns; 0 or negative */
 long cdl_nwpoll(void);                    /* one step: 1 all there, 0 still on its way, negative on error (again until nwstop, seek or close) */
 void cdl_nwstop(void);                    /* ends the read; after it the drive has stopped */
+unsigned short cdl_beats(void);           /* beats of the drive counted so far */
 extern unsigned short cdl_ahead;          /* sectors the drive may read on beyond a request (0 as M6; the start's large files use more) */
 extern void (*cdl_tick)(void);            /* called while cdl_read waits (boot display), or 0 */
 enum { CDL_NOFILE = -2, CDL_INUSE = -3, CDL_NOTOPEN = -1, CDL_BUSY = -4, CDL_READERR = -5, CDL_DRIVE = -6, CDL_DEAD = -7, CDL_FORMAT = -8, CDL_ADDRESS = -9, CDL_COUNT = -10 };   /* -9, -10: the block says another sector address or another number of words than asked for */

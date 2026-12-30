@@ -13,6 +13,11 @@ extern void keys_prompts(MVC_pause_bindings *);
 #endif
 static MVC_home_poll pad;
 static MVC_pause_live live;
+#ifdef HOME_KEYQ
+struct home_kq { void (*fn)(struct home_kq *, MVC_live_sample *, MVC_pause_live *); u32 was, gap, n, q[12]; };
+extern struct home_kq *sat_gfx_ev[64][3];
+#define KQ sat_gfx_ev[38][0]      /* word 18 of low_room.h; only the master uses it */
+#endif
 static MVC_pause_moves_request context;
 static MVC_live_sample sample;
 static u32 token, last, fresh, scene, initialized;
@@ -244,10 +249,15 @@ static int irq_gate(u32 queued)
 #ifdef HOME_KEYS
     if (home_parked) keys_prompts(context.bindings);
 #endif
+#ifdef HOME_KEYQ      /* home_toss.c's loop has its queue on the stack and gives its address here while the pause menu is open; the code lies in the music page */
+    { struct home_kq *k=KQ; if (k) k->fn(k,&sample,&live); }
+#endif
     enum mvc_live_result result=mvc_live_poll(&live,&sample,&context,out);
     home_trace[2]=live.state.screen;
     /* m2i: home_trace[3] (live.state.owner, diagnostic) left out too, for the same reason */
+#ifndef HOME_KEYQ
     __asm__ volatile ("nop\n\tnop");      /* m2i: 4 bytes, so home_irq is exactly m2h's size and no HOME address moves */
+#endif
     /* m2i: home_trace[4] (live.timeouts, diagnostic) left out to pay for the 0x4102 test below, so home_irq keeps its size */
     if (result==MVC_LIVE_PLAY) {
         last=((u32)out[1]<<16)|out[0];
@@ -260,13 +270,17 @@ static int irq_gate(u32 queued)
         sat_pad_raw=last;
         if (home_freeze) {
             if (dimmed) { dimmed=0; menu_dark(0); }
+#ifndef HOME_KEYQ     /* read by nothing */
             home_trace[7]++;
+#endif
             HV(hide)=0;
             home_freeze=0;
         }
         return 0;
     }
+#ifndef HOME_KEYQ     /* read by nothing */
     if (result==MVC_LIVE_ERROR) home_trace[12]++;
+#endif
     if (result==MVC_LIVE_DRAW) {
         if (!dimmed && !live.clean) { dimmed=1; menu_dark(1); }
 #ifdef HOME_MENU_SND
@@ -306,12 +320,19 @@ void home_boundary(void)
         UNCACHED(sat_dbg.gfx_handed)!=UNCACHED(sat_dbg.gfx_done)) return;
     HV(hide)=1;
     home_parked=1;
+#ifndef HOME_KEYQ     /* diagnostic, read by nothing: pays for the call */
     home_trace[8]=*(const u16 *)(RAMB+0x448a);
+#endif
     __asm__ volatile ("ldc %0,sr" : : "r"(0u) : "memory");
+#ifdef HOME_TOSS      /* RESTART's start pieces while the pause menu is open (home_toss.c): resident gate, the body in the music page */
+    { extern void toss_gate(void); toss_gate(); }
+#endif
     while (home_freeze) __asm__ volatile ("nop":::"memory");
     __asm__ volatile ("ldc %0,sr" : : "r"(0xf0u) : "memory");
     home_parked=0;
+#ifndef HOME_TOSS      /* diagnostic, read by nothing: pays for the call */
     home_trace[9]=*(const u16 *)(RAMB+0x448a);
+#endif
 }
 /* Called only from the idle path after purging the slave cache. */
 u32 home_claim(void)

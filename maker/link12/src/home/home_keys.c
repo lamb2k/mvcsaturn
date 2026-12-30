@@ -78,3 +78,25 @@ void keys_text(char *t, unsigned owner)
     }
     for (i = 0; i < sizeof foot; i++) t[125u + i] = foot[i];
 }
+
+#ifdef HOME_KEYQ
+/* Once a field, in the vblank interrupt, before the menu looks at the pads. The menu takes a press only when its page stands on the screen; a page can be late by a whole disc read, and a press in that time was only noted as
+ * held (t3: 10 of 330 lost). Every new press goes through the queue: at once when the menu can take it, else in order, one a page. A press not yet given is shown to the menu as not pressed, buttons held from before stay as they are. */
+__attribute__((externally_visible, noinline, section(".muspage"), optimize("Os"))) void toss_key(struct home_kq *k, MVC_live_sample *s, MVC_pause_live *l)
+{
+    u32 raw = s->raw, e, i, b = 0, h = 0;
+    if (!(s->connected & 1u)) raw |= 0xffffu;
+    if (!(s->connected & 2u)) raw |= 0xffff0000u;
+    e = ~raw & k->was & 0xfff8fff8u; k->was = raw;
+    if (l->state.screen < MVC_PAUSE_SCREEN_MENU || l->state.screen == MVC_PAUSE_SCREEN_RELEASE) { k->n = k->gap = 0; return; }
+    if (e >> 16 * (l->state.owner & 1u) & 0x0800u) k->n = k->gap = 0;      /* START closes: not behind presses that still wait */
+    if (e && k->n < 12u) k->q[k->n++] = e;
+    if (k->n && !k->gap && !l->clean && !l->request && l->plotted && s->started == l->gate.serial && s->shown == l->gate.serial && s->since &&
+        (l->gate.phase == GATE_OPEN || (l->gate.phase == GATE_DRAIN && !l->gate.remaining))) {
+        b = k->q[0]; k->n--; k->gap = 1;      /* one field between two, so that the same button counts again */
+        for (i = 0; i < k->n; i++) k->q[i] = k->q[i + 1u];
+    } else k->gap = 0;
+    for (i = 0; i < k->n; i++) h |= k->q[i];
+    s->raw = (raw | h) & ~b;
+}
+#endif

@@ -7,10 +7,10 @@ NOT INCLUDED, you bring them
   MAME 0.289, https://www.mamedev.org
 
 INCLUDED
-  link10/src/sh2zam      SH2ZAM, MIT, see link10/src/sh2zam/LICENSE
-  link10/src/cw_kit      from cps2saturn, MIT, see link10/src/cw_kit/LICENSE
+  link12/src/sh2zam      SH2ZAM, MIT, see link12/src/sh2zam/LICENSE
+  link12/src/cw_kit      from cps2saturn, MIT, see link12/src/cw_kit/LICENSE
                         saturn/cd/sat_lzdec.h follows the method of puff.c by Mark Adler (zlib licence)
-  link10/src/cw_saturn   files marked MIT in their first line: the same MIT text, Copyright (c) 2026 lamb2k and cps2saturn contributors
+  link12/src/cw_saturn   files marked MIT in their first line: the same MIT text, Copyright (c) 2026 lamb2k and cps2saturn contributors
   ref/cps2crypt.cpp     from MAME, BSD-3-Clause:
 
 Copyright (c) Paul Leaman, Andreas Naive, Nicola Salmoria, Charles MacDonald

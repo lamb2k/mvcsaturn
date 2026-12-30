@@ -167,11 +167,8 @@ static void diag_fail(unsigned code, unsigned short colour, unsigned extra)
 #endif
     if (diag_cur < DIAG_BANDS) diag_col[diag_cur] = colour;
     for (;;) {
-        diag_fill(0, DIAG_LINES, colour);
-        diag_wait(30);
-        diag_render(code);
-        diag_wait(60);
-        if (extra) { diag_render(extra & 0xffffu); diag_wait(60); }
+        diag_render(code); diag_fill(136, 146, colour); diag_wait(240);
+        if (extra) { diag_render(extra & 0xffffu); diag_fill(136, 146, C_YELLOW); diag_wait(240); }
     }
 }
 static void diag_fatal_k(unsigned long code, unsigned long detail)   /* the runtime's sat_fatal, before its first picture */
@@ -221,6 +218,8 @@ static void clock_352(void)
 static void spin(unsigned long n) { while (n--) __asm__ volatile ("nop"); }
 
 #include "ee_check.h"
+#include "slow_note.h"
+static unsigned long boot_size[8];
 static long ld_size, ld_total;                          /* of the last load(): the size the directory gives, the bytes really read */
 static void load(const char *name, void *dest, unsigned long code)
 {
@@ -231,14 +230,16 @@ static void load(const char *name, void *dest, unsigned long code)
     cdl_ahead = 0xffff;                                  /* one long read of the whole file */
     for (left = (size + 2047) / 2048; left > 0; ) {
         long c = left > LOAD_CHUNK ? LOAD_CHUNK : left;
+        long want = size - ld_total; if (want > 2048 * c) want = 2048 * c;
         got = cdl_read(d, c);
-        if (got <= 0) { cdl_close(); halt(code | 3, (unsigned long)got); }
+        if (got != want) { cdl_close(); halt(code | 3, (unsigned long)got); }      /* also a read that came back too short */
+        slow_ok();
         d += 2048 * c; left -= c; ld_total += got;
         diag_tick();
     }
     cdl_close();
     cdl_ahead = 0;
-    LOADER_DIAG[3] = code;
+    LOADER_DIAG[3] = code; boot_size[code >> 8] = (unsigned long)ld_total;
 }
 /* Loader services for the runtime (lane gfx 2): the loader stays resident below ENTRY, so the runtime's slave can read a disc file in pieces (VDP2 packs, STAGES.md) with the same GFS
    calls the boot uses. Table at 0x06013fc0: [0] open(name) -> bytes, or a negative code; [1] read(dest, sectors) -> bytes read; [2] close(). One file at a time, CPU transfer mode
@@ -259,6 +260,67 @@ static int cart_soak(void)
     *(volatile unsigned char *)0xfffffe92 |= 0x10;      /* cache purge, so no line of this test outlives it */
     return bad != 0;
 }
+#include "boot_sums.h"
+#ifdef SAT_BOOT_LABEL
+#include "cart_note.h"
+#endif
+#if MVC_READ_AHEAD      /* off by default. Without it every read is a play command of its own and the drive starts again for each one. On: a read of MVC_READ_AHEAD sectors or more lets the drive read on to the end of the file, at most AHEAD_MOST sectors (the CD block holds 200); the reads that follow take theirs from its buffer */
+#define AHEAD_MOST 180
+static unsigned char ahead_no;
+static long ahead_open(const char *name)
+{
+    long r = cdl_open(name);
+#if MVC_AHEAD_NO_PARTS      /* OVL.BIN's parts are single: nobody takes the sectors read on */
+    if (r >= 0) ahead_no = name[0] == 'O';
+#endif
+    return r;
+}
+static long ahead_read(void *dest, long n)
+{
+    long r;
+    cdl_ahead = n >= MVC_READ_AHEAD && n < AHEAD_MOST && !ahead_no ? AHEAD_MOST - n : 0;
+    r = cdl_read(dest, n);
+    cdl_ahead = 0;      /* reads that do not wait ask for their own sectors only */
+    return r;
+}
+#endif
+#if MVC_CART_PARTS      /* off by default: most of CART.BIN is one repeated value. Only the other parts are read, the Saturn writes the rest; boot_check's sum over the whole memory stays */
+#include "cart_parts.h"
+static const struct { unsigned short at, n; unsigned long v; } cart_part[CART_NPARTS] = { CART_LIST };
+static void load_cart(void)
+{
+    unsigned k;
+    long size = cdl_open("CART.BIN");
+    if (size < 0) halt(0x200 | (size == CDL_NOFILE ? 1 : 2), (unsigned long)size);
+    if (size != CART_SECS * 2048l) { cdl_close(); halt(0x204, (unsigned long)size >> 11); }
+    for (k = 0; k < CART_NPARTS; k++) {
+        long at = cart_part[k].at, left = cart_part[k].n & 0x7fff;
+        unsigned char *d = (unsigned char *)0x02400000u + 2048 * at;
+        if (cart_part[k].n & 0x8000) {
+            const unsigned long v = cart_part[k].v;
+            volatile unsigned long *w = (volatile unsigned long *)d, *e = w + 512 * left;
+            while (w < e) {
+                do { w[0] = v; w[1] = v; w[2] = v; w[3] = v; w[4] = v; w[5] = v; w[6] = v; w[7] = v; w += 8; } while ((unsigned long)w & 0x3ffffu && w < e);
+                diag_tick();      /* every 256 KB, as after a read */
+            }
+            continue;
+        }
+        if (cdl_seek(at) != at) { cdl_close(); halt(0x203, (unsigned long)at); }
+        while (left > 0) {
+            long c = left > LOAD_CHUNK ? LOAD_CHUNK : left, got;
+            cdl_ahead = left - c;                       /* one read of the whole part, not beyond it */
+            got = cdl_read(d, c);
+            if (got != 2048 * c) { cdl_close(); halt(0x203, (unsigned long)got); }
+            slow_ok();
+            d += 2048 * c; left -= c;
+            diag_tick();
+        }
+    }
+    cdl_close();
+    cdl_ahead = 0;
+    boot_size[2] = CART_SECS * 2048ul; LOADER_DIAG[3] = 0x200;
+}
+#endif
 int main(void)
 {
     unsigned char *c;
@@ -298,17 +360,17 @@ int main(void)
 #endif
     LOADER_DIAG[0] = 0x5ac00400u | (unsigned long)k;
     if (k) {
-        diag_takeover();
-        diag_render(0x2101u);
-        diag_wait(240);
 #ifdef SAT_BOOT_LABEL
-        boot_label_show();
+        cart_note();
+#else
+        diag_takeover(); diag_render(0x2101u); diag_wait(240);
 #endif
     }
     diag_stage_k(0, 0);
     *(volatile unsigned long *)0x25fe00a0 = 0xffffffffu;  /* SCU: no interrupt while loading; the runtime sets its own mask */
     *(volatile unsigned long *)0x06000348u = 0xfffff7ffu; /* the BIOS's own copy of that mask, as M7's loader leaves it: bit 11 open (level 0 DMA end). Only BIOS calls read it */
-    { long r = cdl_init((void *)ENTRY); if (r < 0) halt(0xe001, (unsigned long)r); }      /* RT.BIN's place serves as the sector buffer */
+    cdl_tick = slow_tick;
+    { long r = cdl_init((void *)ENTRY); if (r < 0) halt(0xe001, (unsigned long)r); } slow_ok();      /* RT.BIN's place serves as the sector buffer */
     diag_stage_k(0, 0);
     load("RT.BIN", (void *)ENTRY, 0x400);
     diag_stage_k(0, 0);
@@ -319,8 +381,21 @@ int main(void)
     diag_stage_k(0, 0);
     load("LW.BIN", (void *)SAT_LW_BASE, 0x100);
     diag_stage_k(0, 0);
+#if MVC_CART_DIRT      /* test only: a cartridge starts with any contents */
+    { volatile unsigned long *w = (volatile unsigned long *)0x02400000u; unsigned long x = 0x6d2b79f5u; for (; w < (volatile unsigned long *)0x02800000u; w++) { x = x * 0x9e3779b1u + 0x7f4a7c15u; *w = x; } }
+#endif
+#if MVC_CART_PARTS
+    load_cart();
+#else
     load("CART.BIN", (void *)0x02400000u, 0x200);
+#endif
+    boot_check();                                       /* what the game will use is what the disc holds */
+    slow_end();
+#if MVC_READ_AHEAD
+    LOADER_API[0] = (unsigned long)ahead_open; LOADER_API[1] = (unsigned long)ahead_read; LOADER_API[2] = (unsigned long)cdl_close; LOADER_API[3] = (unsigned long)cdl_seek;
+#else
     LOADER_API[0] = (unsigned long)cdl_open; LOADER_API[1] = (unsigned long)cdl_read; LOADER_API[2] = (unsigned long)cdl_close; LOADER_API[3] = (unsigned long)cdl_seek;
+#endif
     LOADER_API[4] = (unsigned long)cdl_nwbegin; LOADER_API[5] = (unsigned long)cdl_nwpoll; LOADER_API[6] = (unsigned long)cdl_nwstop;
     diag_stage_k(0, 0);                                 /* the runtime is entered next */
     *(volatile unsigned char *)0xfffffe92 = 0x10;       /* cache purge and on */

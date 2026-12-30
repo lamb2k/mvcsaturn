@@ -1,8 +1,13 @@
-# Make the M10 disc from your own ROM set
+# Make the M13 disc from your own ROM set
 
-This tool builds the M10 test disc for the Sega Saturn from your own arcade ROM set. It contains no ROM files, pictures,
+This tool builds the M13 test disc for the Sega Saturn from your own arcade ROM set. It contains no ROM files, pictures,
 sound or program code of the game, so you bring those. It does contain lists of numbers and names that describe the
 game, for example addresses in its program and how its sounds are played.
+
+**New in M13:** demos wait for their fighters, the character select usually appears in one go, and damaged or short
+reads from the disc are noticed and repeated. More in the [notes on M13](../docs/M13_NOTES.md).
+
+If you have an older disc, please build it again.
 
 ## What you need
 
@@ -27,7 +32,7 @@ Only use a ROM set and a boot ROM you're entitled to use. Please don't ask for t
    python make_disc.py --check --roms C:\roms --bios C:\bios\saturn.bin --compiler C:\files\joengine-2025.1.zip --mame C:\mame\mame.exe --out C:\mvcdisc
    ```
 
-3. Run the same line without `--check`. It took about 35 minutes on our computer, and nobody has to be there.
+3. Run the same line without `--check`. It took about 50 minutes on our computer, and nobody has to be there.
 4. At the end it compares every file with stored checksums. Only use the disc if it says **READY**. The disc is
    `art.cue`, `art.iso` and the `tracks` folder in your `--out` folder; keep them together.
 
@@ -37,22 +42,22 @@ If it stops, it says why. Adding `--resume` goes on after a stop. `build.log` in
 
 The finished disc contains the game and a piece of Sega's boot ROM. Please don't share it.
 
-## How it differs from our own M10 disc
+## How it differs from our own M13 disc
 
 The game's files and all the music are the same, byte for byte. The loader at the start and the disc's header are
 different: they were written for this tool, so that it needs nothing from Sega's libraries.
 
 ## If the start takes long, or the screen shows stripes
 
-**The loader from this tool has never been tried on a real console.** We only know it from emulators and from a model of
-the disc drive on a PC.
-
 - **Loading picture:** on a slow drive the start can take up to about a minute. Please wait two minutes before you switch
   off, and tell us if it never ends.
-- **Coloured bands and stripes for 4 seconds, then it goes on:** the loader tests a part of the cartridge memory, and a
-  word came back wrong.
-- **Red screen that stays:** the start failed. The screen shows two numbers in turn, as 16 black and white stripes in the
-  lower part. White means 1, black means 0, and the top stripe is the first digit.
+- **The sentence `THE CARTRIDGE TEST READ A WRONG WORD` for 5 seconds, then it goes on:** the loader tests a part of the
+  cartridge memory, and a word came back wrong. Please switch off and check that the cartridge sits right.
+- **Black and white stripes without a red strip, after about 10 seconds:** the number `2102`. The loader still waits for the drive.
+  The loading picture comes back when data arrives. Please tell us if you see this, even if the game starts afterwards.
+- **A grey page with a red or purple strip that stays:** the start failed. The 16 black and white stripes in the lower part are a
+  number: white means 1, black means 0, and the top stripe is the first digit. If there is a second number, the page
+  changes every 4 seconds: red or purple strip for the first number, yellow strip for the second.
 
 Please photograph both numbers and add the photos to your report. You don't have to read them yourself. This is what they
 tell us:
@@ -62,6 +67,7 @@ tell us:
 | `e001` | The disc couldn't be read at the very start. The second number says why |
 | `0403`, `0503`, `0603`, `0103`, `0203` | The same, but later, while one of the game's files was loading |
 | `0504` | The small file `EE.BIN` was read wrongly |
+| `0407`, `0607`, `0107`, `0207` | One of the four big start files (`RT.BIN`, `OPX.BIN`, `LW.BIN`, `CART.BIN`) isn't in the memory as it should be: it was read wrongly, or the memory gave a wrong value. With `0207` that memory is the cartridge |
 
 | Second number, with `e001` or a number ending in 3 | What it means |
 |---|---|
@@ -71,26 +77,29 @@ tell us:
 | `fff8` | Data came, but not what belongs on this disc |
 | `fff7`, `fff6` | The controller answers in another way than we expected. This is very useful to us |
 
+With a number ending in 7, the second number is a part of the checksum that came out. Please try the start again and tell us
+whether it is the same number each time.
+
 After an error, switch the console off and on again. Closing the lid is not enough.
 
 ## What was tested
 
 All emulator tests ran in Ymir, on a disc built with this version of the tool.
 
-- One full build on one Windows 11 computer: all 224 checksums were right.
-- The disc started with three boot ROMs. In five cold starts it reached the end of the first fight.
-- One arcade run went through all eight fights to the credits.
-- In a run of several fights, the music that streams during a fight never ran dry.
-- We compared six of the 66 CD tracks with the sound the emulator played. They matched, except that Ymir leaves out the
-  first 2 seconds of track 2.
-- A damaged cartridge and a damaged `EE.BIN` were both noticed at the start.
-- The loader's reading was also tested on a PC against a model of a slow or faulty disc drive. It never waited forever:
-  a single read that failed ended with an error after 57 seconds at most.
-- The other long tests in the [notes on M10](../docs/M10_NOTES.md) ran on our own M10 disc, with the other loader. We
-  didn't repeat them on a disc from this tool.
-- **Never on a real Saturn.** Whether the disc starts there is open. With a SAROO cartridge, the loader leaves the
-  cartridge's own memory timing alone. We tested that rule on a PC only, not with a SAROO.
-- Not tested: other computers, and other versions of Windows, MAME or Python.
+- One full build on one Windows 11 computer: every checksum was right.
+- We tested the Linux way with Wine 11 on Ubuntu, not on CachyOS itself. It made exactly the same disc and took 50
+  minutes, with other programs running beside it.
+- Starts and games: it starts with three boot ROMs (1.01a US, 1.01 Japan, 1.00 Japan), and one whole arcade game ran
+  on it without a crash. The start noticed a damaged cartridge and a damaged `EE.BIN`.
+- We also tested the loader's reading on a PC against a model of a slow or faulty drive. It never waited forever: a
+  single read that failed ended with an error after 57 seconds at most.
+
+One tester ran M11 on a Saturn with a Fenrir: it starts and plays, at about half speed, with faults in the intro. The
+same tester also tried it on a Saturn with a SAROO. We don't know yet how this version runs on a real console. Our own
+checks were all made in the Ymir emulator or on a PC. With a SAROO, the loader leaves the memory timing of the SAROO
+alone. We tested that rule on a PC only.
+
+Not tested: other computers, and other versions of Windows, MAME or Python.
 
 Tell us how it went in a [test report](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml), please
 without ROMs, boot ROMs or disc images. [For testers](../docs/TESTING.md) says what to try.
