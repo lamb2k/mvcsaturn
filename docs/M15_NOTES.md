@@ -87,9 +87,11 @@ Music and voices:
 Picture:
 
 - In a team attack, one or both of the big half faces can still be missing or show as coloured squares. It depends on
-  the two teams.
-- In the bath house, the background behind these faces is black. The arcade has lightning there. In the mountains and
-  on the city street, the stage can show for a moment between two flashes.
+  the two teams, and it happens more often near the end of a match, when a team has little life left. We found that
+  second part after this version was published; the next version should have a cure.
+- In the bath house, the background behind these faces is partly black, and partly the stage itself. The arcade has
+  lightning and a coloured scene there. In the mountains and on the city street, the stage can show for a moment
+  between two flashes.
 - After START in a demo with a slow disc, a red area can stand for a moment before the title comes, and the title and
   the main menu can appear without the game's logo for some seconds. The menu works. M14 does this too.
 - With a slow disc, the short black moment before the background of a big super can stand for about half a second
