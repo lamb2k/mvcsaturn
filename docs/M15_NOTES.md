@@ -147,11 +147,11 @@ All of this ran in the Ymir emulator or on a PC, played by a program, not by a p
 - One whole arcade game from switching on to GAME OVER, on a disc made with the builder: eight fights, the ending and
   the credits, no crash. We recorded its sound: 22 pieces of music, and none of them jumped.
 - The game's own demos for an hour: 95 demos, no crash.
-- The matchup that once crashed the game: one long game on this version reached it and played it to the end, no crash.
-  So did one on the test disc just before it, which differs only in how the demos load the big half faces. Another
-  long game on that disc met the two fighters twice, but the move that once crashed the game never came, so it proves
-  nothing. One more long game on this version was still running when this was published: after about 98,000 fields, 27
-  minutes of play, there was no crash so far, but that matchup had not come yet.
+- The matchup that once crashed the game: two long games on this version reached it and played it to the end, no
+  crash. One of them was still running when this version was published and ended afterwards. A game on the test disc
+  just before it, which differs only in how the demos load the big half faces, played it to the end too. Another long
+  game on that disc met the two fighters twice, but the move that once crashed the game never came, so it proves
+  nothing.
 - Button presses in fights with a slow disc: none of 2,492 lost in one run; 54 came more than two seconds late.
 - 15 supers one after the other: 14 came, with no piece of a picture missing. One of Wolverine's didn't come; it
   didn't on M14 either.
