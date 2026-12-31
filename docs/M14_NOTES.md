@@ -115,6 +115,9 @@ Picture:
 
 Other:
 
+- On CachyOS and Arch, `play-cachyos.sh` of the M14 builder always says "There is no disc yet", even when the disc is
+  finished. The disc is right. Run this once in the builder's folder, then start `play-cachyos.sh` again:
+  `cp MvC-M14-disc/SHA256SUMS.txt MvC-M14-disc/SHA256SUMS`
 - RESTART and CONTINUE against Onslaught's second form are hardly tested. We tried each once on an earlier test disc,
   and nothing was wrong.
 - The helper roulette can now and then stop one place off from the arcade.
