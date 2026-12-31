@@ -92,6 +92,10 @@ Picture:
 - In the bath house, the background behind these faces is partly black, and partly the stage itself. The arcade has
   lightning and a coloured scene there. In the mountains and on the city street, the stage can show for a moment
   between two flashes.
+- In the bath house, the men on the bench vanish during a team super. If the camera moves up or down meanwhile, the
+  back wall doesn't follow: the standing man can hang in front of the ceiling, and pieces of the wall can stay behind
+  the window and the floor until the super ends. We found this after this version was published. In the arcade, a
+  coloured scene hides the stage at that moment.
 - After START in a demo with a slow disc, a red area can stand for a moment before the title comes, and the title and
   the main menu can appear without the game's logo for some seconds. The menu works. M14 does this too.
 - With a slow disc, the short black moment before the background of a big super can stand for about half a second
