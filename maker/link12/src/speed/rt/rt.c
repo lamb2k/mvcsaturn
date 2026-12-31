@@ -3719,7 +3719,7 @@ u32 sat_iq_vcyc __attribute__((section(".lwbss")));    /* cycles / 8 of the real
 static inline u32 iq_frc(void) { u32 h = R8(0xfffffe12u), l = R8(0xfffffe13u); return (h << 8) | l; }
 static inline u32 iq_landing(void) { return in_irq ? 17u : (cur < 0 ? 16u : (u32)cur & 15u); }
 #endif
-extern void home_pads(int);
+extern void home_pads(int); extern volatile unsigned char home_tape;
 static void iq_deliver(u32 *sp, u32 forced)
 {
     u32 sr = crit_in();
@@ -3727,7 +3727,7 @@ static void iq_deliver(u32 *sp, u32 forced)
     u32 w = iq_age;
 #endif
     iq_cur_raw = iq_raw[iq_h & 3u]; iq_pub = 1;
-    iq_h++; iq_n--; iq_age = (iq_n && iq_age) ? iq_age - 1u : 0u;      /* the next entry was queued one real vblank after this one */
+    iq_h++; iq_n--; iq_age = (iq_n && iq_age && !home_tape) ? iq_age - 1u : 0u;      /* the next entry was queued one real vblank after this one; while practice records or plays (cap 127) the count starts again at each delivery: vblanks dropped then made it creep to the cap, and an interrupt was forced into a running step */
 #ifdef SAT_IQ_DROP
     { static u32 dn; if (++dn % (SAT_IQ_DROP) == 0u) { crit_out(sr); return; } }     /* the failing control: this interrupt is silently lost (its pad word too) */
 #endif

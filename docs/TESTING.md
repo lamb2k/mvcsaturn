@@ -1,9 +1,9 @@
 # For testers
 
-The newest test build is **M14** ([what's new and the known faults](M14_NOTES.md)). The [disc builder](https://github.com/lamb2k/mvcsaturn/releases/tag/m14-test) is one
+The newest test build is **M15** ([what's new and the known faults](M15_NOTES.md)). The [disc builder](https://github.com/lamb2k/mvcsaturn/releases/tag/m15-test) is one
 download and makes the disc from your own arcade ROM set. If you want the files one by one, they are in
 [`maker/`](../maker/README.md). The builder is new, so reports about it help too. If you have an older disc,
-please [build it again](M14_NOTES.md#if-you-have-an-older-disc) first.
+please [build it again](M15_NOTES.md#if-you-have-an-older-disc) first.
 
 ## What a test needs
 
@@ -24,7 +24,7 @@ console helps, also when everything works.
 
 ## What to report
 
-Please look at the [known faults](M14_NOTES.md#known-faults) first, then open a
+Please look at the [known faults](M15_NOTES.md#known-faults) first, then open a
 [test report](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml). A photo or a short video helps
 most. If a dark red page with white text comes up, or a grey page with stripes at the start, please photograph it. The
 grey page shows two numbers in turn; photograph both.

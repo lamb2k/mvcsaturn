@@ -287,6 +287,10 @@ static __attribute__((noinline)) void snap_state(void)
 #if MVC_SCORE_ART
     SNAP_TOP[0] = RAMB[0x2702]; SNAP_TOP[1] = RAMB[0x2707];
 #endif
+#if MVC_DEMO_RUN      /* lane art, own switch, off by default: only the demo's own task clears the byte 0xfff977, when the fight ends. START kills that task (0xd31d0), and the byte stays 1 for the player's whole game: his fights got the demo's hold and the demo's load order.
+   0xff4100: START sets it behind the kill (0xd3236), game over clears it (0xae18). Only the demo's task reads the byte, so it is cleared here, at the first hand-off outside the demo's mode. 2: control, looks and does nothing */
+    if (RAMB[0x4100] && RAMB[0x4105] != 8u && MVC_DEMO_RUN != 2) RAMB[0xf977] = 0;
+#endif
 #if MVC_ATTRACT_ART
     SNAP_AT = !RAMB[0xf977] ? 0 : RAMB[0x260e] ? 3 : RAMB[0x4113] == 7 ? 2 : 1;
     if (RAMB[0x26ea] & 2) { SNAP_TOP[0] = RAMB[0x2734]; SNAP_TOP[1] = RAMB[0x2739]; }      /* every second time the table of wins is shown (five rows after the scores) */
@@ -534,11 +538,29 @@ static void end_split(void)
     SNAP_REG[0x33] = RAMB[0xf95a] ? *(volatile u16 *)(RAMB + 0x4474) : *(volatile u16 *)(RAMB + 0x4476);
 }
 #endif
+#if MVC_SCENE_DARK      /* lane art, own switch, off by default: the pages behind the second demo fight (attract, stage 7). The game asks for the black page (base 0x9000) last in the first step of a scene, behind all clearing and copying, and the vblank handler passes a wish on in two steps: on the arcade the step is over
+   before the second vblank. Here it waits for reads of the program, the handler runs again and the register goes back to the colours of the page before, with the new map at the old positions (the group picture: 50 to 93 fields on the console). So the picture stays black until the scene's own state says that it stands:
+   0xff2666 scene runs, 0xff266a its step, 0xff2676 its scroll 1 x. 2: control, never dark */
+static __attribute__((noinline, optimize("Os"))) u32 scene_base(void)      /* the palette base of this picture, as the register has it. 0xff4100: a player's game runs (START sets it, game over clears it); the scene's bytes stay behind in it. The addresses go through a register: the compiler knows both arrays as bytes and would read each word in two halves */
+{
+    const volatile u8 *f = RAMB + 0x2666, *r = RAMB + 0x4100; const volatile u16 *io = (const volatile u16 *)(IOIMG + 0x410a); u32 b;
+    __asm__("" : "+r"(f), "+r"(io), "+r"(r)); b = *io;
+    if (MVC_SCENE_DARK != 2 && !r[0] && r[5] == 8u && r[19] == 7u && f[0] && (!f[4] || *(const volatile u16 *)(f + 16) != io[1])) b = 0x9000u;
+    return b;
+}
+#endif
 static void snap_pal_reg(void)
 {
     u32 i;
+#if MVC_SCENE_DARK
+    u32 dark;
+#endif
     {   /* CPS palette: base from CPS-A word 5 (0x80410a), 4 pages of 512 entries (sprites, scroll 1, 2, 3) */
+#if MVC_SCENE_DARK
+        u32 base = ((dark = scene_base()) << 8) & 0x3ffffu;
+#else
         u32 base = ((u32)(*(volatile u16 *)(IOIMG + 0x410a)) << 8) & 0x3ffffu;
+#endif
         const u32 *p = (const u32 *)VRAMP(base); u32 *q = (u32 *)SNAP_PAL;
 #ifdef SAT_PALDIRTY
         snap_pal_dirty(p, base);
@@ -555,6 +577,9 @@ static void snap_pal_reg(void)
 #endif
     }
     { const u16 *r = (const u16 *)(IOIMG + 0x4100); for (i = 0; i < 64; i++) SNAP_REG[i] = r[i]; }
+#if MVC_SCENE_DARK
+    SNAP_REG[5] = (u16)dark;
+#endif
 #if MVC_END_ART || MVC_SPLIT_LATE
     end_split();
 #endif
@@ -2331,6 +2356,36 @@ static u32 dec_fn, dec_ft;     /* tiles decoded and FRT ticks spent in this draw
 #if MVC_PARTNER_ALL
 static u32 pa_on;     /* a partner file is in the plan of this match */
 #endif
+#if MVC_FILE_LAST       /* lane speed: the file that gave the last picture is asked first, then the others in the order of the walk below, none twice (97 of 100 pictures come from the same file as the one before, and the walk asked 2.6 files in vain).
+                          Nothing is taken on trust: the last file must pass the same tests as every other (loaded, range, the partner switch, all read anew), so a slot whose file has gone or changed is only another slot. Blank stays the last word.
+                          Only the second processor draws, so there is one memory. The order shows only for a code with unlike pictures in two files: the build refuses such a disc (samecode gate). */
+#if !MVC_BLANK_LAST || !defined(MVT6) || !MVC_PARTNER_ALL || !MVC_MAP_ART
+#error MVC_FILE_LAST needs MVC_BLANK_LAST and the MVT6 walk
+#endif
+static Chr *cf_last = chr;
+static int chr_fetch(u32 key, const u8 **payload)
+{
+#define CF_PART(c) ((c)->reg - REG_PARTNER0 < 148u - REG_PARTNER0)      /* 148 = REG_MAP0 + 18, as in the walk below: the optional files of a fight are searched last */
+    Chr *c = cf_last; u32 pass = pa_on ? 1u : 0u, first = 1; int blank = 0, rc; u32 t0;
+    if ((!pass && CF_PART(c))) { first = 0; c = chr; }
+    for (;;) {
+        if (c->state == 2 && key >= c->lo && key < c->hi && (first || (c != cf_last && CF_PART(c) == pass))) {
+            t0 = sat_frt();
+            rc = mvt6_tile(&c->m6, key, tile_buf);
+            t0 = (sat_frt() - t0) & 0xffffu;
+            if (rc >= 0) {
+                sat_gfxdbg.dec_n++; sat_gfxdbg.dec_ticks += t0; if (t0 > sat_gfxdbg.dec_tile_max) sat_gfxdbg.dec_tile_max = t0;
+                dec_fn++; dec_ft += t0;
+                if (rc) { cf_last = c; *payload = tile_buf; return SAT_TC_PAYLOAD; }
+                blank = 1;
+            }
+        }
+        if (first) { first = 0; c = chr; } else c++;
+        if (c == chr + NCHR) { if (!pass) break; pass = 0; c = chr; }
+    }
+    return blank ? SAT_TC_BLANK : 2;
+}
+#else
 static int chr_fetch(u32 key, const u8 **payload)
 {
     u32 i;
@@ -2378,6 +2433,7 @@ static int chr_fetch(u32 key, const u8 **payload)
 #endif
     return 2;
 }
+#endif
 /* the match's characters: the four picks, stable for a second or more (or the fight has begun). Called every draw. */
 static u8 pk_prev[4];
 static u32 pk_gf0;
@@ -2684,16 +2740,28 @@ COLD_LW static u32 map_want(u32 mode, u32 *reg, u32 n)
 /* 1: team t has super level 2 or had it less than 90 updates ago. Word 19 of low_room.h, to be confirmed by HOME (8 to 15 are the select music's, 18 is HOME's). In the copies part: low RAM has no room */
 static __attribute__((noinline, section(".eerow_a"), optimize("Os"))) u32 face_lv(u32 t)
 {
+#if MVC_DEMO_FACE      /* lane art, off by default: the four faces of the team attack in the attract's demo on stage 7 (at_ph 2) are asked for at once, on the dark page, which waits only for pieces that are listed. 120 updates on they came after the attack, or never (under 40 pages free by then): in time only when no picture was handed over in the title mode between two demos. The other demos (1, 3) wait 120 updates as before. at_ph is 0 in every fight a player started: mode 4 came before it */
+#if MVC_DEMO_FACE == 2      /* spoiled: every demo */
+    if (at_ph) return 2u;
+#elif MVC_DEMO_FACE == 3      /* spoiled: the wrong demo */
+    if (at_ph) return at_ph == 1u ? 2u : 1u;
+#else
+    if (at_ph) { __asm__ volatile ("nop\n\tnop\n\tnop\n\tnop"); return at_ph; }      /* the nops keep the length: nothing behind it moves */
+#endif
+#define FL_AT 0u      /* below this line only a player's fight: also when the mark of the demo he pressed START in still stands (SNAP_AT) it goes by the rule of every other fight */
+#else
+#define FL_AT SNAP_AT
+#endif
 #if MVC_FACE_ONE      /* lane art, off by default, repairs MVC_FACE_LEVEL: five fighters (ids 6 8 16 28 30) draw tiles of their piece in the picture of their own super too, and that needs level 1 only (MAME, 22 fighters): Wolverine's shoulder and claw were missing. Theirs is wanted through the whole fight. t: the fighter's id above bit 0 */
 #if MVC_FACE_DEMO      /* lane art, off by default, with MVC_FACE_ONE 2: in a demo fight their pieces are asked for after 120 frames as the others' and not in the black before it, where they cost 24 fields (plain disc) that a START in the black waited for. MAME, 60,000 frames of demos: first drawn 292 frames after the start or later */
-    if (0x50010140u >> (t >> 1) & 1u) return 2u - !!SNAP_AT;
+    if (0x50010140u >> (t >> 1) & 1u) return 2u - !!FL_AT;
 #else
     if (0x50010140u >> (t >> 1) & 1u) return 2;
 #endif
     t &= 1u;
 #endif
     u16 *l = (u16 *)&LR(19) + t; const u8 *g = &RAMB[0x3274u + 0x400u * t];
-    if ((g[0] | g[0x800]) & 2u || SNAP_AT) *l = (u16)snap_gf;
+    if ((g[0] | g[0x800]) & 2u || FL_AT) *l = (u16)snap_gf;
     return (u16)(snap_gf - *l) < 90u;
 }
 #endif
@@ -5647,6 +5715,28 @@ void sat_ovl_poll(void)
 #endif
     ovl_group(g, dst);
 }
+#if MVC_CARD_REST      /* lane art, own switch, off by default: a button pressed on the VS card ends it early: the card's clock 0xff4162 (0x90 at the start of the portraits, one less a frame) goes to 0 for either player and below it in the same frame (0xba06, 0xba28, 0xbb02), and the card's step 0xff4148 goes on to 6 (0xbb18); by itself it gets there long after the letters have landed. In the select the step is 0. The mark 0xff4174 is set for player 1 only. When the letters VS are still flying in then, the last picture before the white is one of their steps,
+   and it stands for the whole load of the fight (dark red lines over the portraits). On the arcade it is white at that moment. So in a card that has been cut the letters are left out until they stand: 36, 49, 15 and 9 pieces of palette group 13 while they fly, 3 at rest. The letters are the codes 0xc980 to 0xcabf. 2: control, never */
+#ifndef CARD_CUT
+#define CARD_CUT == 6u      /* the bench spoils it: != 0 */
+#endif
+static __attribute__((noinline, section(".card_lw"), optimize("Os"))) void card_rest(u16 *o)
+{
+    u16 *q; u32 n = 4, m;       /* n: letters still to be found; at 0 the list is gone through again and every piece of the group goes off */
+    if (MVC_CARD_REST != 2 && SNAP_ST[0] == 4u && *(const volatile u8 *)((u32)RAMB + 0x20004149u) CARD_CUT) {
+again:
+        for (q = o, m = sizeof SNAP / 8u; m && (short)q[1] >= 0 && ((const signed char *)q)[6] != -1; m--, q += 4)      /* the end marks: y with bit 15, attribute 0xff00 and above */
+            if ((q[3] & 31u) == 13u) {
+                if (!n) q[1] = 0x200u;
+                else if (q[2] - 0xc980u < 0x140u && !--n) goto again;
+            }
+    }
+    sel_hide(o);
+}
+#define SEL_HIDE card_rest
+#else
+#define SEL_HIDE sel_hide
+#endif
 #if MVC_SWAP_HOLD      /* lane art: a hidden pair comes in. The game empties its object list about 180 frames after the card has begun (0xff4087 is set then) and has its life bars back on frame 198 or 199 (MAME, six pairs); the disc work falls into these frames, so the bare stage stood 15 to 113 fields. The last picture of the card stays up until then, the loader goes on. It ends early when a player joins, and after 420 fields. A continue into that fight has no card: the mark is old then, the byte is set from the start. The test runs from the free end of a cart block, the two marks use spare halves of SNAP_GF and SNAP_SEL: no high or low RAM but the call */
 #define SWAP_GF SNAP_GF[1]
 #define SWAP_VB (*(u16 *)(void *)(SNAP_SEL + 2))
@@ -5667,7 +5757,7 @@ static __attribute__((noinline, optimize("Os"), section(".swap_a"))) void draw_g
     if (SNAP_ST[0] != 8u || SNAP_ST[3] >= 16u) g = gf - 1000u; else if (!RAMB[0x4087]) g = gf;
     SWAP_GF = (u16)g;
     if ((u16)(gf - g) - 174u >= 26u) SWAP_VB = 0; else if (swap_held()) return;
-    sel_hide((u16 *)SNAP);      /* here and not in draw(): the high RAM has no byte left */
+    SEL_HIDE((u16 *)SNAP);      /* here and not in draw(): the high RAM has no byte left */
     draw();
 }
 #else

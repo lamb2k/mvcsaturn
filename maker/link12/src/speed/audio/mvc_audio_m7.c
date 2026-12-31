@@ -880,7 +880,8 @@ static volatile u16 test_mslc;
 #define SCSP_MSLC (*(volatile u16 *)0x25B00408UL)
 #endif
 static u8 str_open;                       /* the stream's file is open (str_id and str_on are declared above music_start) */
-static u32 str_pitch, str_ls, str_end, str_rate, str_fpos, str_wtot, str_vb0, str_t0, str_last_step, str_ur_last, str_need_vb, str_ca_units, str_ca_last;
+static u32 str_pitch, str_ls, str_end, str_rate, str_fpos, str_wtot, str_vb0, str_t0, str_last_step, str_ur_last, str_need_vb, str_ca_units;
+static u32 str_spare __attribute__((used));      /* the place of the old str_ca_last: the data behind it stays where it was */
 static int str_known(unsigned id) { return (id >= 0x09u && id <= 0x2eu) || JINGLE(id); }     /* the stage tracks of the game (the h1 stage 0 fight asks for 0x12, k01 stage 1 for 0x1c): every looping track has a file MUSxx.BIN; a missing file is counted and the music stays off */
 static void str_stop(void)
 {
@@ -980,7 +981,9 @@ __attribute__((noinline, section(".text.mvc_audio_service")))      /* beside its
 static u32 str_rpos(void)                          /* the reader's position in samples since the key on, by the vblank clock */
 {
 #if MVC_STR_PLACE      /* lane speed, own switch, off by default. The count of the fields falls behind the sound: the console may run at 50 Hz, and fields are missed while the master stands (states of o2 at 60 Hz: up to 35,000 samples in 26 s). The chip's own place (it is there or up to 4,095 samples further) as soon as it is ahead, for everybody who asks: the refill, the tune's turn before a file or a clip */
-    u32 r = (VB - str_vb0) * str_rate / FRAMES_PER_SECOND, f = (str_ca_units - (str_ca_units >> 4)) << 12;
+    u32 r = VB - str_vb0, f;
+    if (r < 3u) str_ca_units = 0;      /* just switched on: the chip can still show the old tune's place, and the next place, 0, would count as a whole turn. In three fields the reader is not past the first block (4,096 samples) */
+    r = r * str_rate / FRAMES_PER_SECOND; f = (str_ca_units - (str_ca_units >> 4)) << 12;
     return f > r ? f : r;
 #else
     return (VB - str_vb0) * str_rate / FRAMES_PER_SECOND;
@@ -995,8 +998,7 @@ static void str_track(void)
 #endif
     SCSP_MSLC = (u16)(STR_SLOT << 11);
     ca = (SCSP_MSLC >> 7) & 0xfu;
-    if (ca >= 15) ca = str_ca_last;
-    if (ca != str_ca_last) { str_ca_units += (ca - str_ca_last) & 0xfu; str_ca_last = ca; }
+    if (ca != 15u) str_ca_units += (ca - str_ca_units) & 0xfu;      /* the units' low four bits are the last place seen: 16 a turn of the ring */
 #if MVC_STR_PLACE
     r = str_rpos();
 #endif
@@ -1020,7 +1022,7 @@ static void str_key_on(void)
     SLOT(STR_SLOT, 0x12) = 0;
     SLOT(STR_SLOT, 0x14) = 0;
     SLOT(STR_SLOT, 0x16) = (u16)(7u << 13);
-    str_vb0 = VB; str_ca_last = 0; str_ca_units = 0; str_ur_last = 0;
+    str_vb0 = VB; str_ca_units = 0; str_ur_last = 0;
     SLOT(STR_SLOT, 0x00) = (u16)(SLOT(STR_SLOT, 0x00) | KEY_ON | KEY_EXECUTE);
     str_on = 2; mvc_audio_sstat[21]++; mvc_audio_sstat[15] = VB - str_t0; mvc_audio_sstat[0] = 2;
 }
@@ -1054,6 +1056,7 @@ static void str_commit(const MvcAudioDisc *d, u32 n, u32 secs, u32 space)       
    release and successful seek. No callbacks to service, mutation of the
    bounce buffer, or other file owners between release and this call.
    Zero means ineligible, use original synchronous read. Negative is fatal. */
+__asm__(".section .text.mvc_audio_fill,\"ax\"\n\t.space 8\n\t.previous");      /* 8 bytes shorter without str_ca_last: the game's functions stand behind it in low RAM and stay */
 long mvc_audio_fill(const MvcAudioDisc *d, void *rom_tl)
 {
     u32 units, ca, ahead, n;
@@ -1069,7 +1072,7 @@ long mvc_audio_fill(const MvcAudioDisc *d, void *rom_tl)
     ca = (SCSP_MSLC >> 7) & 15;
 #endif
     if (ca == 15) return 0;
-    units = str_ca_units + ((ca - str_ca_last) & 15);
+    units = str_ca_units + ((ca - str_ca_units) & 15);
     ahead = str_wtot - ((units - (units >> 4)) << 12);
     if (ahead < STR_MARGIN + 4096 || ahead > STR_RING - STR_MARGIN - 20480) return 0;
     if (d->nwbegin(rom_tl, 1) < 0) return -1;

@@ -1,11 +1,12 @@
-# Make the M14 disc from your own ROM set
+# Make the M15 disc from your own ROM set
 
-This tool builds the M14 test disc for the Sega Saturn from your own arcade ROM set. It contains no ROM files, pictures,
+This tool builds the M15 test disc for the Sega Saturn from your own arcade ROM set. It contains no ROM files, pictures,
 sound or program code of the game, so you bring those. It does contain lists of numbers and names that describe the
 game, for example addresses in its program and how its sounds are played.
 
-**New in M14:** in our models of a console, fights run faster than on M13, and the main menu takes quick taps. More in the
-[notes on M14](../docs/M14_NOTES.md).
+**New in M15:** in our models of a console, the same fights take about 6 to 8 percent less time than on M14 with a
+SAROO's figures, and 3 to 6 percent less with a slow disc. Practice replays play back what you recorded, and the music
+should no longer jump at the start of a tune. More in the [notes on M15](../docs/M15_NOTES.md).
 
 If you have an older disc, please build it again.
 
@@ -42,7 +43,7 @@ If it stops, it says why. Adding `--resume` goes on after a stop. `build.log` in
 
 The finished disc contains the game and a piece of Sega's boot ROM. Please don't share it.
 
-## How it differs from our own M14 disc
+## How it differs from our own M15 disc
 
 The game's files and all the music are the same, byte for byte. The loader at the start and the disc's header are
 different: they were written for this tool, so that it needs nothing from Sega's libraries.
@@ -86,13 +87,13 @@ After an error, switch the console off and on again. Closing the lid is not enou
 
 All emulator tests ran in Ymir, on a disc built with this version of the tool.
 
-- One full build on one Windows 11 computer: every checksum was right. The builder as a download was tried too, with the same
-  programs but older texts: it took 38 minutes and at most 3.3 GB of space.
-- We tested the Linux way with Wine 11 on Ubuntu, not on CachyOS itself. It made exactly the same disc and took 45
+- One full build on one Windows 11 computer, with the builder as a download and the same programs but older texts: every
+  checksum was right. It took 43 minutes and at most 3.4 GB of space.
+- We tested the Linux way with Wine 11 on Ubuntu, not on CachyOS itself. It made exactly the same disc and took 48
   minutes.
-- Starts and games: it starts with three boot ROMs (1.01a US, 1.01 Japan, 1.00 Japan), and one whole arcade game ran
-  on it without a crash. In that game the music jumped ahead by about four seconds at the start of 4 of 20 tunes. The start
-  noticed damaged data for the cartridge, a damaged `OPX.BIN` and a damaged `EE.BIN`.
+- One whole arcade game ran on the finished disc without a crash. The loader is the same as on M14, byte for byte. There it
+  started with three boot ROMs (1.01a US, 1.01 Japan, 1.00 Japan) and noticed damaged data for the cartridge, a damaged
+  `OPX.BIN` and a damaged `EE.BIN`.
 - We also tested the loader's reading on a PC against a model of a slow or faulty drive. It never waited forever: a
   single read that failed ended with an error after 57 seconds at most.
 

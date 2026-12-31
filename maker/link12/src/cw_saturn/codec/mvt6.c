@@ -156,7 +156,11 @@ int mvt6_open(Mvt6 *m, const u8 *im, u8 *ram)
 #ifdef MVT6_VLC2
     m->acl += 128; m->map += 256;
 #ifdef MVT6_LOW
+#ifdef MVT6_WORDS
+    m->pairt = (const u8 *)((u32)m->map | 0x20000000u);      /* past the cache: a look costs one short access (a long costs 50.7 clocks at 15 waits) and not, in four cases of ten, a whole line of 205 (speed lane, 30 December 2026) */
+#else
     m->pairt = m->map;                    /* the pair blocks are counted from the map in the file, wherever a copy of the map stands */
+#endif
 #endif
             /* layout 1: the class table and the map are read through pointers to their middle (signed byte and word loads index them without a sign fix, the caller trick of SH2ZAM VLC2.md) */
 #endif
