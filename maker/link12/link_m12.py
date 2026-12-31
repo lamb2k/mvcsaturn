@@ -34,7 +34,7 @@ D_ALL='''-DROMFINE -DROMDEMAND -DMVC_RFP_EXT -DSAT_OVL -DSAT_BGDIRTY -DSAT_PALDI
  -DSAT_PAD2 -DSAT_RDC_COLD -DSAT_RLOG_OFF -DROMGRAN -DSAT_SOUND=1 -DSAT_SND_START=0 -DROMG_FILL -DSAT_LOADIND -DMVT6_VLC2 -DMVT6_V2ASM -DSAT_ZAM_SNAP'''.split()
 D_MUSIC='-DMVC_AUDIO_STREAM=1 -DSTR_REFILL=20480UL -DSTR_STEPF=10u -DSAT_LD_NW -DMVC_AUDIO_NW'.split()
 # --- what changes from disc to disc: written here by the step that takes a new disc over (D_NEW is added to the lists below)
-D_NEW=dict(gfx='-DMVC_POSE_WHOLE=1 -DMVC_CUT_EARLY_EE=1 -DMVC_PIECE10=1 -DMVC_SEL_MUSIC=1 -DHOME_COPY_ALL=1 -DMVC_LONG_READ=1 -DMVC_LONG_MORE=1 -DMVC_MUS_TURN=1 -DHOME_TOSS=1 -DMVC_PICK_CALL=1 -DMVC_END_TILES=1 -DMVC_CRED_AHEAD=1 -DMVC_END_BLOCK=1 -DMVC_CRED_YIELD=1 -DMVC_END_ORDER=1 -DMVC_BK_KEEP=1 -DMVC_BOSS_GIVE=1 -DMVC_ROOM=1 -DMVC_FACE_LEVEL=1 -DMVC_DEMO_TWO=1 -DMVC_READ_AGAIN=1 -DMVC_PART_SUM=1 -DMVC_DEMO_ONE=1 -DMVC_FACE_BACK=1 -DMVC_READ_ON=1 -DMVC_WAIT_SHOW=1 -DMVC_OPEN_CATCH=1 -DMVC_OPEN_QUIET=1 -DMVC_ROMD_BLOCK=1 -DMVC_PIECE_ONE=1 -DMVC_RK_QUICK=1 -DMVC_STILL_ALL=1 -DMVC_DEMO_LONE=1 -DMVC_PART_ROOM=1 -DMVC_BOUNCE_OWN=1 -DMVC_SEL_WHOLE=1 -DMVC_CV_KEEP=1 -DMVC_RK_HIT=1 -DMVC_PAGE_ROOM=1 -DMVC_STAGE_SURE=1 -DMVC_FACE_ONE=2 -DMVC_COLD_LOW=1 -DMVC_BIG_N=64 -DMVC_SMX_N=64 -DMVC_GRAN_NW=1 -DMVC_KEEP_READ=1 -DMVC_LONG_ALL=1 -DMVC_FACE_DEMO=1 -DMVC_RK_FRESH=1 -DMVC_LONG_ONE=1 -DMVC_WHITE_BACK=1 -DMVC_COPY_IDLE=1',audio='-DMVC_SEL_MUSIC=1 -DMVC_PICK_CALL=1 -DMVC_SEL_EARLY=1 -DMVC_BOUNCE_OWN=1 -DMVC_STR_PLACE=1 -DMVC_TUNE_LOW=1',rt='-DMVC_BLOCK_ONCE=1 -DHOME_PAD_PASS -DSAT_OPX_SAFE',home='-DHOME_TOSS=1 -DTOSS_HALF -DHOME_KEYQ -DTOSS_NONE -DSTR_BEGIN=32768u -DHOME_PAD_PASS',toss='-DTOSS_IQB=0x027ab400u')
+D_NEW=dict(gfx='-DMVC_POSE_WHOLE=1 -DMVC_CUT_EARLY_EE=1 -DMVC_PIECE10=1 -DMVC_SEL_MUSIC=1 -DHOME_COPY_ALL=1 -DMVC_LONG_READ=1 -DMVC_LONG_MORE=1 -DMVC_MUS_TURN=1 -DHOME_TOSS=1 -DMVC_PICK_CALL=1 -DMVC_END_TILES=1 -DMVC_CRED_AHEAD=1 -DMVC_END_BLOCK=1 -DMVC_CRED_YIELD=1 -DMVC_END_ORDER=1 -DMVC_BK_KEEP=1 -DMVC_BOSS_GIVE=1 -DMVC_ROOM=1 -DMVC_FACE_LEVEL=1 -DMVC_DEMO_TWO=1 -DMVC_READ_AGAIN=1 -DMVC_PART_SUM=1 -DMVC_DEMO_ONE=1 -DMVC_FACE_BACK=1 -DMVC_READ_ON=1 -DMVC_WAIT_SHOW=1 -DMVC_OPEN_CATCH=1 -DMVC_OPEN_QUIET=1 -DMVC_ROMD_BLOCK=1 -DMVC_PIECE_ONE=1 -DMVC_RK_QUICK=1 -DMVC_STILL_ALL=1 -DMVC_DEMO_LONE=1 -DMVC_PART_ROOM=1 -DMVC_BOUNCE_OWN=1 -DMVC_SEL_WHOLE=1 -DMVC_CV_KEEP=1 -DMVC_RK_HIT=1 -DMVC_PAGE_ROOM=1 -DMVC_STAGE_SURE=1 -DMVC_FACE_ONE=2 -DMVC_COLD_LOW=1 -DMVC_BIG_N=64 -DMVC_SMX_N=64 -DMVC_GRAN_NW=1 -DMVC_KEEP_READ=1 -DMVC_LONG_ALL=1 -DMVC_FACE_DEMO=1 -DMVC_RK_FRESH=1 -DMVC_LONG_ONE=1 -DMVC_WHITE_BACK=1 -DMVC_COPY_IDLE=1 -DMVC_TAB_LOW=1 -DMVC_FT_KEEP=1 -DMVC_CF_KEEP=1 -DMVC_BLACK_BARE=1 -DMVC_TUNE_FIRST=72 -DMVC_TITLE_PLAN=1',audio='-DMVC_SEL_MUSIC=1 -DMVC_PICK_CALL=1 -DMVC_SEL_EARLY=1 -DMVC_BOUNCE_OWN=1 -DMVC_STR_PLACE=1 -DMVC_TUNE_LOW=1',rt='-DMVC_BLOCK_ONCE=1 -DHOME_PAD_PASS -DSAT_OPX_SAFE',home='-DHOME_TOSS=1 -DTOSS_HALF -DHOME_KEYQ -DTOSS_NONE -DSTR_BEGIN=32768u -DHOME_PAD_PASS -DHOME_KEY_FOLD=1 -DHOME_KEYQ64=1 -DHOME_STAGE_VOTE=1 -DHOME_KEY_DROP=1 -DHOME_MENU_TAP=1',toss='-DTOSS_IQB=0x027ab400u')
 MUS_PAGE=1                                                   # 1: the last page of the cart holds the select music and HOME's start pieces; the pool has 691 pages
 D_LIVE='-DMVC_HOME_LIVE -DSAT_VBT_N=16'.split()
 D_AUDIO='''-DMVC_STREAM_HANDOFF=1 -DMVC_STR_SLOT_REFILL -DMVC_STR_REUSE_DRAIN -DMVC_AUDIO_COMPACT=2 -DMVC_DEMAND_RESUME=1 -DMVC_STR_COMMIT=1 -DMVC_NK_BYTES=8192 -DMVC_UI_BYTES=40960UL -DMVC_MUS07=1 -DMVC_LOOP_FADE=1 -DMVC_BUSY_FIX=1 -DMVC_RESUME_IDENTITY=1 -DMVC_CACHE_SKIP_BUSY=1'''.split()+D_NEW['audio'].split()
@@ -51,6 +51,12 @@ D_GFX='''-DMVC_CAD_PLOT_COST=1 -DMVC_OVL_IN_PLACE -USAT_GFX_YABA -DMVC_OVL_ASYNC
 D_HOME='-DHOME_SCORE -DHOME_KEYS -DHOME_SEL_SOON -DHOME_STATE -DHOME_ADV_SKIP -DHOME_DEMO_START -DHOME_CART_GATE -DHOME_STAGE_KEEP -DHOME_LOOP_ASK -DHOME_LIST_CLEAR -DHOME_RESET_CUT -DHOME_STAGE_CUT -DHOME_CUT_EARLY'.split()+D_NEW['home'].split()
 D_TELE='-DTELE_WATCH=0 -DTELE_WORDS=0xc00 -DTELE_COPY=0x1400'.split()     # WAS: tele.o was changed by hand in one byte (12 to 20 KB copied at start) and its source was not kept; src/speed/tele/tele.c is its tele_c.c without the later pause mark
 # rt.o is placed by hand so that no other function moves: these functions go behind _mvc_rfx, then 28 free bytes; _obj_turn goes behind _gl_demand_table; the other free bytes stand where the code got shorter than M8's
+CODEC=['-DMVT6_PAIR', '-DMVT6_LOW', '-DPADN=20']      # the sprite decoder: [] = table layout 1; ['-DMVT6_PAIR','-DPADN=8'] = layout 2 (art/lists/sprites.txt must say the same)
+# the decoder's two objects belong together, and to one table layout of the sprite files: layout, tables in low RAM (sat_gfx.c with MVC_TAB_LOW), sums of mvt6.o and mvt6_v2.o. Any other mix refuses every sprite file in the game, so the link step stops
+CODEC_PAIRS=[(1,False,'c43929c4','043ab697'),(2,False,'129612ad','4a5a7a36'),(2,True,'e10572ff','8c77ef29')]
+LOW_ROW='*sat_gfx.o(.one_lw) . = ALIGN(4);'      # a line of the linker script in front of byte 0x32b78 of the low program
+LW_TAIL='*home.o(.stage_lw) . = ALIGN(4);'      # a line behind LW_SIZE: the last own bytes of the low program
+RFX_LEAF=True      # the short path of mvc_rfx (src/speed/rt/rfx_leaf.s)
 RT_TURN=('_gl_demand_table','_obj_turn');RT_BEHIND=('_mvc_rfx',['_fl_held','_fl_take','_fl_enter']);RT_PADS=[('_mvc_rfx', '_iqb_pad', 28), ('_mvc_ld_hold_fs', '_pad2__mvc_ld_hold_fs', 16), ('_gl_demand_table', '_pad2__gl_demand_table', 12), ('_IOW16', '_pad2__IOW16', 60), ('_mvc_ovl_tick', '_pad2__mvc_ovl_tick', 48), ('_mvc_rom_quiesce', '_pad2__mvc_rom_quiesce', 88), ('_mvc_rom_tick', '_pad2__mvc_rom_tick', 44)]
 HOME_STUBS='f_d0bee f_d0da2 f_cf3ac f_cec2e f_cfcb4 f_cdc34 f_ce91e f_ce624 f_cf9c0 f_cf5dc f_cdc42 f_d0376 f_cf7c4 f_cefe6 f_cdedc f_d003a'.split()
 HOME_KEEP='''home_boundary home_irq home_response home_begin home_video home_claim home_append home_plotted home_complete home_text mvc_home_secret mvc_home_tick home_pads home_wait mvc_home_hit home_demo_wait home_f_d0ffe home_f_d118c
@@ -63,10 +69,10 @@ CART0=[('at',0),'dispatch',49,48,51,44,50,46,53,'AUDIO',('at',0x3b018),47,65,55,
 AUDIO_CART='mvc_audio_service be32 tab_bind cd_play_track cd_level channel_end req_pending file_name scsp_copy cache_forget mark_loaded plan_unmark str_stop str_commit smpc cd_service preempted.isra.0 mus_post music_stop mvc_audio_disc_begin mvc_audio_disc_end mvc_audio_release mvc_audio_match_ready mvc_audio_io_write8'.split()
 CART2=[81]
 LOW=[33,34,35,36,38,39,40,41,42,43,45,('at',0x32b78)]
-HIGH=[('at',0x12c18),0,1,2,3,4,5,6,7,8,'*sat_gfx.o(.art_nw) . = ALIGN(4);',('at',0x2a4bc),*range(9,33),37,71]
+HIGH=[('at',0x12c18),0,1,2,3,4,5,6,7,8,'*sat_gfx.o(.art_nw) . = ALIGN(4); *home.o(.key_end) . = ALIGN(4);',('at',0x2a4bc),*range(9,33),37,71]
 AT=dict(eerow_a=0x6013080,eerow_h=0x6013710,padrow=0x6012e00,sm_rc=0x6012ea8,muspage=0x2786000,tele=0x600e000,cartin=0x24d1e00,cart0=0x2460000,cart2=0x24d2900,homecart=0x245e580,hometext=0x245fd84,blk=0x6011000,blk_k=0x600f1c0,sup=0x6010600,homeblk=0x6011800,lw=0x259000,hw=0x6014000)
 RT_SPLIT=0x5adc;LW_SIZE=0x3a670;HW_SIZE=0x9287d;HOME_DATA=0x6c0      # rt's data starts here; sizes of LW and RT; HOME's zeroed data in front of the rest
-MUST=dict(_sat_vbt=0x293d30,___lw_end=0x2ffbc0,___hw_end=0x60efde0);FREE=dict(low=(0x300000,'___lw_end',1024),high=(0x60f0000,'___hw_end',512))
+MUST=dict(_sat_vbt=0x293e30,___lw_end=0x2ff540,___hw_end=0x60efde0);FREE=dict(low=(0x300000,'___lw_end',1024),high=(0x60f0000,'___hw_end',512))
 RT_CLEAR='_mvc_intro_overlay'                                 # this byte is 0 in RT.BIN and 1 in the link
 
 # --- CART.BIN outside the program. WAS: taken from the finished disc of scratch-65c74877, which had it from pack_a and build.py
@@ -154,26 +160,32 @@ sys.dont_write_bytecode=True;sys.path.insert(0,str(S));import zam_trim
 def small():
     (O/'sh2zam_vlc2_consts.c').write_text(zam_trim.vlc2_consts_only((ZAM/'src/sh2zam_vlc2.c').read_text()));(O/'sh2zam_memo_trim.c').write_text(zam_trim.trim_for((ZAM/'src/sh2zam_memo.c').read_text(),['snap']))
     for n in('sh2zam_vlc2_consts','sh2zam_memo_trim'):cc(n+'.c',n)
-    for f in(CW/'gfx/readout.c',CW/'gfx/loadind.c',CW/'codec/mvt6.c',KIT/'gfx/sat_tilecache.c',KIT/'gfx/sat_vdp1.c',KIT/'gfx/sat_vdp2.c',KIT/'gfx/sat_layer.c'):cc(f,f.stem)
-    for f in(CW/'rt/ctx.S',CW/'codec/hrd_dec.S',CW/'codec/mvt6_v2.S',S/'map/bgdmark.S'):run(GCC,'-m2','-mb','-DSAT_PALTRAP','-c',f,'-o',f.stem+'.o')
+    for f in(CW/'gfx/readout.c',CW/'gfx/loadind.c',KIT/'gfx/sat_tilecache.c',KIT/'gfx/sat_vdp1.c',KIT/'gfx/sat_vdp2.c',KIT/'gfx/sat_layer.c'):cc(f,f.stem)
+    cc(CW/'codec/mvt6.c','mvt6',*[x for x in CODEC if 'PADN' not in x])
+    for f in(CW/'rt/ctx.S',CW/'codec/hrd_dec.S',CW/'codec/mvt6_v2.S',S/'map/bgdmark.S'):run(GCC,'-m2','-mb','-DSAT_PALTRAP',*(CODEC if f.name=='mvt6_v2.S' else []),'-c',f,'-o',f.stem+'.o')
     cc(S/'speed/pad/pad.c','pad',*D_LIVE,'-DPAD_LATE')
     cc(S/'speed/audio/mvc_audio_m7.c','mvc_audio',*D_MUSIC,'-Os','-ffunction-sections',*D_AUDIO,*I(S/'speed/audio',S/'art/inc'))
     cc(S/'speed/tele/tele.c','tele',*I(REPO/'gfx',REPO),'-Os',*D_TELE)
     cc(S/'art/sat_gfx.c','sat_gfx',*D_MUSIC,*D_LIVE,*I(CW/'gfx',REPO/'gfx',REPO,S/'speed/obj44',S/'speed',S/'art/obj13'),*D_GFX,'-iquote',S/'art/base')
 def runtime():       # rt.c, with four changes in the assembler text
     run(GCC,*C,*D_MUSIC,*D_LIVE,*I(REPO/'rt',REPO,S/'home',S/'art/ho'),*D_RT,'-S',S/'speed/rt/rt.c','-o','rt.s');t=(O/'rt.s').read_text()
+    LEAF=(S/'speed/rt/rfx_leaf.s').read_text().split('@@B\n') if RFX_LEAF else None;need(not LEAF or len(LEAF)==2,'rfx_leaf.s: two parts')
+    if LEAF:             # mvc_rfx: a short path without the stack in two pads; the C function keeps its place and is called mvc_rfx_long. In the assembler text: renamed in C, the compiler puts the functions out in another order
+        for a in('\t.global\t%s\n','\t.type\t%s, @function\n%s:\n','\t.size\t%s, .-%s\n'):
+            k,l=(a%((n,)*a.count('%s')) for n in('_mvc_rfx','_mvc_rfx_long'));need(t.count(k)==1,'rt: '+k);t=t.replace(k,l)
+    long_=lambda f:'_mvc_rfx_long' if LEAF and f=='_mvc_rfx' else f
     t,n=re.subn(r'(?m)^(\s*\.long\s+)_ovl_pick1\s*$',r'\1_mvc_slot_pick',t);need(n==2,'rt: slot rule')               # the slot rule is in sat_gfx.c
     i=t.index('_sat_fatal:\n')+12;j=t.index('\t.size\t_sat_fatal')                                                     # a stop leads to the crash screen
-    t=t[:i]+'\tsts\tpr,r6\n\tmov.l\t.Ltele,r0\n\tjmp\t@r0\n\tnop\n\t.align 2\n.Ltele:\n\t.long\t_tele_fatal\n\t.space\t76\n'+t[j:]
+    t=t[:i]+'\tsts\tpr,r6\n\tmov.l\t.Ltele,r0\n\tjmp\t@r0\n\tnop\n\t.align 2\n.Ltele:\n\t.long\t_tele_fatal\n'+(LEAF[0] if LEAF else '\t.space\t76\n')+t[j:]
     def behind(f,x):
         nonlocal t;k='\t.size\t%s, .-%s\n'%(f,f);need(t.count(k)==1,f);t=t.replace(k,k+x)
     def body(f):
         nonlocal t;m=re.search(r'(?:\t\.align \d+\n)*\t\.type\t'+f+r', @function\n'+f+r':\n.*?\t\.size\t'+f+r', \.-'+f+r'\n',t,re.S);need(m,f);t=t[:m.start()]+t[m.end():];return m[0]
     behind(RT_TURN[0],body(RT_TURN[1]))
-    for f,name,n in RT_PADS:behind(f,'\t.align 2\n%s:\n\t.space %d\n'%(name,n))
+    for f,name,n in RT_PADS:behind(long_(f),LEAF[1] if LEAF and name=='_pad2__IOW16' else '\t.align 2\n%s:\n\t.space %d\n'%(name,n))
     mv=''
     for f in RT_BEHIND[1]:mv+=body(f)
-    behind(RT_BEHIND[0],mv);(O/'rt.s').write_text(t);run(GCC,'-m2','-mb','-c','rt.s','-o','rt0.o')
+    behind(long_(RT_BEHIND[0]),mv);(O/'rt.s').write_text(t);run(GCC,'-m2','-mb','-c','rt.s','-o','rt0.o')
     run(OBJCOPY,'--globalize-symbol=_ovl_pick1','--globalize-symbol=_ovl_act','--globalize-symbol=_ga_top','--redefine-sym','_sat_pad_tick=_tele_vblank','--redefine-sym','_sat_gfx_unstick=_tele_wait','--redefine-sym','_rd_init=_tele_boot','rt0.o','rt.o')
 def home():          # HOME: all units as one text, so that the compiler sees every caller
     H=O/'home';shutil.copytree(S/'home',H);T=I(H)+'-Os -std=gnu11'.split();X=D_MUSIC+D_LIVE+D_HOME+T+['-fno-tree-loop-distribute-patterns','-DMVC_HOME_REMATCH']
@@ -195,6 +207,10 @@ def home():          # HOME: all units as one text, so that the compiler sees ev
 with cf.ThreadPoolExecutor(3) as ex:
     for f in[ex.submit(k) for k in(small,runtime,home)]:f.result()
 
+def decoder_fits():
+    L=[l.split() for l in (HERE/'../art/lists/sprites.txt').read_text().splitlines()];lay=next(int(l[1]) for l in L if l[:1]==['layout']);low='-DMVC_TAB_LOW=1' in D_GFX
+    got=tuple(hashlib.sha256((O/n).read_bytes()).hexdigest()[:8] for n in('mvt6.o','mvt6_v2.o'));need((lay,low)+got in CODEC_PAIRS,'the sprite decoder does not fit: files in layout %d, low tables %s, mvt6.o %s, mvt6_v2.o %s'%(lay,low,*got));print('decoder',*got,'layout',lay,'low tables',low,'PASS')
+decoder_fits()
 # ------------------------------------------------------------ 4 link
 chunk=lambda n:CODE/'sh2/dispatch.o' if n=='dispatch' else EDITS/EDITED['c%d'%n]/'o.o' if 'c%d'%n in EDITED else CODE/('sh2/c%d/o.o'%n)
 def rows(L):
@@ -228,9 +244,9 @@ SECTIONS {{
     .homeblk {AT['homeblk']:#x} : {{ *menu.o(.text .text.* .rodata .rodata.* .data .data.*) }}
     .blk {AT['blk']:#x} : {{ *sat_gfx.o(.blk_a) *sat_gfx.o(.blk_b) LONG(0) . = ALIGN(16); }}
     .lw {AT['lw']:#x} : {{ *mvc_audio.o(.text.mvc_audio_fill)
-        {rows(LOW)}
+        {rows([*LOW[:-1],*[LOW_ROW]*bool(LOW_ROW),LOW[-1]])}
         *(.boundary) . = ALIGN(4); *sat_gfx.o(.keep_lw .keep_lw.on) . = ALIGN(4); *mvc_audio.o(.text.step_demand .keep_lw.on)
-        *(.home_init) *home.o(.text .text.* .rodata .rodata.* .data .data.*) *home.o(.hometail .hometail_r) ___home_code_end = .; . = {LW_SIZE:#x}; }}
+        *(.home_init) *home.o(.text .text.* .rodata .rodata.* .data .data.*) *home.o(.hometail .hometail_r) ___home_code_end = .; . = {LW_SIZE:#x}; {LW_TAIL} }}
     .lwbss ALIGN(16) (NOLOAD) : {{ ___lwbss_s = .; *home.o(.bss .bss.* COMMON) *menu.o(.bss .bss.* COMMON) ___home_data_end = .; . = {HOME_DATA:#x}; *(.lwbss) *mvc_audio.o(.bss) ___lw_end = .; }}
     .hw {AT['hw']:#x} : {{ *ctx.o(.text) rt.o(.text .text.*) *home.o(.padtext) . = {RT_SPLIT:#x}; rt.o(.rodata .rodata.* .data .data.*)
         *_ashiftrt.o(.text .data) *_lshiftrt.o(.text .data)

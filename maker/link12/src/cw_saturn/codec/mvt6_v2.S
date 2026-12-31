@@ -14,18 +14,30 @@
 
 .set O_ROWT, 0
 .set O_DICTT, 4
+.set O_PAIRT, 8
 .set O_ACL, 12
 .set O_MAP, 16
 .set O_DICT, 24
 .set FRAME, 40
 
+! MVT6_LOW (speed lane, 30 December 2026, off by default, only with MVT6_PAIR): the tables before the pair blocks may stand in low RAM (sat_gfx.c tab_low_take); r7 = the middle of the map in the FILE (Mvt6.pairt), the end of the tile
+! is at 12 in the frame instead of a row count in r7
+! MVT6_PAIR (speed lane, 30 December 2026, off by default): table layout 2 (params byte 3 = 2): the first level is 2^w words flag << 8 | symbol, a second level entry the word 4 * len << 8 | symbol: one read a symbol instead of two
+! that lie 2^w bytes apart. No flag is above 124, so the word is positive. Offsets and sizes as in layout 1. The section keeps its size (8 bytes of filler at the end)
 ! one symbol with table r3, window w (the vlc-2 step: 12 instructions on the fast path, slow paths behind the branch): r1 bits, r4 cnt, r8 p, r10 consts; result r2 (zero extended); r0, r6 scratch
 .macro STEP w
 	mov	r1,r0
 	and	#((1 << \w) - 1),r0
+#ifdef MVT6_PAIR
+	add	r0,r0
+	mov.w	@(r0,r3),r0
+	mov	r0,r2
+	shlr8	r0
+#else
 	mov.b	@(r0,r3),r2
 	or	#(1 << \w),r0
 	mov.b	@(r0,r3),r0
+#endif
 1:
 	mov.l	@(r0,r10),r6
 	dmulu.l	r6,r1
@@ -57,10 +69,17 @@
 	and	r6,r2
 	add	r2,r0
 	add	r2,r0
+#ifdef MVT6_PAIR
+	mov.w	@(r0,r3),r0
+	mov	r0,r2
+	bra	1b
+	shlr8	r0
+#else
 	mov.b	@(r0,r3),r2
 	add	#1,r0
 	bra	1b
 	mov.b	@(r0,r3),r0
+#endif
 3:
 .endm
 
@@ -71,7 +90,11 @@
 	or	r12,r0
 	shll	r0
 	mov.w	@(r0,r11),r3
+#ifdef MVT6_LOW
+	add	r7,r3		! the map may be a copy in low RAM: its distances count from the map in the file
+#else
 	add	r11,r3
+#endif
 	STEP	6
 	mov	r2,r0
 	mov.b	r0,@(\j,r9)
@@ -103,6 +126,13 @@ _mvt6_rows_v2:
 	mov.l	r0,@(36,r15)
 	mov.l	@(O_MAP,r4),r11
 	mov.l	@(O_ACL,r4),r13
+#ifdef MVT6_LOW
+	mov.l	@(O_PAIRT,r4),r7
+	mov	r6,r0
+	add	#64,r0
+	add	#64,r0
+	mov.l	r0,@(12,r15)	! end of the tile
+#endif
 	mov.l	.LK,r10
 	mov	r6,r9
 	mov	r5,r8
@@ -129,7 +159,9 @@ odd:
 	or	r0,r1
 	mov.l	.LC24,r4
 begun:
+#ifndef MVT6_LOW
 	mov	#16,r7
+#endif
 	mov	r15,r5
 	add	#24,r5
 rowloop:
@@ -169,8 +201,12 @@ rowloop:
 .endm
 .macro HD
 	bsr	DICTH
+#ifdef MVT6_PAIR
+	add	#4,r5		! DICTH does not use r5
+#else
 	nop
 	add	#4,r5
+#endif
 .endm
 .macro HR0
 	bsr	RAWHALF0
@@ -185,13 +221,42 @@ rowloop:
 .macro HANDLER n, a, b
 H\n:
 	\a
+#ifdef MVT6_LOW
+	\b\()E			! the right half: r5 is set anew at the end of the row, nothing to add
+#else
 	\b
+#endif
 	bra	rowtail
 	nop
 .endm
+#ifdef MVT6_LOW
+.macro HZE
+	mov	#0,r0
+	mov.l	r0,@r9
+	add	#4,r9
+.endm
+.macro HSE
+	mov.l	@r5,r0
+	mov.l	r0,@r9
+	add	#4,r9
+.endm
+.macro HDE
+	bsr	DICTH
+	nop
+.endm
+.macro HR1E
+	bsr	RAWHALF1
+	nop
+.endm
+#endif
 
 rowtail:
+#ifdef MVT6_LOW
+	mov.l	@(12,r15),r0
+	cmp/eq	r0,r9
+#else
 	dt	r7
+#endif
 	bt	done
 	mov	r9,r5
 	bra	rowloop
@@ -258,3 +323,6 @@ DICTH:
 	mov.l	r2,@r9
 	rts
 	add	#4,r9
+#ifdef MVT6_PAIR
+	.space	PADN
+#endif

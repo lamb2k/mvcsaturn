@@ -125,6 +125,8 @@ I=iso.make(files,HOME/'disc/layout.txt',HEAD,N/'art.iso');q=['FILE "art.iso" BIN
 for i in range(2,68):q+=['FILE "tracks/t%02d.raw" BINARY'%i,'  TRACK %02d AUDIO'%i]+['    PREGAP 00:02:00']*(i==2)+['    INDEX 01 00:00:00']
 w=boot_sums.wrong(isofile.files(N/'art.iso'))      # both read back from the finished image
 if w or ovl_sums.check(N/'art.iso'):stop('The sums on the disc do not fit its files. '+', '.join(w),'Please keep %s.'%(N/'build.log'))
+import laycheck;w=laycheck.check(laycheck.files(N/'art.iso'))[2]      # the sprite decoder and every sprite set must have the same table layout
+if w:stop('The pictures of the fighters do not fit the program: '+'; '.join(w[:3]),'Please keep %s.'%(N/'build.log'))
 (N/'art.cue').write_text('\n'.join(q)+'\n')
 # ---------------------------------------------------------------- is it the disc we know?
 import hashlib

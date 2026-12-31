@@ -29,7 +29,11 @@ extern void sat_fatal(u32, u32);
  * The likely ones (every second draw) stand first, then those of every fourth */
 static const u8 toss_who[4] PR = {0x04, 0x10, 0x12, 0x1c};
 static const u16 toss_sec[] PR = {
-#include "toss_half.inc"
+#ifdef TOSS_NONE
+    0       /* not used: this disc reads no sector here. The list itself is not published */
+#else
+#error the list of sectors is not in these sources
+#endif
 };
 #ifdef TOSS_NONE     /* the queue of presses alone: no sector, the loop goes away */
 #define TOSS_N 0u
@@ -39,7 +43,7 @@ static const u16 toss_sec[] PR = {
 #else
 static const u16 toss_of[4] PR = {0x0402, 0x1007, 0x1205, 0x1c08};      /* fighter, sectors */
 static const u16 toss_sec[22] PR = {
-#include "toss_sec.inc"
+#error this form needs a list of sectors that is not in these sources
 };
 /* the sectors of fighter id into q from n on. Table order: both sides mixed at the end, so that what the ring cannot take (12 sectors) is missing on neither side alone */
 PG static u32 toss_put(u16 *q, u32 n, u32 id)

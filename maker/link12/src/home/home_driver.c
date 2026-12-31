@@ -33,6 +33,39 @@ volatile u32 home_trace[16];
 volatile u32 home_drawing;
 static u32 verdict, serial;
 static u32 start_latch;
+#ifdef HOME_MENU_TAP
+/* Presses in the main menu that come while the CPU waits for the disc (interrupts off, pads polled) or before the page is drawn again after the last press
+ * (HOME, 30 Dec, second form). tap_poll, at every poll: the first new press is kept. tap_gate, at the interrupt, gives what menu_tick is shown, and only
+ * menu_tick: a kept press is shown when the page is up, for one step; if the menu still has that button down, it is shown released first.
+ * No page asked for (menu closed): nothing is kept. Active high in here. */
+static struct { u32 tap,was,out,keep; } mt;
+/* keep: the press shown last left the same page standing (UP/DOWN) or the page is up and nothing was pressed: then the next press may wait for the page.
+ * After any other press nothing is kept until the new page is up: a press never reaches a page the player has not seen. */
+__attribute__((optimize("Os"),noinline)) void tap_poll(void)
+{
+    const u32 down=~sample.raw;
+    start_latch|=down&0x08000800u;
+    if (!mt.tap && mt.keep) mt.tap=down&~mt.was;
+    mt.was=down;
+}
+__attribute__((section(".stage_lw"),optimize("Os"),noinline)) u32 tap_gate(void)
+{
+    volatile struct home_box *b=(volatile struct home_box *)((u32)&box|0x20000000u);
+    const u32 t=mt.tap, q=b->request; u32 down;
+    sample.raw&=~start_latch; start_latch=0;
+    down=~sample.raw;
+    if (!q) mt.tap=mt.keep=0;
+    else if (b->done==q && sample.shown==b->started && sample.since) {
+        if (t) {
+            down&=mt.out&~t;
+            if (!(t&mt.out)) { down|=t; mt.tap=0; }
+        }
+        mt.keep=!(down&~mt.out&~0x30003000u);
+    }
+    mt.out=down;
+    return ~down;
+}
+#endif
 
 void home_response(u32 busy)
 {
@@ -45,8 +78,14 @@ void home_response(u32 busy)
     fresh=mvc_home_poll_finish(&pad,1,token,0,R8(0x20100061u),raw,n,
                                &sample.raw,&sample.connected)==MVC_HOME_POLL_OK;
     token=0;
+#ifndef HOME_MENU_TAP     /* diagnostic, read by no test: pays for tap_poll */
     home_trace[0]+=fresh;
+#endif
+#ifdef HOME_MENU_TAP
+    if (fresh) tap_poll();
+#else
     if (fresh) start_latch|=~sample.raw&0x08000800u;     /* a START seen by any poll (also one in a disc wait) reaches the next gate even if released by then */
+#endif
 }
 void home_begin(void)
 {
@@ -54,13 +93,17 @@ void home_begin(void)
 }
 void home_video(SatVdp1 *v, u32 fight)
 {
+#ifndef HOME_MENU_TAP     /* diagnostic, read by no test: pays for tap_poll */
     home_trace[10]=UNCACHED(v->shown);
+#endif
     sample.started=UNCACHED(v->started);
     sample.shown=UNCACHED(v->shown);
     sample.since=UNCACHED(v->since);
     scene=fight;
+#ifndef HOME_MENU_TAP     /* diagnostic, read by no test: pays for tap_poll */
     home_trace[1]++;
     if (home_parked) home_trace[11]++;
+#endif
 }
 
 /* Classic routes are fixed. Read the stable team only at the safe park.
@@ -115,8 +158,10 @@ static void receive(void)
     if (!q) return;
     if (HV(done)!=q) { WAKE();return; }
     u32 result=HV(result), started=HV(started);
+#ifndef HOME_MENU_TAP     /* diagnostic, read by no test: pays for tap_poll */
     home_trace[14]=result;
     home_trace[15]=started;
+#endif
     HV(request)=0;
     enum mvc_live_result a=mvc_live_ack(&live,q,result,started);
     if (a==MVC_LIVE_DRAW) publish();
@@ -174,6 +219,7 @@ u32 home_menu_pad(u32 raw) { return mvc_pause_menu_from_saturn((u16)raw); }
 void home_menu_release(void)
 {
     HV(request)=0; HV(menu)=0; HV(hide)=0;
+    RAMB[0x4101]=0;      /* nobody plays yet: a demo fight leaves 3 here, and STARTING would press no START */
     home_freeze=0;
 }
 /* A Start admitted on a field interrupts no task body. Block NEW queue
@@ -183,7 +229,11 @@ static int irq_gate(u32 queued)
 {
     u32 good=fresh;
     fresh=0;
+#ifdef HOME_MENU_TAP
+    const u32 seen=good ? tap_gate() : 0;
+#else
     if (good) { sample.raw&=~start_latch; start_latch=0; }
+#endif
 #ifdef MVC_HOME_REMATCH
     if (good) match_raw=sample.raw;
     if (match_open) {       /* the offer owns both pads, and the game gets them back when all is released */
@@ -195,12 +245,15 @@ static int irq_gate(u32 queued)
 #endif
     {
         u32 own=0;
+#ifndef HOME_MENU_TAP
+#define seen sample.raw
+#endif
 #ifdef HOME_MENU_SND
         /* the menu's own object is full (0x06011800): the sound is made here, when a press changed the page or closed it */
-        static u32 was,held; const u32 q=menu_seq,b=good ? ~sample.raw&~held : 0;
-        if (good) held=~sample.raw;
+        static u32 was,held; const u32 q=menu_seq,b=good ? ~seen&~held : 0;
+        if (good) held=~seen;
 #endif
-        const u32 raw=menu_tick(sat_pad_raw,sample.raw,good,home_parked,&own);
+        const u32 raw=menu_tick(sat_pad_raw,seen,good,home_parked,&own);
 #ifdef HOME_MENU_SND
         if (b && was==2u && (own!=2u || menu_seq!=q)) { const u32 p=!(b&0xffffu); home_snd(p,(b>>16*p&0x0e00u)!=0); }
         was=own;
@@ -212,6 +265,9 @@ static int irq_gate(u32 queued)
             return own==2u;
         }
     }
+#ifndef HOME_MENU_TAP
+#undef seen
+#endif
     if (!home_freeze && (RAMB[0x4104] || RAMB[0x4105]!=8 || !scene)) {
         initialized=0;
 #ifdef MVC_HOME_REMATCH
@@ -329,6 +385,9 @@ void home_boundary(void)
 #endif
     while (home_freeze) __asm__ volatile ("nop":::"memory");
     __asm__ volatile ("ldc %0,sr" : : "r"(0xf0u) : "memory");
+#ifdef HOME_KEY_DROP      /* presses from before the pause go (home_match.c) */
+    { extern void keys_end(u32); keys_end(0xffffffffu); }
+#endif
     home_parked=0;
 #ifndef HOME_TOSS      /* diagnostic, read by nothing: pays for the call */
     home_trace[9]=*(const u16 *)(RAMB+0x448a);

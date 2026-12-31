@@ -43,18 +43,29 @@ static const u32 p2[17] = { 1ul, 2ul, 4ul, 8ul, 0x10ul, 0x20ul, 0x40ul, 0x80ul, 
 /* vlc-2 layout (params byte 3 = 1): first level S, F arrays of 2^w bytes, F = 4 * len (len 1..15) or 64 + 4 * xb (w + xb <= 15) with S = g and the group of 2^xb two byte entries (symbol, 4 * len) at byte 4 * g of the table, after the first level
    and inside the head; row tables have no escape and S = 4 * row symbol (a multiple of 4 below 64). The same rules SH2ZAM's sh2z_vlc2_check states (the library function is not linked, 256 bytes of constants are all of it that the build takes). */
 #define NOK(f) (!((f) & 3u) && (f) >= 4u && (f) <= 60u)
+#ifdef MVT6_PAIR
+#define PAIR_L 0u
+#define LAYOUT 2u
+#else
+#define PAIR_L 1u
+#define LAYOUT 1u
+#endif
 static int chk_table(const u8 *t, u32 w, const u8 *end, int row)
 {
     u32 i;
     if (t + (2u << w) > end) return -1;
     for (i = 0; i < (1u << w); i++) {
+#ifdef MVT6_PAIR      /* layout 2: the pairs flag, symbol side by side */
+        u32 f = t[2u * i], s = t[2u * i + 1u];
+#else
         u32 s = t[i], f = t[(1u << w) + i];
+#endif
         if (row) { if (!NOK(f) || (s & 3u) || s > 60u) return -1; continue; }
         if (f < 64u) { if (!NOK(f)) return -1; }
         else {
             u32 xb = (f - 64u) >> 2, j; const u8 *p = t + 4u * s;
             if ((f & 3u) || xb < 1u || w + xb > 15u || p < t + (2u << w) || p + (2u << xb) > end) return -1;
-            for (j = 0; j < (1u << xb); j++) if (!NOK(p[2u * j + 1u])) return -1;
+            for (j = 0; j < (1u << xb); j++) if (!NOK(p[2u * j + PAIR_L])) return -1;
         }
     }
     return 0;
@@ -124,7 +135,7 @@ int mvt6_open(Mvt6 *m, const u8 *im, u8 *ram)
     if (im[0] != 'M' || im[1] != 'V' || im[2] != 'T' || im[3] != '6') return -1;
     dict_off = BE32(im + 16); seg_off = BE32(im + 20); nseg = BE32(im + 8); nd = BE32(im + 48); k = BE32(im + 52); wv = BE32(im + 56); tab = BE32(im + 32);
 #ifdef MVT6_VLC2
-    if ((wv >> 24) != 1u) return -1;      /* table layout 1 (vlc-2) only: mvt6_vlc2.py; an MVT6 layout 0 file has 0 here */
+    if ((wv >> 24) != LAYOUT) return -1;      /* table layout 1 (vlc-2) only: mvt6_vlc2.py; an MVT6 layout 0 file has 0 here */
     wv &= 0xffffffu;
 #else
     if (wv >> 24) return -1;
@@ -137,10 +148,17 @@ int mvt6_open(Mvt6 *m, const u8 *im, u8 *ram)
     m->lens = im + BE32(im + 24); m->grp = im + BE32(im + 28);
     m->t_hit = m->t_blank = m->t_absent = m->t_cross = 0; m->pg = 0; m->cart = 0; m->head_pages = (m->bits_off + 4095u) / 4096u;
     m->wr = p2[(wv >> 8) & 255u] - 1u; m->wd = p2[(wv >> 16) & 255u] - 1u; m->w1 = p2[wv & 255u] - 1u;
-    m->rowt = im + tab + BE32(im + 64); m->dictt = im + tab + BE32(im + 68); m->pairt = im + tab + BE32(im + 72);
+    m->rowt = im + tab + BE32(im + 64); m->dictt = im + tab + BE32(im + 68);
+#ifndef MVT6_LOW
+    m->pairt = im + tab + BE32(im + 72);
+#endif
     m->acl = im + tab + BE32(im + 76); m->map = im + tab + BE32(im + 80);
 #ifdef MVT6_VLC2
-    m->acl += 128; m->map += 256;         /* layout 1: the class table and the map are read through pointers to their middle (signed byte and word loads index them without a sign fix, the caller trick of SH2ZAM VLC2.md) */
+    m->acl += 128; m->map += 256;
+#ifdef MVT6_LOW
+    m->pairt = m->map;                    /* the pair blocks are counted from the map in the file, wherever a copy of the map stands */
+#endif
+            /* layout 1: the class table and the map are read through pointers to their middle (signed byte and word loads index them without a sign fix, the caller trick of SH2ZAM VLC2.md) */
 #endif
     m->lo = BE32(im + 88); m->hi = BE32(im + 92); (void)last;
     m->dict = p; for (i = 0; i < nd * 4u; i++) p[i] = im[dict_off + i]; p += 1024u;
@@ -181,6 +199,9 @@ static const u8 zero16[16] __attribute__((aligned(4)));
 #endif
 #ifndef MVT6_UNROLL
 #define MVT6_UNROLL 1
+#endif
+#if defined(MVT6_PAIR) && !defined(MVT6_V2ASM)
+#error "layout 2 (MVT6_PAIR) is read by mvt6_v2.S only: the C step of the library reads layout 1"
 #endif
 static void rows_v2(const Mvt6 *m, const u8 *sp, u8 *dst)
 {

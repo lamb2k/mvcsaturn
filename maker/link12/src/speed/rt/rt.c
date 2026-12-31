@@ -2767,6 +2767,8 @@ fl_done:      /* masked (crit_in): nobody sees the asked entries empty */
 u8 *mvc_romy(u32 a);
 /* lane e3b (RUNTIME 75): is the pointer of ROMPG one of a piece frame (a whole piece, the pointer stays right for the instructions that use it even when the vblank interrupt gives the frame back); one load of ROMPG decides, no second look at sat_romc */
 #define RF_IS_FRAME(pp) ((u32)(pp) - (u32)ROMD_BASE < (u32)ROMD_N * 4160u)
+/* Discs with the leaf (rfx_leaf.s, put in by the link step): mvc_rfx is then the short path in assembler, without the stack, and this function is called mvc_rfx_long and gets only what the leaf does not answer.
+   A change to the tests or their order below must be made in rfx_leaf.s too. */
 u8 *mvc_rfx(u32 a, u32 n)
 {
     u32 p = (a >> 12) & 0x3ffu, ti;

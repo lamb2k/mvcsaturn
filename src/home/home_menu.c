@@ -240,7 +240,7 @@ u32 menu_skip(void) { return state == WANTED; }      /* the attract mode goes st
  * game. *own: 0 not the menu's business, 1 the menu has the pads, 2 also: the game gets no interrupt. */
 u32 menu_tick(u32 raw, u32 seen, u32 good, u32 parked, u32 *own)
 {
-    const u32 attract = !HUMANS && (MODE16 == 0 || MODE16 == 8u || (MODE16 == 0x18u && state == WANTED));   /* m1e: 0x18 after EXIT TO MENU */
+    const u32 attract = !RAMB[0x4100] && (MODE16 == 0 || MODE16 == 8u || (MODE16 == 0x18u && state == WANTED));   /* m1e: 0x18 after EXIT TO MENU */
     u32 e[2] = {0, 0}, p;
     *own = state == OPENING || state == UP ? 2u : state != CLOSED;
     if ((MODE16 && state != WANTED) || !STEP4) title = 0; else if (LEFT > 0xb0u) title = 1;   /* m1e: a wanted menu also opens on the title of mode 0x18 (EXIT TO MENU) or after a demo fight ended by START (mode still 8) */

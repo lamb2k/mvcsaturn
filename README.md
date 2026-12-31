@@ -8,9 +8,9 @@ Marvel vs. Capcom: Clash of Super Heroes, Capcom's 1998 arcade fighter, running 
 
 *Cover mock-up for this fan project, not an official product. The artwork and logos belong to Capcom, Marvel and Sega.*
 
-**[Download the M13 test build](https://github.com/lamb2k/mvcsaturn/releases/tag/m13-test)** · [Report a bug](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml)
+**[Download the M14 test build](https://github.com/lamb2k/mvcsaturn/releases/tag/m14-test)** · [Report a bug](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml)
 
-- **New in M13.** The fire scene in the opening is drawn whole when the disc is slow. The character select usually appears in one go. The start is shorter when the disc is slow. A fault that could damage short pieces of the music is gone. When the disc is slow, the fight comes sooner after the helpers are chosen.
+- **New in M14.** In our models of a console, the same fights take about 6 to 10 percent less time than on M13. Two quick taps in the main menu both count. START during a demo fight opens the main menu.
 - **Since M11.** Onslaught’s full body appears in the second half of the fight. Two moves involving Morrigan no longer freeze the game. Character select has music again, and the announcer calls out your picks.
 - **What works.** Play through Arcade Mode to the credits, take on a friend in Versus or record an opponent in Practice. Pause during a fight to check either character’s moves.
 - **What you need.** A Saturn with a Fenrir and a 4 MB RAM cartridge, a Saturn with a SAROO, or a Saturn emulator with 4 MB expansion RAM enabled.
@@ -61,14 +61,14 @@ The general tools for porting CPS2 games to the Saturn live in their own repo,
 
 ## For developers
 
-The source and disc builder here are the state of the M13 test disc. See the [release notes](https://github.com/lamb2k/mvcsaturn/releases/tag/m13-test) for what is new.
+The source and disc builder here are the state of the M14 test disc. See the [release notes](https://github.com/lamb2k/mvcsaturn/releases/tag/m14-test) for what is new.
 
 | Folder | Contents |
 |---|---|
 | `src/runtime/` | loading, sprites and scroll layers, pads, sound driver |
 | `src/home/` | home menu, pause menu, practice, versus rules, options |
 | `src/tests/` | tests that run on a PC |
-| `maker/` | Windows disc builder for the M13 test disc |
+| `maker/` | Windows disc builder for the M14 test disc |
 | `linux/` | scripts that set up Ymir on CachyOS or Arch for the disc you made |
 | `saturn/` | headers, codecs, probes and tests for the Saturn side, from the original working tree |
 | `tools/` | capture, conversion, build and test tools that run on a PC |

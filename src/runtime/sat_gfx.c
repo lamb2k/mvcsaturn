@@ -334,7 +334,12 @@ static SatTcSlot tc_slots[TEX_SLOTS] __attribute__((section(".hwbss")));
 #define SAT_TC_HEADS 8192
 #endif
 static uint16_t tc_head[SAT_TC_HEADS] __attribute__((section(".hwbss")));
-static uint32_t tc_neg[8192] __attribute__((section(".lwbss")));
+#if MVC_TAB_LOW      /* stand-in for the room only: the proof for 1,024 entries is lane art's */
+#define TC_NEG_N 1024
+#else
+#define TC_NEG_N 8192
+#endif
+static uint32_t tc_neg[TC_NEG_N] __attribute__((section(".lwbss")));
 static u8 tile_buf[128] __attribute__((aligned(4), section(".hwbss")));
 extern void hrd_dec_asm(const u8 *blob, u8 *dst, const u32 *hd);
 
@@ -424,7 +429,7 @@ void sat_gfx_init(void)
 #ifdef SAT_LOADIND
     loadind_init(&v1, CRAM_SPR_BANK);
 #endif
-    sat_tc_init(&tc, (uint8_t *)(V1VRAM + TEX_BASE), 128, TEX_SLOTS, 0, tc_slots, tc_head, SAT_TC_HEADS, tc_neg, 8192, tile_fetch, tile_upload, 0);
+    sat_tc_init(&tc, (uint8_t *)(V1VRAM + TEX_BASE), 128, TEX_SLOTS, 0, tc_slots, tc_head, SAT_TC_HEADS, tc_neg, TC_NEG_N, tile_fetch, tile_upload, 0);
     tc.protect_prev = 1;
 #if SAT_SPK
     tc.hold_span = SAT_SPK_HOLD;
@@ -2000,6 +2005,29 @@ static int mv6_take(int slot)     /* the block of this slot, else a free one (-1
     return f;
 }
 #endif
+#if MVC_TAB_LOW      /* speed lane, off by default, with -DMVT6_PAIR -DMVT6_LOW in the decoder: the small tables of an open figure file (row, dictionary, class table, map: 1,920 to 2,428 bytes in one piece before the pair blocks) are copied to low RAM; the pair blocks stay in the cartridge.
+   A place belongs to the ready file whose table pointer stands on it: no list of owners, and a file that is dropped, refused or read again gives its place back with its state. No place free: the tables stay where they are. Loader and decoder are the same processor */
+#ifndef LT_N
+#define LT_N 11
+#endif
+#define LT_B 2432u
+#ifndef LT_SEC
+#define LT_SEC ".one_lw"
+#endif
+static u8 tab_low[LT_N][LT_B] __attribute__((section(".lwbss"), aligned(16)));
+static __attribute__((noinline, section(LT_SEC), optimize("Os"))) void tab_low_take(Chr *c)
+{
+    Mvt6 *m = &c->m6; const u32 *f = (const u32 *)m->rowt; u32 n = (u32)(m->map + 256 - m->rowt), k; u8 *d = tab_low[0]; const Chr *b;
+    if (n > LT_B) return;
+    for (; d < tab_low[LT_N]; d += LT_B) {
+        for (b = chr; b < chr + NCHR; b++) if (b->state == 2 && b->m6.rowt == d) break;
+        if (b < chr + NCHR) continue;
+        k = (u32)(d - m->rowt); m->rowt += k; m->dictt += k; m->acl += k; m->map += k;
+        do *(u32 *)(void *)d = *f++, d += 4; while ((n -= 4u) - 1u < LT_B);
+        return;
+    }
+}
+#endif
 /* region number (order of the codec lane's sets.json, the numbers chr_of_id gives) to the character index of the file MXnn.BIN (docs/notes/ART75.md) */
 static const u8 reg_ci[58] = { 11, 9, 13, 15, 10, 16, 14, 7, 12, 2, 6, 3, 5, 1, 4, 0, 8, 17, 21, 30, 31, 32, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
     33, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82 };   /* region 34: MX33 end of match common art (lane screens); 35 + id / 2: MX60 + id / 2, the quote art of the character with pick id `id` */   /* regions 15 to 18: MX00, MX08, MX17, MX21 (Chun-Li alternate delta), 19: MX30 fight common, 20: MX31 title common, 21: MX32 select and VS common, 22 + stage: MX40 + stage (stage objects) (lane artfit) */
@@ -2034,6 +2062,12 @@ static __attribute__((optimize("Os"))) void chr_close(void) { if (cj.open) { if 
 static void chr_close(void) { if (cj.open) { d_close(); cj.open = 0; } }
 #endif
 static void chr_abort(void) { chr_close(); if (cj.slot >= 0) { pool_release(2 + (u32)cj.slot); chr[cj.slot].state = 1; chr[cj.slot].got = 0; } cj.slot = -1; }
+#if MVC_FT_KEEP
+#ifndef SET_AT
+#define SET_AT ".one_lw"      /* one line of its own in the link, in front of 0x32b78 */
+#endif
+static __attribute__((noinline, section(SET_AT), optimize("Os"))) void cj_drop(u32 mode);
+#endif
 /* A ROM piece or code overlay load (the master asks, the slave does it between two draws) needs the one disc reader: the open stage file and character file are closed, not dropped, and each one
    opens again and seeks to the sector it had reached when its next piece is read (st_produce, chr_step). Nothing already read is lost and no file restarts. */
 #ifndef MVC_LONG_MORE
@@ -2043,6 +2077,22 @@ static void chr_abort(void) { chr_close(); if (cj.slot >= 0) { pool_release(2 + 
 #define LONG_QUIET 40u
 #define LONG_T LR(17)
 static void long_stop(void);
+#endif
+#if MVC_TUNE_FIRST      /* speed lane, off by default: a fight's streamed tune got no read as long as the game asked for one piece after the other (13 to 16 reads in a row on a slow drive: up to 130 fields of silence). Before a read of the game the tune has one piece first when less than MVC_TUNE_FIRST x 256 samples are left (262 a field; 40 = 39 fields). The first call only brings the driver's two words up to the clock: they stand still while others read */
+#ifndef TUNE_SEC
+#define TUNE_SEC ".art_nw"
+#endif
+extern volatile u32 sat_ld_hold_on, mvc_audio_sstat[32];
+static __attribute__((noinline, section(TUNE_SEC), optimize("Os"))) void tune_first(void)
+{
+    const volatile u32 *s = mvc_audio_sstat; MvcAudioDisc d;
+    if (SNAP_ST[0] != 8u || UNCACHED(sat_ovl_req) != 1u || UNCACHED(sat_ld_hold_on) || s[0] != 2u || s[22] < 9u) return;      /* the short tunes 03 and 05 are never refilled */
+    mvc_audio_service(&snd_disc, 0);
+    if ((int)(s[12] - s[13]) >= MVC_TUNE_FIRST * 256) return;
+    d = snd_disc; d.preempt = 0;      /* snd_preempt steps back while the game waits, and this runs only then: with it no read of the tune ever began (run t_s111) */
+    mvc_audio_service(&d, MVC_SVC_DISC | MVC_SVC_IDLE | MVC_SVC_SLAVEIDLE | MVC_SVC_FIGHT);
+    mvc_audio_release(&snd_disc);      /* to its end; the drive is free again */
+}
 #endif
 __attribute__((optimize("Os")))      /* rarely run (a wait or the opening of a file): built small, for the c0 gap */
 static int disc_suspend(void)
@@ -2059,6 +2109,9 @@ static int disc_suspend(void)
     if (cj.open) { chr_close(); DIAG(sat_gfxdbg.disc_suspends++); }
 #else
     if (cj.open) { d_close(); cj.open = 0; DIAG(sat_gfxdbg.disc_suspends++); }
+#endif
+#if MVC_TUNE_FIRST
+    tune_first();
 #endif
     return completed;
 }
@@ -2109,6 +2162,27 @@ bad:    cj.open = 3; chr_close(); return 1;      /* opened again at the same sec
     return 1;
 }
 #endif
+#if MVC_FT_KEEP      /* the file in work is closed: open it again at the sector it had reached. 0 = that failed */
+static __attribute__((noinline, section(SET_AT), optimize("Os"))) int chr_again(Chr *c)
+{
+        long r;
+        char name[9];
+        if (!LDAPI[0]) return 0;
+        chr_name(name, c->reg, CHR_ALTV);
+#if MVC_END_ART
+#if MVC_MAP_ART
+        cj_base = 0; r = c->reg >= REG_END0 ? box_open(name, 4, c->reg - (c->reg >= REG_MAP0 ? REG_MAP0 : REG_END0), &cj_base) : d_open(name, 4);
+#else
+        cj_base = 0; r = c->reg >= REG_END0 ? box_open(name, 4, c->reg - REG_END0, &cj_base) : d_open(name, 4);
+#endif
+#else
+        r = d_open(name, 4);
+#endif
+        if (r < 0x1000 || (u32)r / 2048u != cj.secs || d_seek((long)(cj.have + CJ_BASE)) < 0) { if (r >= 0) d_close(); chr_refuse(4); return 0; }
+        cj.open = 1; DIAG(sat_gfxdbg.disc_resumes++);
+        return 1;
+}
+#endif
 OPEN_ROOM static int chr_step(u32 slot)
 {
     Chr *c = &chr[slot];
@@ -2119,6 +2193,9 @@ OPEN_ROOM static int chr_step(u32 slot)
         && cj.have < cj.secs      /* all of it is in: nothing to seek for */
 #endif
         ) {     /* suspended for a ROM piece or overlay load: open the file again at the sector it had reached */
+#if MVC_FT_KEEP
+        if (!chr_again(c)) return 1;
+#else
         char name[9];
         if (!LDAPI[0]) return 0;
         chr_name(name, c->reg, CHR_ALTV);
@@ -2133,6 +2210,7 @@ OPEN_ROOM static int chr_step(u32 slot)
 #endif
         if (r < 0x1000 || (u32)r / 2048u != cj.secs || d_seek((long)(cj.have + CJ_BASE)) < 0) { if (r >= 0) d_close(); chr_refuse(4); return 1; }
         cj.open = 1; DIAG(sat_gfxdbg.disc_resumes++);
+#endif
     }
     if (cj.slot != (int)slot) {
         char name[9];
@@ -2229,6 +2307,9 @@ OPEN_ROOM static int chr_step(u32 slot)
         if (CHR_FMT6(c)) {
             if (CHR_TABP(c) == 0u && (c->blk < 0 || mv6_own[c->blk] != (u8)(slot + 1))) { chr_refuse(3); return 1; }
             if (mvt6_open(&c->m6, (const u8 *)POOLA((u32)c->head_ix), CHR_TABP(c) ? (u8 *)(POOLA((u32)c->head_ix) + 4096u * c->head_pages) : mv6_blk[c->blk]) < 0) { sat_gfxdbg.chr_fail++; ev_add(7, c->reg); pool_release(2 + slot); c->state = 4; return 1; }
+#if MVC_TAB_LOW
+            tab_low_take(c);
+#endif
             mvt6_set_pages(&c->m6, c->pg, (const u8 *)0x02400000u, c->head_pages);
             c->lo = c->m6.lo; c->hi = c->m6.hi; c->state = 2; sat_tc_forget_negative(&tc); sat_gfxdbg.chr_loaded++; ev_add(5, c->reg);
             return 1;
@@ -3297,16 +3378,47 @@ LONG_M void long_go(int ix, u32 n)
     cj.open = 2; snd_nwpoll();      /* the library starts the drive with the first poll */
 }
 /* one more block of the file in work: 1 = it is under way */
+#if MVC_FT_KEEP
+/* a background is wanted: a half read MX32 or MX30 (21, 19) is closed and goes on at its sector later, any other file starts again. MVC_FT_KEEP, lane art, off by default: so does a fighter's or helper's file when a fight begins, if its head is in (the page order is fixed then): 160 of 214 sectors of the fourth fighter were read twice */
+static __attribute__((noinline, section(SET_AT), optimize("Os"))) void cj_drop(u32 mode)
+{
+    const Chr *c = &chr[cj.slot];
+    if (
+        mode == 8u ? c->reg < LONG_REG && c->reg != REG_CV && cj.page > c->head_pages && !SNAP_AT :
+        mode < 8u && !((c->reg - REG_CF) & ~2u)) chr_close(); else chr_abort();
+}
+#endif
+#if MVC_FT_KEEP
+static int chr_again(Chr *c);
+#endif
+#if MVC_FT_KEEP      /* with cj_drop and chr_again in low RAM: ART's row is full */
+static __attribute__((noinline, section(SET_AT), optimize("Os"))) u32 long_more(void)
+#else
 LONG_M u32 long_more(void)
+#endif
 {
     Chr *c = &chr[cj.slot]; u32 n = long_n(); int ix;
-    if (cj.open != 1u || SNAP_ST[0] != 8u || c->reg >= LONG_REG || cj.page <= c->head_pages
+    if (
+#if MVC_FT_KEEP
+        cj.open > 1u || (!cj.open && (!pl.active || cj.have >= cj.secs))
+#else
+        cj.open != 1u
+#endif
+        || SNAP_ST[0] != 8u || c->reg >= LONG_REG || cj.page <= c->head_pages
 #if MVC_LONG_ALL
+#if MVC_FT_KEEP
+        || n < (pl.active ? 2u : 12u)      /* while the background is unpacked nobody else reads: the smallest rest too */
+#else
         || n < 12u
+#endif
 #else
         || n - 64u > 64u
 #endif
-        || long_shut() || (ix = long_run(n / 2u)) < 0) return 0;
+        || long_shut()
+#if MVC_FT_KEEP
+        || (!cj.open && !chr_again(c))
+#endif
+        || (ix = long_run(n / 2u)) < 0) return 0;
     c->pg[cj.page - c->head_pages] = pool_pg[ix];
     long_go(ix, 2u * LONG_PG(c));
     return 1;
@@ -3500,8 +3612,16 @@ static void disc_tick(u32 want, u32 mode, u32 stage)
 #endif
             ) {
             if (mode == 4u && chr[cj.slot].reg == REG_CV && cj.secs - cj.have <= 96u) { chr_step((u32)cj.slot); return; }
+#if MVC_FT_KEEP
+            cj_drop(mode); if (0)
+#else
 #if MVC_CV_KEEP      /* lane art, off by default: the art of the select screen that is half in is closed, not thrown away, when the title's or the select screen's background is wanted first: chr_step goes on from its sector. A player who chose quickly had MX32 read twice, up to 19 of its 24 commands for nothing (START on the still pages, qa1) */
+#if MVC_CF_KEEP      /* lane art, off by default: the common fight art (MX30) too: 140 of its 230 sectors were thrown away when the select screen began, 14 commands for nothing on a cold start. 19 or 21 */
+            if (mode < 8u && !((chr[cj.slot].reg - REG_CF) & ~2u)) chr_close(); else
+#else
             if (mode < 8u && chr[cj.slot].reg == REG_CV) chr_close(); else
+#endif
+#endif
 #endif
             chr_abort();
         }
@@ -3938,6 +4058,9 @@ static __attribute__((noinline, section(".keep_lw"), optimize("Os"))) u32 title_
     at_ph = 0; (void)at_want();
     if (SNAP_ST[0] || TITLE_OLD) title_again();
     at_t = (u16)(at_g - 1663u);
+#if MVC_TITLE_PLAN      /* lane art, off by default: START on an attract page: the first picture can still have the mode of the page (8). The page mark is gone by then, and the planner took it for a fight: the title art (MX31) and the art of the select screen (MX32), in or half in, were given back and read again (up to 292 sectors). 2: load_service takes mode 0 for it */
+    at_c = 2u;
+#endif
     return 0x100u;
 }
 #endif
@@ -3946,6 +4069,9 @@ static __attribute__((noinline, section(".hwtail"), optimize("Os"))) u32 at_want
     u32 t = *(volatile u8 *)((u32)&menu_title | 0x20000000u), w;
 #if MVC_TITLE_FIRST
     if (t == 2u) return title_wait();
+#if MVC_TITLE_PLAN == 2      /* a control that must fail: every picture passes for the title's */
+    w = at_want(); at_c = 2u; return w;
+#endif
     if (!SNAP_ST[0] && t) at_ph = 0;
     return at_want();
 #else
@@ -4571,6 +4697,9 @@ static __attribute__((noinline, optimize("Os"))) void early_poll(u32 late)      
 #define EARLY_POLL DRAW_POLL
 #define LATE_POLL() sat_ovl_poll()
 #endif
+#if MVC_BLACK_BARE
+static __attribute__((noinline, optimize("Os"))) void black_bare(volatile u8 *e) { volatile u8 *f = sat_v1_cmd(&v1) + SAT_V1_CMD_BYTES; const u32 *q = (const u32 *)SNAP_PAL; u32 n = 3072 / 2; if (f == e) return; do if (*q++) return; while (--n); *(volatile u32 *)f = 0x50000000u | ((u32)e & 0x7ffffu) >> 3; cmd_memo[v1.cur & 1u][0] = 0xffffffffu; }
+#endif
 #define LATE_SPIN 400000u      /* bound of the wait for the end of the handler (a handler is about 10 ms; this is far longer, it only guards against a handler that never returns) */
 static void late_wait(u32 n)
 {
@@ -4741,6 +4870,10 @@ static void draw(void)
     scroll_frame();
     SP_MARK(SPC_SCROLL); SP_LABEL(8);
     sat_v1_end(&v1, cmd);
+#if MVC_BLACK_BARE      /* lane art, own switch, off by default: the whole palette page is zero (a cut in the opening: the old figures on the black page for one frame, then an empty list). Nothing of the picture can be seen, but its figures stayed in the frame buffer, and the
+   next picture's colours can come before its sprites: more than SAT_V2G_CRAMQ of them are written at once, the sprites' first (Mega Man and Venom in Ryu's colours, 1 field, attract demo). So the list jumps over the game's sprites to the place where it ended: the end mark, or the menu that home_append puts there */
+    black_bare(cmd);
+#endif
 #ifdef MVC_HOME_LIVE
     cmd=home_append(&v1,cmd,k,cm);
 #endif

@@ -143,7 +143,7 @@ void match_reset(u32 kind, u32 stage)
 #ifdef HOME_SCORE
         score_clear();
 #endif
-        B(0x4101) = 0; B(0x3003) = 0; B(0x3403) = 0; B(0x3803) = 0; B(0x3c03) = 0;
+        W(0x4100) = 0; B(0x3003) = 0; B(0x3403) = 0; B(0x3803) = 0; B(0x3c03) = 0;
 #ifdef HOME_STATE
         B(0x32b0) = 0; B(0x36b0) = 0;   /* nobody plays, as after power on */
 #endif
@@ -225,12 +225,39 @@ static void text(const match_votes *m, unsigned players, unsigned stage)
     for (p = 0; p < 2; p++) if (m->vote[p] == MATCH_EXIT) foot = "EXIT: A YES  B NO";
     *put(t + 125, foot) = 0;
 }
+#ifdef HOME_STAGE_VOTE
+/* The stage page, one field. p: what was held, the A that does not count yet, the fields it does not count. Gives the stage, 255 for back, 16 more for confirmed.
+ * One player's A opens the page for both: what is held then has to be let go first, and the first A of the other player within 60 fields was meant for the item, not for the stage shown here. Own section: placed by the linker script in a gap. */
+#ifdef __sh__
+__attribute__((noinline, section(".stage_lw")))
+#endif
+static u32 stage_page(u32 *p, u32 held, u32 stage)
+{
+    u32 edge = held & ~p[0];
+    p[0] = held;
+    if (!p[2]) p[1] = 0; else p[2]--;
+    if (edge & p[1]) { edge ^= p[1]; p[1] = 0; }
+    edge |= edge >> 16;
+    if (edge & MK_B) return 255;
+    if (edge & MK_A) return stage + 16;
+    if (edge & MK_R) return stage == 8 ? 0 : stage + 1;
+    if (edge & MK_L) return stage ? stage - 1 : 8;
+    return stage;
+}
+#endif
 static void offer(void)
 {
     static match_votes m;
     const unsigned players = SAVED_HUMANS;
+#ifdef HOME_STAGE_VOTE
+    unsigned kind = 0, stage = 255, i;
+#else
     unsigned kind = 0, stage = 255, i, prev;
+#endif
     u32 raw = match_raw, seen = 1;
+#ifdef HOME_STAGE_VOTE
+    u32 page[3];
+#endif
     if (players != 3u && (B(0x4101) & players)) return;     /* one player and won: the ladder goes on */
     match_trace[0]++;
 #ifdef HOME_SCORE
@@ -264,14 +291,27 @@ static void offer(void)
 #endif
                 match_open = 2; match_trace[5]++; mode(0xc); return;
             }
-            stage = SAVED_STAGE < 9u ? SAVED_STAGE : 0; seen = 1; prev = 0xffff;
+            stage = SAVED_STAGE < 9u ? SAVED_STAGE : 0; seen = 1;
+#ifdef HOME_STAGE_VOTE
+            page[0] = ~raw; page[2] = 60;
+            page[1] = m.vote[0] != MATCH_STAGE ? MK_A : m.vote[1] != MATCH_STAGE ? MK_A << 16 : 0;
+#else
+            prev = 0xffff;
+#endif
         } else {
+#ifdef HOME_STAGE_VOTE
+            m.prev[0] = held[0]; m.prev[1] = held[1];
+            stage = stage_page(page, ~raw, stage);
+            if (stage == 255) m.vote[0] = m.vote[1] = 0;
+            else if (stage > 15u) { stage -= 16u; break; }
+#else
             unsigned any = held[0] | held[1], edge = any & ~prev;
             prev = any; m.prev[0] = held[0]; m.prev[1] = held[1];
             if (edge & MK_B) { stage = 255; m.vote[0] = m.vote[1] = 0; }
             else if (edge & MK_A) break;
             else if (edge & MK_R) stage = stage == 8 ? 0 : stage + 1;
             else if (edge & MK_L) stage = stage ? stage - 1 : 8;
+#endif
         }
     }
     match_reset(kind, stage);
@@ -353,13 +393,23 @@ void home_f_d003a(void) { const u32 t = menu_skip(); if (t) CALL(title_in); menu
  * them, +6, those of the update before, from which the game makes its new-press mark. While an update runs, or has been woken and not begun,
  * the words stay as it has them. A wait for the disc keeps all interrupts off: home_wait, called from that wait (sat_gfx_unstick), reads the pads there.
  * 0x4450 (starts, coins) is not queued, it only stays as it is while the update runs. */
+#ifdef HOME_KEYQ64
+#define KEYQ 64u
+#define PSAT __attribute__((section(".data.keyq")))      /* 128 bytes more: behind HOME's code, in its own room in front of its data (GAPMAP place 3) */
+#else
 #define KEYQ 32u
+#define PSAT
+#endif
 #define PADTEXT __attribute__((section(".padtext"), optimize("Os"))) 
 extern u32 home_in, home_out, sat_pad_raw; extern volatile u32 home_freeze;
 extern u32 keys_pads(u32); extern void tape_show(void);
 u16 home_held;                  /* interrupts held back in a row */
 volatile u16 mvc_upd;               /* updates that have ended, 16 bits (0x448a counts interrupts): written by mvc_home_tick only, starts at 0, never set back (a practice state does not hold it) */
-static struct pads { u32 was[3]; struct side { u16 last, cur; u8 n, h; u16 q[KEYQ]; } p[2]; u8 upd, k, hold; volatile u8 end; } ps;     /* end: updates that have ended (written by mvc_home_tick only); upd: end at the last pop; k: 1 when an update was under way or woken at that pop */
+static struct pads { u32 was[3]; struct side { u16 last, cur; u8 n, h; u16 q[KEYQ]; } p[2]; u8 upd, k, hold; volatile u8 end;
+#ifdef HOME_KEY_DROP
+    u8 fight;       /* the last update that ended was one of a fight (mvc_home_tick only) */
+#endif
+} ps PSAT;     /* end: updates that have ended (written by mvc_home_tick only); upd: end at the last pop; k: 1 when an update was under way or woken at that pop */
 PADTEXT void home_push(u32 raw)
 {
     static const u8 bit[11] = {9, 8, 10,
@@ -381,8 +431,13 @@ PADTEXT void home_push(u32 raw)
         w &= 0x77fu;
 #endif
         if (w != p->last) {
+#ifdef HOME_KEY_FOLD      /* full: the newest state is replaced, but its buttons and START stay in it until there is room, so no press goes; directions follow the pad (never left and right together) */
+            if (p->n == KEYQ) { p->n--; w |= p->last & 0x7f0u; }
+            p->last = w;
+#else
             p->last = w;
             if (p->n == KEYQ) p->n--;
+#endif
             p->q[(p->h + p->n++) & (KEYQ - 1u)] = w;
         }
         raw >>= 16;
@@ -399,7 +454,7 @@ PADTEXT void home_wait(void)
     home_poll();
     sat_pad_pl_vbl();               /* a poll that took the late read starts none; the timer that would start the next cannot come in a wait: start it here */
     home_in = sat_pad_raw; sat_pad_raw = home_out;
-    if (practice_on || match_open || home_freeze) return;
+    if (practice_on || match_open || home_freeze || !B(0x4100)) return;
     if (m == 8u) { if (keys_pads(r) != home_out) return; r = keys_pads(home_in); }
     else { if (m != 4u || r != home_out) return; r = home_in; }     /* something else has the pads: nothing is put in */
     home_push(home_out = r);
@@ -440,6 +495,28 @@ __attribute__((section(".padrow"), optimize("Os"), noinline)) void home_pass(voi
     }
     __asm__ volatile ("ldc %0,sr" : : "r"(sr) : "memory");
 }
+#ifdef HOME_KEY_DROP
+/* What still waits is thrown away and the pads' present state counts as held: the game's word and the one before it both become it, so nothing is a
+ * new press. When a fight has ended (mvc_home_tick, at the end of the update that left it; at = the mode word) and when the pause closes (home_boundary,
+ * at = KEYS_PAUSE; its interrupt has just queued the present state). Not in menus or the select: there the queue carries taps over the loads. */
+#define KEYS_PAUSE 0xffffffffu
+__attribute__((section(".key_end"), optimize("Os"), noinline)) void keys_end(u32 at)
+{
+    struct pads *s = &ps; struct side *p; u32 sr, k = 3; u16 *l;
+    if (at == 0x80004u) { s->fight = 1; return; }
+    if (!s->fight) return;
+    if (at != KEYS_PAUSE) s->fight = 0;
+    else if (practice_on) return;       /* a tape has its own words */
+    if (B(0xf9b0)) return;              /* a demo has the pads, and home_pads empties the queue */
+    __asm__ volatile ("stc sr,%0\n\tldc %1,sr" : "=&r"(sr) : "r"(0xf0) : "memory");
+    p = s->p; __asm__ ("" : "+r"(p));      /* one address for both sides */
+    p[0].n = p[1].n = 0; p[0].cur = p[0].last; p[1].cur = p[1].last;
+    pads_next();
+    l = (u16 *)(RAMB + 0x444c); __asm__ ("" : "+r"(l));     /* gcc takes RAMB for bytes and would copy bytes */
+    do { l[3] = *l; l++; } while (--k);
+    __asm__ volatile ("ldc %0,sr" : : "r"(sr) : "memory");
+}
+#endif
 #define HOLD_MAX 60u
 #else
 #define HOLD_MAX 10u
@@ -494,6 +571,9 @@ void mvc_home_tick(void)
     CALL(f_8f54);
     at = *(volatile u32 *)((u32)RAMB + 0x4104);
     if (at == 0x80004u) practice_tick();     /* the tape reads the words this update had, so before the count */
+#ifdef HOME_KEY_DROP
+    keys_end(at);
+#endif
     mvc_upd++;                               /* the picture code and rt.c (sel_picks) count game time by it */
     __asm__ volatile ("nop\n\tnop");         /* the size stays, so no HOME address moves */
     ps.end++;                                /* the only writer; home_pads lets the next pads in by it */

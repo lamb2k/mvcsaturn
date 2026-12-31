@@ -4,7 +4,7 @@ import sys,io,contextlib,os,struct,time,hashlib,numpy as np
 from pathlib import Path
 H=Path(__file__).resolve().parent;sys.dont_write_bytecode=True
 for p in(os.environ['MK_TOOLS']+'/codec',os.environ['MK_TOOLS']+'/gfx',str(H.parent)):sys.path.insert(0,p)
-import mvt6_extend as mx,isofile
+import mvt6_extend as mx,isofile,lay2
 def runs(c):
     c=sorted(c);r=[]
     for x in c:
@@ -18,7 +18,9 @@ def make(T,own,line):
     n,fid,s,cl,d,*q=line.split();q=dict(x.split('=') for x in q);t={c:own[c] if c in own else T[c].tobytes() for c in unruns(q['tiles'])};t.update({c:None for c in unruns(q.get('blank',''))})
     kw={} if s=='plain' else dict(compact=True,compact_tables=(int(cl),int(d)))
     with contextlib.redirect_stdout(io.StringIO()):y=mx.encode_checked(dict(sorted(t.items())),int(fid),int(cl),999,**kw)
-    return n,y+bytes(-len(y)%4096)
+    lay,short=lay2.setting();y=bytes(y)+bytes(-len(y)%4096)
+    if n[:-4] in short:y=bytes(mx.recode_payload_trial(y))      # every tile is checked in there
+    return n,(lay2.convert(y) if lay==2 else y)
 def prompt(T,text='PRESS START',first=0x16c57,letters=0x16800):      # six tiles that the arcade does not have: its own small letters, every line twice, 8 dots apart, 4 dots in
     a=np.zeros((16,96+16),np.uint8)
     for i,c in enumerate(text):

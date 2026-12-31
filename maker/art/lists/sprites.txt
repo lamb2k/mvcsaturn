@@ -1,0 +1,3 @@
+# table layout of the sprite files, and the files that are coded again the shortest way
+layout 2
+short MX00 MX01 MX02 MX03 MX05 MX06 MX07 MX09 MX12 MX13 MX15 MX31 MX66 MX70 MX73
