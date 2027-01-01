@@ -1,12 +1,10 @@
-# Make the M15 disc from your own ROM set
+# Make the M16 disc from your own ROM set
 
-This tool builds the M15 test disc for the Sega Saturn from your own arcade ROM set. It contains no ROM files, pictures,
+This tool builds the M16 test disc for the Sega Saturn from your own arcade ROM set. It contains no ROM files, pictures,
 sound or program code of the game, so you bring those. It does contain lists of numbers and names that describe the
 game, for example addresses in its program and how its sounds are played.
 
-**New in M15:** in our models of a console, the same fights take about 6 to 8 percent less time than on M14 with a
-SAROO's figures, and 3 to 6 percent less with a slow disc. Practice replays play back what you recorded, and the music
-should no longer jump at the start of a tune. More in the [notes on M15](../docs/M15_NOTES.md).
+**New in M16.** Hold player 1's Z button on the Versus rematch screen to see the fight report. [M16 notes](../docs/M16_NOTES.md) explain the numbers and known faults.
 
 If you have an older disc, please build it again.
 
@@ -33,7 +31,7 @@ Only use a ROM set and a boot ROM you're entitled to use. Please don't ask for t
    python make_disc.py --check --roms C:\roms --bios C:\bios\saturn.bin --compiler C:\files\joengine-2025.1.zip --mame C:\mame\mame.exe --out C:\mvcdisc
    ```
 
-3. Run the same line without `--check`. It took 42 minutes on our computer, and nobody has to be there.
+3. Run the same line without `--check`. An earlier build took 42 minutes on our computer, and nobody has to be there.
 4. At the end it compares every file with stored checksums. Only use the disc if it says **READY**. The disc is
    `art.cue`, `art.iso` and the `tracks` folder in your `--out` folder; keep them together.
 
@@ -42,11 +40,6 @@ The disc is made for optical drive emulators and Saturn emulators. Burning a CD-
 If it stops, it says why. Adding `--resume` goes on after a stop. `build.log` in the `--out` folder has the details.
 
 The finished disc contains the game and a piece of Sega's boot ROM. Please don't share it.
-
-## How it differs from our own M15 disc
-
-The game's files and all the music are the same, byte for byte. The loader at the start and the disc's header are
-different: they were written for this tool, so that it needs nothing from Sega's libraries.
 
 ## If the start takes long, or the screen shows stripes
 
@@ -85,24 +78,7 @@ After an error, switch the console off and on again. Closing the lid is not enou
 
 ## What was tested
 
-All emulator tests ran in Ymir, on a disc built with this version of the tool.
-
-- One full build on one Windows 11 computer, with the builder as a download and the same programs but older texts: every
-  checksum was right. It took 43 minutes and at most 3.4 GB of space.
-- We tested the Linux way with Wine 11 on Ubuntu, not on CachyOS itself. It made exactly the same disc and took 48
-  minutes.
-- One whole arcade game ran on the finished disc without a crash. The loader is the same as on M14, byte for byte. There it
-  started with three boot ROMs (1.01a US, 1.01 Japan, 1.00 Japan) and noticed damaged data for the cartridge, a damaged
-  `OPX.BIN` and a damaged `EE.BIN`.
-- We also tested the loader's reading on a PC against a model of a slow or faulty drive. It never waited forever: a
-  single read that failed ended with an error after 57 seconds at most.
-
-One tester ran M11 on a Saturn with a Fenrir: it starts and plays, at about half speed, with faults in the intro. The
-same tester also tried it on a Saturn with a SAROO. We don't know yet how this version runs on a real console. Our own
-checks were all made in the Ymir emulator or on a PC. With a SAROO, the loader leaves the memory timing of the SAROO
-alone. We tested that rule on a PC only.
-
-Not tested: other computers, and other versions of Windows, MAME or Python.
+We rebuilt the changed parts on Windows using saved inputs for the unchanged steps. We checked the files, the startup checksums and the disc layout. Earlier Windows and Linux build times are estimates for M16. We have not repeated a clean build on Linux or tested M16 on a physical Saturn.
 
 Tell us how it went in a [test report](https://github.com/lamb2k/mvcsaturn/issues/new?template=test-report.yml), please
 without ROMs, boot ROMs or disc images. [For testers](../docs/TESTING.md) says what to try.

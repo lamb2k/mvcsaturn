@@ -99,22 +99,6 @@ static FN void text_init(u16 bg)
         }
     V2R(0x20) = 1;
 }
-static const char names[23][8] = { "ID 0", "WARMACH", "CAP AM", "HULK", "WOLVER", "GAMBIT", "VENOM", "SPIDER", "ID 16", "RYU", "CAP COM", "CHUN LI", "JIN", "ZANGIEF", "STRIDER", "MORRIGN", "MEGAMAN", "BOSS", "VENOM 2", "HULK 2", "WARMCH2", "CHUN 2", "MORRIG2" };
-static FN int t_who(int row, int col, u32 id) { if (id < 46u && !(id & 1u)) return t_at(row, col, names[id >> 1]); return t_dec(row, t_at(row, col, "ID "), id); }
-static const char *what(u32 c)      /* only what is known: the numbers below say more */
-{
-    if (c == 0xe7) return "NO ROOM FOR A CODE GROUP.";
-    if (c == 0xe8) return "THE GAME WAITED TOO LONG FOR THE DISC.";
-    if (c == 0xe9 || c == 0xeb) return "A PIECE OF THE GAME DID NOT LOAD.";
-    if (c == 0xec) return "NO ROOM FOR GAME DATA.";
-    if (c == 0xdb) return "THE GAME STOOD STILL FOR TOO LONG.";
-    if (c == 0xdc) return "THE PICTURE STOOD STILL FOR TOO LONG.";
-    if (c >= 0xf0 && c < 0x100) return "PROCESSOR ERROR.";
-    return "INTERNAL ERROR.";
-}
-#if TELE_LINE
-static int t_slow(int row, int rows);
-#endif
 static FN void t_lists(void)
 {
     u32 i, n; int c;
@@ -153,15 +137,6 @@ static FN u32 drive(void)
     for (n = 0; !(CDR(8) & 1u); n++) if (n > 400000u) return 0xffffu;
     n = CDR(0x18); (void)CDR(0x1c); (void)CDR(0x20); (void)CDR(0x24);
     return n >> 8;
-}
-static FN void t_disc(u32 req, u32 g, u32 open, u32 runs, u32 slave)
-{
-    static const char st[11][10] = { "BUSY", "IDLE", "STOPPED", "READING", "SEEKING", "SCANNING", "LID OPEN", "NO DISC", "RETRYING", "ERROR", "FAILED" };
-    u32 d = drive(), q = 0; int c = t_at(19, 2, "DISC DRIVE ");
-    if (d == 0xffffu) t_at(19, c, "DOES NOT REPLY"); else { c = t_at(19, c, (d & 15u) < 11u && (d & 0x80u) == 0 ? st[d & 15u] : "UNKNOWN"); t_hex(19, c + 2, d, 2); }
-    if (req == 1u) { while (open >= 60u) { open -= 60u; q++; } c = t_hex(20, t_at(20, 2, "REQUEST "), g, 4); t_at(20, t_dec(20, t_at(20, c, " OPEN FOR "), q), " SECONDS"); }
-    else t_at(20, 2, "NO REQUEST OPEN");
-    t_at(21, 2, slave ? (runs ? "MASTER RUNS" : "MASTER DOES NOT ANSWER") : (runs ? "SLAVE RUNS" : "SLAVE DOES NOT ANSWER"));
 }
 #if TELE_CART
 /* ---- the cart test: the 692 pages of the graphics pool, empty at this moment, get their own address, then its complement, written past the cache and read back through it as the game reads; then zero again. The program's
@@ -229,16 +204,15 @@ __attribute__((noreturn)) void tele_fatal(u32 code, u32 detail, u32 pc)
     field(); field(); field();
     R16(0x25D00004u) = 0;            /* VDP1 starts no plot by itself */
     text_init(code >= 0xf0u && code < 0x100u ? 0x2c0bu : 0x000bu);
-    t_at(2, 2, "MVC SATURN STOPPED"); t_at(4, 2, what(code));
+    t_at(2, 2, "MVC SATURN STOPPED");
     c = t_hex(6, t_at(6, 2, "ERROR "), code, 4); c = t_hex(6, t_at(6, c, "  DETAIL "), detail, 8); t_at(6, c, slave ? "  SLAVE" : "  MASTER");
     c = t_hex(7, t_at(7, 2, "AT "), pc, 8);
     c = t_dec(8, t_at(8, 2, "MODE "), mode); c = t_dec(8, t_at(8, c, "  STAGE "), RAMU[0x4113]); t_dec(8, t_at(8, c, "  SECONDS "), UNC(tele.secs));
-    c = t_who(10, 2, RW(0x40b0u)) + 1; c = t_who(10, t_at(10, c, "AND "), RW(0x40b2u)) + 1;
-    c = t_who(11, t_at(11, 2, "VS "), RW(0x40b4u)) + 1; t_who(11, t_at(11, c, "AND "), RW(0x40b6u));
-#if TELE_CART
-    t_cart(18);
-#endif
-    t_lists(); t_disc(req, g, open, runs, slave);
+    for (n=0;n<4;n++) t_hex(10,2+5*n,RW(0x40b0+2*n),4);
+    t_lists();
+    c=t_hex(19,t_at(19,2,"DISC "),drive(),4);
+    t_hex(19,t_at(19,c," REQ "),req,2);
+    t_hex(20,2,g,4); t_dec(20,9,open); t_dec(20,22,runs);
     t_at(TELE_LINE ? 27 : 25, 2, "PLEASE TAKE A PHOTO OF THIS SCREEN.");
     hang();
 }
@@ -360,6 +334,7 @@ void tele_v1_end(void *v, volatile u8 *cmd)
     sat_v1_end(v, cmd);
 }
 #endif
+#include "meter.h"
 /* in place of sat_pad_tick: every real vblank */
 void tele_vblank(void)
 {
@@ -367,11 +342,12 @@ void tele_vblank(void)
     if (UNC(tele.stop)) { UNC(tele.pad0) = 1; hang(); }
     sat_pad_tick();
     if (UNC(sat_ovl_req) == 1u) tele.r_open++; else tele.r_open = 0;
-    watch();
+    if (TELE_WATCH) watch();
     { u32 n = 1; if (tele.w_edge) { n = tele.w_edge; tele.w_lost += n - 1u; tele.w_edge = 0; } tele.w_still = 0; tele.w_vb = 1; tele.fields += n;
 #if TELE_LINE
       count(n);
 #endif
+      measure(n);
       sec += n; while (sec >= 60u) { sec -= 60u; tele.secs++; } }
 }
 #if TELE_LINE

@@ -234,6 +234,7 @@ static void step(u32 p, u32 e)      /* e: Saturn pad bits, pressed now, of pad p
 /* After a fight's EXIT TO MENU: the menu comes up with the next title picture. */
 extern void f_a968(void);
 void menu_wanted(void) { if (!state) state = WANTED; f_a968(); }   /* m1j: the game's own attract clear (0x4100..0x413f), as its reset and title modes do */
+extern u32 title_go(void);
 u32 menu_skip(void) { return state == WANTED; }      /* the attract mode goes straight to its title (home_match.c) */
 
 /* Once per field. raw: what the game would get, seen: the pads of this field (good = 1), both active low. Returns the pads for the
@@ -255,7 +256,7 @@ u32 menu_tick(u32 raw, u32 seen, u32 good, u32 parked, u32 *own)
         if ((e[0] | e[1]) & 0x0800u) state = WANTED;       /* to the title first */
         if (state == WANTED && MODE16 == 0 && RAMB[0x2666] && !U(menu_title) && LEFT > 1u) LEFT = 1;   /* the picture that is up ends now, */
         if (state == WANTED && MODE16 == 8u && DEMO > 1u) DEMO = 1;                       /* or the demo fight */
-        if (state == WANTED && title && LEFT <= STANDS) { state = OPENING; at = P_MAIN; idle = armed = 0; *own = 2; }
+        if (state == WANTED && title && title_go()) { state = OPENING; at = P_MAIN; idle = armed = 0; *own = 2; }
         return raw | 0x08000800u;                        /* the game does not see START here */
     case OPENING:
         if (!parked) armed = 0; else if (++armed > 4u) { armed = 0; state = UP; show(); menu_trace[0]++; }

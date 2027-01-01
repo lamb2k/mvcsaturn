@@ -362,32 +362,40 @@ extern void f_cd8e4(void), f_1254(void), f_46ac(void), f_45fa(void); extern u32 
 /* What the pictures left out would have done, as the game's f_d0da2: its step words cleared, game mode 0 (the background file is chosen by it), the lists
  * emptied (f_1254: the fixed sprites; PARENTAL ADVISORY leaves its text there). Then the title waits, black, until its files are in: the menu holds
  * the game and with it all loading. In .hwtail: low RAM has no room. */
-__attribute__((noinline, section(".hwtail"), optimize("Os"))) void title_in(void)
+#define TITLESEC __attribute__((noinline, section(".hwtail"), optimize("Os")))
+#define TITLEPLACE __attribute__((noinline, section(".title_in"), optimize("Os")))      /* GAPMAP place 17: 0x06012f00, at most 0xfc */
+extern volatile u8 black; extern u32 art_at; extern void title_black(u32 whole);
+TITLEPLACE static void run(void (*f)(void)) { CALL(f); }      /* pays for title_field, title_go and title_art */
+TITLEPLACE void title_in(void)
 {
     u32 n = 300;
     menu_title = 2;
-    CALL(f_cd8e4);
+    run(f_cd8e4);
     W(0x4104) = 0; W(0x4106) = 0; W(0x4108) = 0; W(0x410a) = 0;
-    CALL(f_1254); CALL(f_46ac); CALL(f_45fa);
-    do { R->d[0] = 1; CALL(f_42c); } while (--n && !title_ready());
+    run(f_1254); run(f_46ac); run(f_45fa);
+    do { R->d[0] = 1; run(f_42c); } while (--n && !title_ready());
+    art_at = 0; black = 255; title_black(0);
 }
 /* From the end of title_in's wait to the first whole picture of the title the program sets its maps, registers and colours step by step with the layers on:
  * black until then, by the VDP2 colour offset (nothing else uses it; the crash page clears it itself). home_irq calls title_black once in each field. The first call is made here at once: the program then works for up to 7 fields in which home_irq does not come by.
  * It ends with BLACK_END, when the title or game mode 0 is left, or after 60 fields: black counts them down. One place sets and clears the registers. */
 #define BLACK_END (B(0x266a) == 4u && W(0x266e) <= 0xa6u)      /* title step 4, its countdown: the last wrong picture stands at 0xac, the first good one at 0xa9 (PASS-P.txt, m3v11-td1) */
-static volatile u8 black;
-__attribute__((noinline, section(".hometail"), optimize("Os"))) void title_black(void)
+volatile u8 black;
+__attribute__((noinline, section(".hometail"), optimize("Os"))) void title_black(u32 whole)
 {
     volatile u32 *const r = (volatile u32 *)0x25f80110u;
-    u32 k = black;
-    if (!k) return;
-    k--;
-    if (!menu_title || W(0x4104) || (BLACK_END)) k = 0;
+    u32 k = black - 1u;
+    if (!menu_title || W(0x4104) || (whole && (BLACK_END))) k = 0;
     black = k;
     r[1] = 0x01010101u; r[2] = 0x01010000u;     /* offset A: -255 for red, green and blue; offset B not used */
     r[0] = k ? 0x007f0000u : 0;                 /* the layers, the back screen and the sprites, or none */
 }
-void home_f_d003a(void) { const u32 t = menu_skip(); if (t) CALL(title_in); menu_title = 1; if (t) { black = 61; title_black(); } f_d003a(); menu_title = 0; }
+/* The picture under the cover has to have the title's common art (MX31; title_art, sat_gfx.c), which can come after title_in's 300 fields: the cover ends
+ * only when a picture BEGUN after that is on the screen (art_at: its serial; +1 may have been begun before), or the menu's own page (up), at the latest after 254 fields.
+ * Art that is in when the title begins costs nothing. title_field, home_unity.c, is called by home_irq once in each field. */
+extern u32 title_art(void);
+u32 art_at;
+void home_f_d003a(void) { const u32 t = menu_skip(); if (t) CALL(title_in); menu_title = 1; f_d003a(); menu_title = 0; }
 /* Between the pads and the game (rt.c iq_deliver calls home_pads before and after each game interrupt; PASS-P.txt). Every pad state that a real
  * field brings is queued once, in its order (home_push, from home_irq). Each game update is shown the next one: words 0x444c and 0x444e, and behind
  * them, +6, those of the update before, from which the game makes its new-press mark. While an update runs, or has been woken and not begun,

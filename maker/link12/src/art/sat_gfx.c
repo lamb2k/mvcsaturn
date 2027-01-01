@@ -4092,7 +4092,12 @@ static __attribute__((noinline, optimize("Os"), section(".blk_a"))) u32 super_ke
 #else
 #define SUPC_SEC ".blk_a"
 #endif
-static __attribute__((noinline, optimize("Os"), section(SUPC_SEC))) void super_colours(void) { u32 g, bank; for (g = 0; g < 4u; g++) if ((bank = spl[2].cram[g]) != 0xffu) pal_group((volatile u16 *)0x25F00000u, bank, &super_pal[g * 16]); }
+#if MVC_FAR_FOLLOW      /* lane art, off by default: super_keep puts the far layer back at its place of before the super in every picture, while the camera moves on: after a call high up the far wall's upper part stood behind window and floor to the end, and one of the bathers hung before the ceiling. The arcade's rule (MAME, stages 0, 5 and 8, the ones without the scene): it follows scroll 2, on 0 step for step, on 5 and 8 three quarters. Here because this runs right after super_keep, only when the stage stays, and before the cells and the scroll registers */
+#define FAR_FOLLOW() do { u32 s_ = sp_stage; int x_ = (short)SNAP_REG[8], y_ = (short)SNAP_REG[9], d_ = 32; if (s_ && s_ != 5u && s_ != 8u) break; if (s_) { x_ = 3 * x_ >> 2; y_ = 3 * y_ >> 2; d_ = s_ == 5u ? 64 : 56; } SNAP_REG[10] = (u16)(x_ + 32); SNAP_REG[11] = (u16)(y_ + d_); } while (0)
+#else
+#define FAR_FOLLOW() ((void)0)
+#endif
+static __attribute__((noinline, optimize("Os"), section(SUPC_SEC))) void super_colours(void) { u32 g, bank; FAR_FOLLOW(); for (g = 0; g < 4u; g++) if ((bank = spl[2].cram[g]) != 0xffu) pal_group((volatile u16 *)0x25F00000u, bank, &super_pal[g * 16]); }
 #else
 #define white_page() 0
 #endif
@@ -4150,16 +4155,23 @@ static __attribute__((noinline, section(".hwtail"), optimize("Os"))) u32 at_want
 #endif
 }
 #endif
+/* not 0 when the title's background is in and its common art has one of the states in ok (a bit for each) */
+__attribute__((noinline, section(".hwtail"), optimize("Os"))) static u32 title_cm(u32 ok)
+{
+    const volatile Chr *c = (const volatile Chr *)((u32)chr | 0x20000000u); u32 i, m = 0;
+    if (UNCACHED(sp_stage) == 0x100u) for (i = 0; i < NCHR; i++, c++) if (c->reg == REG_CM) m |= 1u << c->state;
+    return m & ok;
+}
+/* any CPU (lane home): 1 when the common art is in (2), or its read has failed (4). Not title_ready: its clock test holds only during title_in's wait; 5 = tables still being built */
+__attribute__((noinline, section(".hwtail"), optimize("Os"))) u32 title_art(void) { return title_cm(0x14u); }
 /* master: 1 when the title's background and its common art are in, or cannot come */
 __attribute__((noinline, section(".hwtail"), optimize("Os"))) u32 title_ready(void)
 {
-    const volatile Chr *c = (const volatile Chr *)((u32)chr | 0x20000000u); u32 i;
 #if !MVC_TITLE_AGAIN
     if (UNCACHED(sp_failed) == 0x100u) return 1;
 #endif
-    if (UNCACHED(sp_stage) != 0x100u || UNCACHED(title.last_tick) > 1663u) return 0;       /* the slave may not have seen the START yet */
-    for (i = 0; i < NCHR; i++, c++) if (c->reg == REG_CM && c->state >= 2u) return 1;
-    return 0;
+    if (UNCACHED(title.last_tick) > 1663u) return 0;       /* the slave may not have seen the START yet */
+    return title_cm(~3u);
 }
 COLD_LW static u32 want_of(u32 mode, u32 stage) {
 #if MVC_ATTRACT_ART

@@ -47,7 +47,7 @@ D_GFX='''-DMVC_CAD_PLOT_COST=1 -DMVC_OVL_IN_PLACE -USAT_GFX_YABA -DMVC_OVL_ASYNC
  -DMVC_SEL_CUT=1 -DMVC_AGE_WRAP=1 -DMVC_SEL_BACK=1 -DMVC_MUS_FIRST=0 -DMVC_CAD_LAX_MAX=16u
  -DMVC_RK_ARENA=1 -DMVC_KO_AHEAD=1 -DMVC_ST_TRUST=1 -DMVC_MAP_CLOCK=1 -DMVC_BOOT_SKIP=1 -DMVC_RESET_CUT=1 -DMVC_OFF_FIRST=1 -DMVC_CUT_LIST=1 -DMVC_CV_LATE=1 -DMVC_FIG_WHOLE=1 -DMVC_PAUSE_WHITE=1
  -DMVC_ANIM_AHEAD=1 -DMVC_LATE_FIGHT=1 -DMVC_LATE_WAIT=1 -DMVC_STAGE_CUT=1 -DMVC_POSE_CUT=1 -DMVC_GRAN_STEP=1 -DMVC_LOW_ROOM=1 -DMVC_STAGE_WAIT=1 -DMVC_STAGE_ROOM=1
- -DMVC_BAND_CUT=1 -DMVC_CUT_EARLY=1'''.split()+D_NEW['gfx'].split()
+ -DMVC_BAND_CUT=1 -DMVC_CUT_EARLY=1'''.split()+D_NEW['gfx'].split()+['-DMVC_FAR_FOLLOW=1']
 D_HOME='-DHOME_SCORE -DHOME_KEYS -DHOME_SEL_SOON -DHOME_STATE -DHOME_ADV_SKIP -DHOME_DEMO_START -DHOME_CART_GATE -DHOME_STAGE_KEEP -DHOME_LOOP_ASK -DHOME_LIST_CLEAR -DHOME_RESET_CUT -DHOME_STAGE_CUT -DHOME_CUT_EARLY'.split()+D_NEW['home'].split()
 D_TELE='-DTELE_WATCH=0 -DTELE_WORDS=0xc00 -DTELE_COPY=0x1400'.split()     # WAS: tele.o was changed by hand in one byte (12 to 20 KB copied at start) and its source was not kept; src/speed/tele/tele.c is its tele_c.c without the later pause mark
 # rt.o is placed by hand so that no other function moves: these functions go behind _mvc_rfx, then 28 free bytes; _obj_turn goes behind _gl_demand_table; the other free bytes stand where the code got shorter than M8's
@@ -80,7 +80,7 @@ CART_BASE=0x2400000;CODE_ZONE=(0x60000,0xd3000)
 MARKERS=[(0x387000,0x3a7000,0xe5),(0x3a7000,0x400000,0xe6)]   # code window; ROM frames and granule arena
 POOL_AT=0x5e000;DIR_AT=0x5f000;POOL=(0xd3,0x387-MUS_PAGE);STAGE_PAGES=53       # free pages for pictures, the page list, the directory page
 OLD_MX_PAGES=[0x45,0x52,0x67,0x65,0x74,0x49,0x69,0x6b,0x72,0x78,0x90,0x93,0x76,0x77,0x79]   # pages of the 15 fighter files of the base build (not M6's own sizes; M6 kept them)
-COPIED=[('tele',0xd3000,0x11c0),('blk_k',0xd41c0,0x1440),('sup',0xd5600,0xa00),('blk',0xd6000,0x800),('homeblk',0xd6800,0x1400),('padrow',0xd7e00,0xa8),('sm_rc',0xd7ea8,0x58)]          # link section, place in CART.BIN, room: copied to high RAM at start
+COPIED=[('title_in',0xd7f00,0xfc),('tele',0xd3000,0x11c0),('blk_k',0xd41c0,0x1440),('sup',0xd5600,0xa00),('blk',0xd6000,0x800),('homeblk',0xd6800,0x1400),('padrow',0xd7e00,0xa8),('sm_rc',0xd7ea8,0x58)]          # link section, place in CART.BIN, room: copied to high RAM at start
 SUMMED=[('homecart',0x5e580,0xa7c),('hometext',0x5fd84,0x278)];SUM_START=0x484d454e;PAGE=(0x386000,0x1000);EEROW=(0x690,0xdc)         # HOME's tables with a sum behind them
 
 # --- OVL.BIN
@@ -202,10 +202,15 @@ def home():          # HOME: all units as one text, so that the compiler sees ev
     A='-m2 -mb -ffixed-r14 -fno-strict-aliasing -ffreestanding -fno-builtin'.split()+T+['-ffunction-sections','-fdata-sections']
     run(GCC,*A,*D_HOME,'-c',H/'home_match.c','-o','match.o');run(GCC,*A,'-c',H/'probe_memory.c','-o','probe.o')
     if D_NEW['toss']:cc(H/'home_toss.c','toss',*X,'-fwhole-program','-DHOME_CART',*D_NEW['toss'].split())
-    run(GCC,'-m2','-mb','-nostartfiles','-nostdlib','-Wl,-r,--gc-sections',*['-Wl,-u,_'+k for k in ['toss_pre']*bool(D_NEW['toss'])+['home_pass']*('-DHOME_PAD_PASS' in D_HOME)+HOME_KEEP],*['toss.o']*bool(D_NEW['toss']),'unity.o','match.o','probe.o','-o','home.o')
+    run(GCC,'-m2','-mb','-nostartfiles','-nostdlib','-Wl,-r,--gc-sections','-Wl,-u,_title_go',*['-Wl,-u,_'+k for k in ['toss_pre']*bool(D_NEW['toss'])+['home_pass']*('-DHOME_PAD_PASS' in D_HOME)+HOME_KEEP],*['toss.o']*bool(D_NEW['toss']),'unity.o','match.o','probe.o','-o','home.o')
     cc(H/'home_menu.c','menu',*X)
 with cf.ThreadPoolExecutor(3) as ex:
     for f in[ex.submit(k) for k in(small,runtime,home)]:f.result()
+
+# Link the report to the existing VDP1 counters and controller sample.
+run(OBJCOPY,'--globalize-symbol=_v1','sat_gfx.o')
+run(OBJCOPY,'--globalize-symbol=_sample','home.o')
+run(OBJCOPY,'--redefine-sym','_meter_v1=_v1','--redefine-sym','_meter_sample=_sample','tele.o')
 
 def decoder_fits():
     L=[l.split() for l in (HERE/'../art/lists/sprites.txt').read_text().splitlines()];lay=next(int(l[1]) for l in L if l[:1]==['layout']);low='-DMVC_TAB_LOW=1' in D_GFX
@@ -236,6 +241,8 @@ SECTIONS {{
     .hometext {AT['hometext']:#x} : {{ {' '.join('*home.o(.text.home_'+k+')' for k in HOME_STUBS)} *home.o(.text.skip) *home.o(.menu_text) . = ALIGN(4); *sat_gfx.o(.sm_rb) }}
     .padrow {AT['padrow']:#x} : {{ *home.o(.padrow) *home.o(.padrow_d) . = ALIGN(4); }}
     .sm_rc {AT['sm_rc']:#x} : {{ *sat_gfx.o(.sm_rc) . = ALIGN(4); }}
+    .title_in 0x06012f00 : {{ *home.o(.title_in) . = ALIGN(4); }}
+    ASSERT(SIZEOF(.title_in) <= 0xfc, "title code does not fit")
     .muspage {AT['muspage']:#x} : {{ *sat_gfx.o(.muspage) . = ALIGN(4); *sat_gfx.o(.muspage_r) . = ALIGN(4); *mvc_audio.o(.muspage) . = ALIGN(4); *mvc_audio.o(.muspage_r) . = ALIGN(4); *home.o(.muspage) . = ALIGN(4); *home.o(.muspage_r) . = ALIGN(4); }}
     .blk_k {AT['blk_k']:#x} : {{ *sat_gfx.o(.blk_k) . = ALIGN(4); *rt.o(.blk_k) . = ALIGN(4); *mvc_audio.o(.blk_k) . = ALIGN(4); }}
     .eerow_a {AT['eerow_a']:#x} : {{ *sat_gfx.o(.eerow_a) . = ALIGN(4); }}

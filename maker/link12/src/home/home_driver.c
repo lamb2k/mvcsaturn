@@ -185,7 +185,7 @@ u8 *mvc_home_secret(u32 a,u32 n)
 extern u32 menu_tick(u32 raw,u32 seen,u32 good,u32 parked,u32 *own);
 extern void menu_dark(u32 on);
 extern volatile u8 *menu_draw(volatile u8 *vram,u32 base,volatile u8 *end,u32 count,u32 *memo);
-extern volatile u8 *menu_text(volatile u8 *vram,u32 base,volatile u8 *end,u32 count,u32 *memo,const char *rows,u32 down);
+extern volatile u8 *meter_menu(volatile u8 *vram,u32 base,volatile u8 *end,u32 count,u32 *memo,const char *rows,u32 down);
 #ifdef HOME_MENU_SND
 /* The arcade's select sounds in HOME's own pages: pad 0 or 1, ok 0 = cursor (0x31, P2 0x34; the arcade's f_d3f5a), 1 = confirm (0x32, 0x35; f_d3f68).
  * The game's own queue (0xffa7d8) is emptied by its interrupt handler (0xc54), which gets nothing while HOME holds the game, and it takes nothing
@@ -350,12 +350,35 @@ static int irq_gate(u32 queued)
 /* For rt.c: the low byte is how long a queued game interrupt may wait for a quiet pass, the top bit says: queue nothing. */
 u32 home_in = 0xffffffffu;      /* what the pads gave and what the game got at the last field (home_nested) */
 u32 home_out;
-extern void home_push(u32) __attribute__((weak)); extern void title_black(void);
+extern void home_push(u32) __attribute__((weak)); extern void title_black(u32 whole); extern u32 title_art(void); extern volatile u8 black; extern u32 art_at;
+/* pad.token goes on by one with every read of the pads: once in each field, by the vblank interrupt or, in a disc read with the interrupts off, by home_wait. So it counts what the player waits. */
+__attribute__((noinline, section(".hwtail"), optimize("Os"))) static void title_field(void)      /* see title_black, home_match.c */
+{
+    static u32 last;
+    volatile struct home_box *const b=(volatile struct home_box *)((u32)&box|0x20000000u);
+    u32 k=black,n=pad.token-last;
+    last+=n;
+    if (!k) return;
+    if (n>1u) black=k>n ? k-n+1u : 1u;      /* fields in which nobody came by count too */
+    if (!art_at && title_art()) art_at=sample.started+2u;
+    const u32 q=b->request;
+    title_black((art_at && (int)(sample.shown-art_at)>=0) || (q && b->done==q && b->result==MVC_PLOT_OK && sample.shown==b->started && sample.since));
+}
+/* For menu_tick, while the menu is wanted: the menu parks the game, and nothing is drawn again under it. So it opens when the art is in, at the latest 60 fields
+ * (not updates: these run slowly while the drive reads) after the title's countdown has reached 92, where it opened before.
+ * A long disc wait can leave a field uncounted: up to about 65 (ART). START pressed in a title whose countdown is at 92 or less already: at is old, the menu opens at once, as before. */
+__attribute__((externally_visible, noinline, section(".hwtail"), optimize("Os"))) u32 title_go(void)
+{
+    static u32 at;
+    const u32 now=pad.token;
+    if (*(volatile u16 *)(RAMB+0x266e)>92u) { at=now; return 0; }
+    return now-at>=60u || title_art();
+}
 int home_irq(u32 queued)
 {
     const u32 good=fresh;
     const int paused=irq_gate(queued);
-    title_black();      /* once in each field, also when the game gets no interrupt */
+    title_field();      /* once in each field, also when the game gets no interrupt */
 #ifdef MVC_HOME_REMATCH
     if (home_tape) {
         if (paused || queued>1u) return (int)0x8000007fu;   /* never force one into a running update, drop the vblank instead */
@@ -413,7 +436,7 @@ volatile u8 *home_append(SatVdp1 *v,volatile u8 *end,u32 count,u32 *memo)
     }
     if (!home_palette_free() || end!=v->vram+base+96+32*count) { verdict=MVC_PLOT_REFUSED; return end; }
     to=home_drawing && HV(menu) ? menu_draw(v->vram,base,end,count,memo) :
-        menu_text(v->vram,base,end,count,memo,home_drawing ? live.text.row[0] : (const char *)((u32)live.text.row[0]|0x20000000u),
+        meter_menu(v->vram,base,end,count,memo,home_drawing ? live.text.row[0] : (const char *)((u32)live.text.row[0]|0x20000000u),
                   home_drawing ? 0 : 48u);     /* the offer stands below the game's own WINS, MAX COMBO and BEST TIME lines */
     verdict=to==end ? MVC_PLOT_REFUSED : MVC_PLOT_OK;
     return to;
