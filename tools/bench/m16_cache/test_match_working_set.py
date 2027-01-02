@@ -2,7 +2,7 @@ import unittest
 
 from match_working_set import rebalance, restore_groups, working_set
 from sparse_replay import bank
-from stage_transfer import WORKING_SET, results
+from stage_transfer import COMBINED, WORKING_SET, results
 
 
 class WorkingSetTest(unittest.TestCase):
@@ -71,6 +71,16 @@ class WorkingSetTest(unittest.TestCase):
         raw = b"".join(f"{i} S read ROMG.BIN {a} {n} {2048*n} same ".encode()+s+b"\n"
                        for i, (a, n, s) in enumerate(WORKING_SET, 1))
         self.assertEqual(results(raw, 1, 3, layout="working"), [1, 2, 3])
-        for other in ("base", "recurring", "follow"):
+        for other in ("base", "recurring", "follow", "combined"):
             with self.assertRaises(ValueError):
                 results(raw, 1, 3, layout=other)
+
+    def test_combined_requires_all_three_new_ranges(self):
+        def check(parts):
+            raw = b"".join(f"{i} S read ROMG.BIN {a} {n} {2048*n} same ".encode()+s+b"\n"
+                           for i, (a, n, s) in enumerate(parts, 1))
+            return results(raw, 1, 3, layout="combined")
+        self.assertEqual(check(COMBINED), [1, 2, 3])
+        for i, old in enumerate(WORKING_SET):
+            with self.assertRaisesRegex(ValueError, "Wrong delivery"):
+                check(COMBINED[:i]+(old,)+COMBINED[i+1:])

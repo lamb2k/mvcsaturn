@@ -1188,6 +1188,50 @@ Of 6607 distinct address and size pairs from sample and fill logs, 3000 mapped d
 
 This is a retrospective fit. All nine inputs now inform placement. Match-start selection, executable delivery and performance are untested for this layout. The outgoing keys accounted for 1774 recorded request starts versus 554 incoming, counting both sample and fill logs. That can increase reader work. The unused space in the six-input plan is spent here and cannot also hold a program.
 
+##### Gameplay with the nine-input preload
+
+Use the smaller bank command with both `--working STOCK3948 STOCK23000 STOCK30200` and `--combine STOCK39600 STOCK45000 STOCK55000`. Keep `--six --batches`, the original three training inputs and the standard version 5 reader without borrowing. This rebuilds both key sets. The checker requires all three changed transfers (16, 35 and 7 sectors), the unchanged selection load and exact stage contents. The stage sum is `25941c9d`. The runs use the private slow-drive Ymir model with standard cartridge timings. They do not qualify hardware performance.
+
+| Input | ROMD commands, stock → nine | Fight fields | Fields after 1500 | Closed holds ≥30 | Held fields | Longest | Meter hitches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 193 → 4 | 9287 → 6310 | 5896 → 4004 | 67 → 14 | 3350 → 609 | 172 → 80 | 943 → 981 |
+| 45000 | 236 → 3 | 10229 → 6297 | 7125 → 4064 | 80 → 16 | 4349 → 660 | 139 → 68 | 907 → 899 |
+| 65000 | 31 → 5 | 5343 → 4985 | 3267 → 3219 | 14 → 5 | 552 → 215 | 63 → 65 | 728 → 756 |
+
+On 3948 the larger plan added a read before installation at update 149, sector 4900. Compared with six inputs the total changed by just three fight fields, while long holds increased from 11 to 14. Both later reads at 643 and 1403 still bypassed the packed reader. All 305 effects started with 981 late ticks. First music was at 814 fields.
+
+On 45000 the six-input bank needed 51 data commands and the nine-input bank needed three. The latter read sector 6116 at update 15, then 4348 and 4208 at 1424 and 2475 despite having their data. Music started at 812 fields. Of 296 effects the larger plan restored 422 against stock but lost 612, 350 and 553. The last two were different losses from the six-input test. Total late ticks rose from 983 to 1124. The meter peak on both trained inputs increased from 266 to 316 during updates 0–15. Time with neither drive active in matching ten-update windows still increased, 1030 → 1106 fields on 3948 and 818 → 877 on 45000. No extra missed tile fetches or stream underruns were observed on these two inputs. Neither tile identity nor audio parity follows from those counters.
+
+**65000 was held out.** Its 4001 pad values are from another disjoint stretch of the same recording. On the stock trace 38 of 1484 observed keys were outside the combined mapping, 37 of them absent from all preload lists. Four of the probe's five data commands followed installation and were for unlisted keys. They read sectors 6224, 4940, 4428 and 8092. Music started at 770 versus 962 fields. All 322 requested effects started, recovering 422, with no underruns and no extra missed tile fetches. Late ticks increased from 493 to 499, the worst meter reading increased from 266 to 316, and 116 quiet windows grew from 1287 to 1335 fields. This is a partial gain. The largest closed hold grew by two fields and the meter recorded more hitches.
+
+The inline caller at `0x060815f4` never ran on 65000. The checker reports this site as unexercised and requires zero dispatches to that site, zero recorded consumptions and no matching return address in either caller stream from step 1 through the terminal field at 4001. The streams contain 36034 and 6119 records. A missing or partial caller record fails the check. Other origins still require the existing inline validation.
+
+Across the three probes, programs occupied 619 of the 1484 fields in closed holds of at least 30 fields. Data reads occupied 108. The longest 45000 hold began at update 367 with 50 of 68 fields spent on program reads. On 3948 repeat program reads covered 45 of 80 fields at update 1259. All three probes shared a 65-field hold starting at update 15. These are overlaps. Some shorter gaps and time outside holds also include disc work.
+
+The combined report's `drive.opening_reuse` checks a specific eviction. At update 15 program 58 took cartridge slot 8 from 234. At 44 the program loader fetched 234 from OVL sector 1440 for eight sectors and replaced 89 in slot 11. At the first choice both slots were inactive and 89's slot state stayed unchanged across all 32 observed picker snapshots. All seven stock comparisons (3948, 23000, 30200, 39600, 45000, 55000 and 65000) and the three combined probes had this pattern. The reload overlapped 14 held fields in each stock run and 15 in each probe. Selecting slot 11 for 58 instead would leave the same groups resident after 44 with different addresses. That remains a hypothesis. Recheck live slot eligibility, active stacks, relocation and subsequent reads before attributing any savings.
+
+##### Checking effect losses
+
+`comparison.trial.missed_starts` joins each unstarted request to its last check, most recent slot loss and next matching whole-sector response. The response can belong to a later request. Neither reservation nor delivery proves that a voice started. On 45000 with six input histories, slot 2 changed from 611 to 172 on the first check of the third 611 at field 10586. Its next matching response came 12 fields after the last check. For 612 and 434 the corresponding gaps were 10 and 1. With nine histories the same 611 started on time. Responses for 612 and 350 followed the final checks by 7 and 12 fields. The request for 553 waited behind other sounds and left the queue at field 7984. The next matching response was much later, at 9763.
+
+##### Protecting 611 and 612 within the same 22 sectors
+
+For the nine-input plan only, compile `match_opening.c` with `M16_PIN_PAIR` and the original `TRIAL4_OPENING` ABI. Run the synthetic C test both ways. Add `--pin-pair` to the combined comparison. The SH-2 routine grows from 616 to 668 bytes. The first transfer's 1716 spare bytes hold the beginning of effect 612. The second transfer's spare space holds the final 487 bytes plus one zero. This keeps all six previous effects, including 329. Pin 612, 611 and 623 immediately above the 208448-byte ring. The original six-effect probe had a 216016-byte ring. Validate the three transfer checksums, the new slot addresses and the pinned addresses through every check and start. The emulator also compares both fragments against the delivered sound RAM before returning.
+
+Compare the **same nine-input data plan** with the original sound handling on the left and protected pair on the right. All times here are slow-drive model observations.
+
+| Input | Data reads | Fight fields | Fields after 1500 | Long holds | Held fields | Longest | First music | Late ticks | Missing starts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 45000 | 3 → 3 | 6297 → 6295 | 4064 → 4066 | 16 → 16 | 660 → 641 | 68 → 70 | 812 → 795 | 1124 → 1172 | 3 → 0 |
+| 3948 | 4 → 4 | 6310 → 6315 | 4004 → 4002 | 14 → 11 | 609 → 527 | 80 → 78 | 814 → 813 | 981 → 1052 | 0 → 0 |
+| 65000 | 5 → 5 | 4985 → 4968 | 3219 → 3203 | 5 → 6 | 215 → 244 | 65 → 63 | 770 → 771 | 499 → 512 | 0 → 0 |
+
+On 45000 the first two requests for 612 started on time. The first 350 and 553 recovered at 30 and 64 ticks late. They took 14 and 37 ticks on stock. The sum of late ticks only counts effects that started, so read it alongside missing starts.
+
+Across the three comparisons with stock, two of which influenced data placement, all 923 requested effects started on the probe versus 919 on stock. No music underruns or extra missed tile fetches appeared. Data reads fell from 460 to 12, long holds from 161 to 33, and fight fields from 24859 to 17578. After update 1500, fields fell from 16288 to 11271. The held-out input contributed only 64 of those later fields saved. Its longest hold remained 63 fields against stock.
+
+**Still experimental.** The meter remained active with 2578 → 2644 hitch increments and the same setup regression to 316 from 266. On ten-update windows with neither drive working, time grew from 3252 to 3451 fields. Late ticks totaled 2333 → 2736. Most drive commands that remain are outside ROMD. Keep addressing short gaps, program selection and sound timing. Check pixels, audible playback and the report screen separately before considering a physical test.
+
 ##### Removing one full-line copy
 
 This is a separate private slow-drive test with the six-input bank unchanged. Build the version 5 C reader with `M16_SPARSE_MAIN`, `M16_SPARSE_SHARED` and `M16_SPARSE_BORROW`. Add `M16_SPARSE_COUNT` only on the host. Use the same wide shared crossing adapter. Pass the counted library to the earlier `match_stalls.py` command and add `--borrow`. Set `M16_BORROW_LIB` to that library for tests. The SH-2 module grows from 1484 to 1516 bytes and the stage sum becomes `ff27a026`.

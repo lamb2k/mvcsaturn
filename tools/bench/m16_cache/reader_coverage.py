@@ -38,6 +38,27 @@ def consumed(dispatches, observed, *, allow_misses_only=False):
     return dict(counts)
 
 
+def inactive_inline(before, after, dispatches, observed):
+    """A separate negative control for a fight with no calls to the inline site."""
+    from sparse_trial import FILL, PIECE
+    require(not observed, "Unexpected inline consumption")
+    rows = dispatches.splitlines()[1:]
+    require(rows and all(len(r := line.split()) == 8 and r[2] in (b"hit", b"miss")
+                         and int(r[6]) != INLINE for line in rows), "Unexpected inline dispatch")
+    counts = []
+    for data, end in (before, after):
+        require(data and len(data) % 48 == 0, "Incomplete caller record")
+        previous = step = count = 0
+        for field, update, pc, _, _, _, _, ret, *_ in struct.iter_unpack("<12I", data):
+            require(previous <= field <= end and step <= update <= 4001 and (step or update == 1)
+                    and pc in (LONG, FILL, PIECE) and ret != INLINE, "Unexpected caller trace")
+            previous, step = field, update
+            count += 1
+        require(previous == end and step == 4001, "Missing terminal caller")
+        counts.append(count)
+    return dict(exercised=False, control_records=counts[0], trial_records=counts[1])
+
+
 def source(address, size, direct, packed, lineup, catalog):
     """A read split between the two stores cannot use either alone."""
     keys = set(range(address//64, (address+size+63)//64))

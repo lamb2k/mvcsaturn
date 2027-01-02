@@ -16,7 +16,7 @@ from granule_budget import packed_groups
 from granule_profile import checked_tables
 from match_reads import matched_trace
 from partner_preload import catalog, check_origin, compare_partner, verify
-from reader_coverage import audit, consumed
+from reader_coverage import audit, consumed, inactive_inline
 from recurring_fills import check_training
 from retain_trial import fight_window
 from slot_pressure import directory as program_table
@@ -169,6 +169,40 @@ def paired_windows(control, trial):
     return result
 
 
+def opening_reuse(raw, events):
+    """Check a possible earlier eviction of 89 instead of 234, on unchanged traces."""
+    # The picker numbers calls from 1. The drive report numbers updates from 0.
+    rows = []
+    for line in raw.splitlines():
+        row = line.split()
+        require(len(row) >= 28 and row[2] == b"pick", "Malformed picker log")
+        if 16 <= int(row[1]) <= 45:
+            rows.append(row)
+    require(len(rows)%2 == 0, "Incomplete opening picks")
+    picks = []
+    for entry, exit_row in zip(rows[::2], rows[1::2]):
+        require(entry[3] == b"0" and exit_row[3] == b"1" and entry[1:3] == exit_row[1:3]
+                and entry[4] == exit_row[4] and entry[16:28] == exit_row[16:28],
+                "Unpaired opening pick")
+        picks.append((int(entry[1])-1, int(entry[4]), int(exit_row[7]), entry[16:28]))
+    cart = [(j, u, g, s) for j, (u, g, s, _) in enumerate(picks) if 4 <= s < 12]
+    if [(u, g, s) for _, u, g, s in cart] != [(15, 95, 5), (15, 58, 8), (44, 234, 11)]:
+        return None
+    first, last = cart[1][0], cart[2][0]
+    at_risk = picks[first][3]
+    slots = [tuple(map(int, item.split(b":"))) for item in at_risk]
+    require(all(len(v) == 4 for v in slots), "Malformed slot state")
+    if (slots[8][0:2] != (234, 41512960) or slots[8][3] or
+            slots[11][0:2] != (89, 41562112) or slots[11][3] or
+            any(state[11] != at_risk[11] for _, _, _, state in picks[first:last+1])):
+        return None
+    reads = [e for e in events if e["update"] == 44 and e["group"] == 234]
+    if len(reads) != 1:
+        return None
+    return dict(trigger=58, preserve=234, alternate=89, trigger_update=15, reload_update=44,
+                snapshots=last-first+1, duration=reads[0]["duration"], held=reads[0]["held"])
+
+
 def drive_report(read, stream, files, table, *, spans=None):
     fields, _ = step_records(read("step.tsv"), 4000)
     log = list(stream)
@@ -219,8 +253,10 @@ def plan(romg, romd, readers):
 
 
 def check(before, after, logs, files, origin, romg, romd, profile, library, pack, table, *,
-          six=False, working=False, borrow=False):
+          six=False, working=False, borrow=False, combined=False, pin_pair=False):
+    require(not pin_pair or combined, "Pinned pair requires combined placement")
     require(not borrow or (working and six), "Borrow requires the six-input working set")
+    require(not combined or (working and six and not borrow), "Conflicting combined layout")
     before, a = scope(before, origin)
     after, b = scope(after, origin)
     check_lineup(before)
@@ -231,23 +267,33 @@ def check(before, after, logs, files, origin, romg, romd, profile, library, pack
     with logs[1].open(encoding="ascii") as log:
         if six:
             layout = "borrow" if borrow else "working" if working else "base"
-            transfer = delivery(after, log, six=mode, layout=layout)
+            if combined:
+                layout = "combined"
+            transfer = delivery(after, log, six=mode, layout=layout, pin_pair=pin_pair)
         else:
             transfer = delivery(after, log, extended=True, unused=mode == "unused", later=mode == "later")
     history, trained, stage, keys = profile
-    recorded = verify(romg, romd, trained, after, 4000, direct_histories=history)
+    recorded = verify(romg, romd, trained, after, 4000, direct_histories=None if combined else history,
+                      combined_stage=stage if combined else None)
     ownership = verify_ownership(after, 4000)
     # The recorder opens the consumption log only on the first hit.
     try:
         observed = after("inline106.tsv")
     except (FileNotFoundError, KeyError):
         observed = b""
-    inline = consumed(after("sparse85.tsv"), observed, allow_misses_only=True)
+    if combined and origin == 65000:
+        def callers(read):
+            fields, _ = step_records(read("step.tsv"), 4000)
+            return read("consumer84.bin"), fields[-1]
+        inline = inactive_inline(callers(before), callers(after), after("sparse85.tsv"), observed)
+    else:
+        inline = consumed(after("sparse85.tsv"), observed, allow_misses_only=True)
     bank = replay(after, 4000, romd, keys, packed_groups(romd, keys, pack), library,
                   wide=True, shared=True, verify_front=True, reserve_pages=21 if working else None,
                   borrow=borrow)
     demand = audit(after, catalog(romg)[0], stage, keys)
-    comparison = compare_partner(before, after, recorded, direct=True, origin=origin, borrow=borrow)
+    comparison = compare_partner(before, after, recorded, direct=True, origin=origin, borrow=borrow,
+                                 combined=combined)
     require(ownership["installed_update"] == comparison["calls"]["first_step"], "Reader activation")
     spans = []
     for label, read, log in zip(("control", "trial"), (before, after), logs, strict=True):
@@ -259,6 +305,8 @@ def check(before, after, logs, files, origin, romg, romd, profile, library, pack
         row["meter_peak"] = peak_window(read("visible.bin"), fields, row["meter"]["worst"])
         require(row["held_fields_30"] == disk["holds"]["held"], "Incomplete hold attribution")
         row["drive"] = disk
+        if combined:
+            disk["opening_reuse"] = opening_reuse(read("pick.tsv"), disk["programs"])
     comparison["paired_windows"] = paired_windows(*spans)
     return dict(comparison=comparison, boundaries=[a, b], opening=transfer, effect_611=mode,
                 starts=starts(baseline, trial), stage=recorded, ownership=ownership, inline=inline,
@@ -272,22 +320,28 @@ def main():
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("--origin", type=int, required=True,
-                        choices=(3948, 23000, 30200, 39600, 45000, 55000))
+                        choices=(3948, 23000, 30200, 39600, 45000, 55000, 65000))
     parser.add_argument("--logs", type=Path, nargs=2, required=True)
     parser.add_argument("--six", action="store_true", help="verify the six-effect opening instead")
+    parser.add_argument("--pin-pair", action="store_true", help="check protected 611 and split 612")
     parser.add_argument("--batches", action="store_true", help="verify larger fighter sound reads with --six")
-    parser.add_argument("--borrow", action="store_true", help="check the borrowed-line reader and DLL")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--borrow", action="store_true", help="check the borrowed-line reader and DLL")
+    mode.add_argument("--combine", type=Path, nargs=3, metavar=("STOCK39600", "STOCK45000", "STOCK55000"),
+                      help="add three stock inputs and exchange direct and compressed keys")
     parser.add_argument("--working", type=Path, nargs=3, metavar=("DIR3948", "DIR23000", "DIR30200"),
                         help="rebuild the measured six-input bank with --six --batches")
     parser.add_argument("--train", type=Path, nargs=3, required=True,
                         metavar=("DIR35000", "DIR8240", "DIR17100"))
     args = parser.parse_args()
+    if args.pin_pair and not args.combine:
+        parser.error("--pin-pair requires --combine")
     if args.batches and not args.six:
         parser.error("--batches requires --six")
     if args.working and not args.batches:
         parser.error("--working requires --batches")
-    if args.borrow and not args.working:
-        parser.error("--borrow requires --working")
+    if (args.borrow or args.combine) and not args.working:
+        parser.error("--borrow and --combine each require --working")
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"maker/data"))
     from romd_blk import pack
     def reader(path):
@@ -302,7 +356,9 @@ def main():
         table = program_table(get("OVL.BIN"))
         if args.six:
             from match_sound import verify_source
-            verify_source(get)
+            from sound_plan import metadata
+            clips = metadata(get("SNDTAB.BIN"))[0]
+            verify_source(get, pin_pair=args.pin_pair)
         if args.batches:
             import match_batches
             source = match_batches.sources(get)
@@ -318,14 +374,31 @@ def main():
             service = match_batches.check(trial, source, drive)
     training = [reader(p) for p in args.train]
     profile = plan(romg, romd, training)
-    if args.working:
+    if args.combine:
+        from match_working_set import combined_layout
+        stock = [reader(p) for p in args.working+args.combine]
+        stage, keys, _, fit = combined_layout(romg, romd, profile, stock, pack)
+        require(len(keys) == 2283 and fit["after"] == 83948 and fit["swaps"] == 84,
+                "Unexpected combined placement")
+        profile = (*profile[:2], stage, keys)
+    elif args.working:
         from match_working_set import expand
         old, keys = expand(romg, profile, [reader(p) for p in args.working])
         require(old == profile[-1] and len(keys) == 1927, "Unexpected working set")
         profile = (*profile[:-1], keys)
     result = check(reader(args.before), reader(args.after), args.logs, files, args.origin,
                    romg, romd, profile, args.library.resolve(), pack, table,
-                   six=args.six, working=bool(args.working), borrow=args.borrow)
+                   six=args.six, working=bool(args.working), borrow=args.borrow, combined=bool(args.combine),
+                   pin_pair=args.pin_pair)
+    if args.six:
+        from match_sound import missed_starts
+        for label, path in (("control", args.before), ("trial", args.after)):
+            read, _ = scope(reader(path), args.origin)
+            fields, _ = step_records(read("step.tsv"), 4000)
+            result["comparison"][label]["missed_starts"] = missed_starts(
+                read, effects(read, 4000), clips, fields[-1])
+    if args.combine:
+        result["fit"] = fit
     if args.batches:
         result["batches"] = service
     print(json.dumps(result, indent=2))

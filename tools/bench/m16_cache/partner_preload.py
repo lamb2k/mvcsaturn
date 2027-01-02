@@ -132,7 +132,8 @@ def loader_sum(raw):
     return f"{value:016x}".encode()
 
 
-def verify(romg, romd, trained, read, last, *, gaps=False, direct_histories=None, mixed=False):
+def verify(romg, romd, trained, read, last, *, gaps=False, direct_histories=None, mixed=False,
+           combined_stage=None):
     """Validate the runtime selection, registration and checked return addresses."""
     from granule_budget import unit
     from granule_report import opening, check_reads
@@ -143,7 +144,10 @@ def verify(romg, romd, trained, read, last, *, gaps=False, direct_histories=None
     require(len(opening_ram) == 65536 and opening_ram[0x4113] == 3 and
             struct.unpack_from(">4H", opening_ram, 0x40b0) == (18, 36, 38, 40), "Wrong matchup")
     require(not mixed or direct_histories is not None, "Mixed placement needs training")
-    if direct_histories is not None:
+    if combined_stage is not None:
+        require(not (gaps or mixed or direct_histories is not None), "Conflicting combined layout")
+        keys = combined_stage
+    elif direct_histories is not None:
         from dual_partner import direct
         require(not gaps, "Incompatible plans")
         keys, _ = direct(romg, romd, trained, direct_histories, mixed=mixed)
@@ -155,6 +159,9 @@ def verify(romg, romd, trained, read, last, *, gaps=False, direct_histories=None
     require(loader_sum(raw) == b"d4cc290ff0356fcd", "Wrong original table")
     struct.pack_into(">484H", raw, 8, *keys)
     raw[1024:32000] = b"".join(unit(romd, k) for k in keys)
+    if combined_stage is not None:
+        from stage_transfer import COMBINED
+        require(loader_sum(raw) == COMBINED[0][2], "Unexpected combined stage")
     _, check = opening(read, fields[0])
     require(check == loader_sum(raw), "Different fight table")
     frame, step, total, verified, lost, wrong, pages = map(int, read("map68.tsv").split())
@@ -174,6 +181,7 @@ PADS = {
     39600: "076bc37d03960834b7991c7d64ae1dec04cefadc06e3cd1fc1bbd24366d6dc2a",
     45000: "473e27b63df3a66bd72f9a61e3ea1f3aabd3ed54d01a41c3364d10bb3347777b",
     55000: "2a60b3bbe26674df6492ab2c54f5dca86f2cd7f85477ba3932e335af547a8a3e",
+    65000: "340d02db5fb0243bf59d6c102e27d286576987bb6b4a2c2e47644a5886d9b7b0",
 }
 
 
@@ -185,7 +193,7 @@ def check_origin(rows, origin):
 
 
 def compare_partner(before, after, recorded, *, direct=False, mixed=False, origin=3948,
-                    opening_plan=None, borrow=False):
+                    opening_plan=None, borrow=False, combined=False):
     """Check a stage intervention at update zero separately from reader-only timing."""
     from compare import GAME, measure, picture_changes
     from effect_delays import changes, effects
@@ -232,7 +240,14 @@ def compare_partner(before, after, recorded, *, direct=False, mixed=False, origi
     first = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), None)
     calls = returns(after("sparse85.tsv"), 4000, helpers=True, split=after("split88.tsv"))
     require(not (direct and mixed), "Conflicting placements")
-    if mixed or origin != 3948:
+    if combined:
+        from dual_partner import verify_ownership
+        from stage_transfer import COMBINED
+        require(direct and not borrow and recorded["checksum"] == COMBINED[0][2].decode(),
+                "Different combined placement")
+        calls["ownership"] = verify_ownership(after, 4000)
+        require(calls["first_step"] == calls["ownership"]["installed_update"], "Bad reader start")
+    elif mixed or origin != 3948:
         # Combined stage/reader diagnostics. Different moves can trigger the
         # first eligible request at different times. Verify the input, stage
         # and actual installation independently of the update-279 experiment.

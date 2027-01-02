@@ -42,13 +42,20 @@ static void unpublished(void)
 
 static void COPY(U addr, const B *source, U n)
 {
+#ifdef M16_PIN_PAIR
+    static const U offsets[] = {0, 210652, 208448, 9304, 210164, 216016, 20856};
+    static const U sizes[] = {9304, 5364, 1716, 11552, 488, 2096, 13494};
+    static const U src[] = {0, 9304, 14668, 0, 13648, 11552, 0};
+#else
     static const U offsets[] = {0, 14668, 216016, 26220};
     static const U sizes[] = {14668, 11552, 2096, 13494};
+    static const U src[] = {0, 0, 11552, 0};
+#endif
     unpublished();
-    assert(copies < 4 && addr == BASE + offsets[copies] && n == sizes[copies]);
-    assert(addr+n <= sizeof(scsp) && source == piece+(copies == 2 ? 11552 : 0));
+    assert(copies < sizeof(src)/sizeof(src[0]) && addr == BASE + offsets[copies] && n == sizes[copies]);
+    assert(addr+n <= sizeof(scsp) && source == piece+src[copies]);
     memcpy(scsp+addr, source, n);
-    if (fail == 9 && copies == 3) ++LOCAL_SEQ;
+    if (fail == 9 && copies+1 == sizeof(src)/sizeof(src[0])) ++LOCAL_SEQ;
     ++copies;
 }
 
@@ -65,8 +72,13 @@ static void init(void)
 
 int main(void)
 {
+#ifdef M16_PIN_PAIR
+    static const U clips[] = {481, 422, 301, 329, 611, 612};
+    static const U sizes[] = {4316, 4988, 11552, 13494};
+#else
     static const U clips[] = {481, 422, 611, 301, 329};
     static const U sizes[] = {4316, 4988, 5364, 11552, 13494};
+#endif
     U i, pos = 0;
     for (fail = 1; fail <= 9; ++fail) {
         init();
@@ -74,7 +86,7 @@ int main(void)
         unpublished();
     }
     fail = 0;
-    for (i = 0; i < 15; ++i) {
+    for (i = 0; i < 10+sizeof(clips)/sizeof(clips[0]); ++i) {
         init();
         switch (i) {
         case 0: ++CAP; break;
@@ -92,17 +104,29 @@ int main(void)
         assert(!match_opening() && stage == 1 && !opens);
     }
     init();
-    assert(match_opening() && reads == 3 && copies == 4 && closes == 1);
-    for (i = 0; i < 5; ++i) {
+    assert(match_opening() && reads == 3 && closes == 1);
+    for (i = 0; i < sizeof(sizes)/sizeof(sizes[0]); ++i) {
         assert(slots[i].clip == clips[i] && slots[i].size == sizes[i]);
         assert(ADDRESS[clips[i]] == BASE+pos && slots[i].addr == BASE+pos);
         pos += sizes[i];
     }
-    assert(NEXT == pos && pos == 39714 && CAP == 216016 && !slots[5].size);
+#ifdef M16_PIN_PAIR
+    assert(copies == 7 && NEXT == pos && pos == 34350 && CAP == 208448 && !slots[4].size);
+    assert(ADDRESS[612] == BASE+CAP && ADDRESS[611] == ADDRESS[612]+2204);
+    assert(ADDRESS[623] == ADDRESS[611]+5364 && ADDRESS[623]+2096 == sizeof(scsp));
+#else
+    assert(copies == 4 && NEXT == pos && pos == 39714 && CAP == 216016 && !slots[5].size);
     assert(ADDRESS[623] == BASE+CAP && ADDRESS[623]+2096 == sizeof(scsp));
+#endif
     for (i = 0; i < sizeof(scsp); ++i) {
+#ifdef M16_PIN_PAIR
+        U expected = i < BASE ? 0 : i < BASE+9304 ? 1 : i < BASE+20856 ? 2 :
+                     i < BASE+NEXT ? 3 : i < ADDRESS[612] ? 0 : i < ADDRESS[612]+1716 ? 1 :
+                     i < ADDRESS[611] ? 2 : i < ADDRESS[623] ? 1 : 2;
+#else
         U expected = i < BASE ? 0 : i < BASE+14668 ? 1 : i < BASE+26220 ? 2 :
                      i < BASE+NEXT ? 3 : i < ADDRESS[623] ? 0 : 2;
+#endif
         assert(scsp[i] == expected);
     }
     return 0;

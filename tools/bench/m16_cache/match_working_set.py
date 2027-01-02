@@ -248,8 +248,8 @@ def rebalance(romd, tables, resident, chosen, histories, pack, reserve=21):
                                      moved_in=sum(counts[k] for k in stage-set(tables[-1])))
 
 
-def combined(romg, romd, profile, stock, pack, library):
-    """Retrospective fit only. All nine histories influence selection."""
+def combined_layout(romg, romd, profile, stock, pack):
+    """Select both tables from nine histories without any probe inputs."""
     from partner_preload import catalog
     base, _, stage, old = profile
     tables = checked_tables(romg, (991, 194, 458)) + [stage]
@@ -264,12 +264,18 @@ def combined(romg, romd, profile, stock, pack, library):
     missing = [len(h[0]-set().union(*tables)-initial) for h in histories[6:]]
     chosen = working_set(tables, old, histories)
     new_stage, selected, report = rebalance(romd, tables, resident, chosen, histories, pack)
+    return new_stage, selected, histories, dict(initial_missing=missing, **report)
+
+
+def combined(romg, romd, profile, stock, pack, library):
+    """Retrospective fit only. All nine histories influence selection."""
+    new_stage, selected, histories, report = combined_layout(romg, romd, profile, stock, pack)
     pages, _ = bank(packed_groups(romd, selected, pack), "shared", reserve_pages=21)
     reader = Reader(library, pages)
     for k in range(65536):
         check(reader, romd, selected, k*64, 64, 0)
     require(reader.get(min(selected)*64, 1, 1) is None, "IRQ admitted")
-    updated = [*tables[:-1], new_stage]
+    updated = checked_tables(romg, (991, 194, 458)) + [new_stage]
     mapped = set().union(*updated)
     require(all(h[0] <= mapped | selected for h in histories), "Missing observed key")
     locations = {k: (i, j) for i, table in enumerate(updated) for j, k in enumerate(table)}
@@ -283,7 +289,7 @@ def combined(romg, romd, profile, stock, pack, library):
                 continue
         require(check(reader, romd, selected, address, size, 0), "Missing range in packed bank")
         fallback += 1
-    return dict(initial_missing=missing, ranges=len(ranges), packed_ranges=fallback, **report)
+    return dict(ranges=len(ranges), packed_ranges=fallback, **report)
 
 
 def main():

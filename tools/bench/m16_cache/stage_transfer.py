@@ -14,8 +14,10 @@ RECURRING = (SLICES[0], (896, 35, b"4539964703c4e17f"), (931, 7, b"8e028da347706
 FOLLOW = (SLICES[0], (896, 35, b"52cb1468fa2e7e4d"), (931, 7, b"cac957a4372ab340"))
 WORKING_SET = (SLICES[0], (896, 35, b"1b2306a640568230"), (931, 7, b"ba4a60d3a01ce1b2"))
 BORROW = (SLICES[0], (896, 35, b"f8f817409cc2f77a"), WORKING_SET[2])
+COMBINED = ((880, 16, b"94942545bea8f603"), (896, 35, b"c50f4883b2b91ec7"),
+            (931, 7, b"954b2b87d1539094"))
 LAYOUTS = {"base": SLICES, "recurring": RECURRING, "follow": FOLLOW, "working": WORKING_SET,
-           "borrow": BORROW}
+           "borrow": BORROW, "combined": COMBINED}
 
 
 def results(raw, start, stop, *, layout="base"):
@@ -134,7 +136,8 @@ def opening_transfer(read, records, close, fields, extended=False, unused=False,
 
 
 def report(read, drive, *, opening=False, extended=False, unused=False, layout="base", later=False,
-           six=None):
+           six=None, pin_pair=False):
+    require(not pin_pair or (six is not None and layout == "combined"), "Different pin experiment")
     require(not unused or extended, "Unused effect check requires extended plan")
     require(not later or (extended and not unused), "Later check requires extended plan")
     require(layout in LAYOUTS and (layout == "base" or not (opening or extended)), "Different experiment")
@@ -160,8 +163,9 @@ def report(read, drive, *, opening=False, extended=False, unused=False, layout="
              if opening or extended else None)
     if six is not None:
         from match_sound import transfer
-        require(sound is None and layout in ("base", "working", "borrow"), "Conflicting opening plans")
-        sound = transfer(read, records, stop, fields, six)
+        require(sound is None and layout in ("base", "working", "borrow", "combined"),
+                "Conflicting opening plans")
+        sound = transfer(read, records, stop, fields, six, pin_pair=pin_pair)
     snapshot = sound["returned"] if sound else stop
     result = dict(start=start, seek=int(cmd[0]), reads=times, returned=stop,
                   drive_end=int(cmd[14]), extra_sectors=advanced-58,

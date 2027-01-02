@@ -2,10 +2,28 @@ import struct
 import unittest
 
 from match_stalls import data_reads, peak_window, pressure, programs, program_window, sound_mode, starts
-from match_stalls import check_lineup, display_gaps, paired_windows, windows
+from match_stalls import check_lineup, display_gaps, opening_reuse, paired_windows, windows
 
 
 class MatchTest(unittest.TestCase):
+    def test_opening_candidate_requires_idle_unchanged_alternate(self):
+        def picks(change=False, busy=0):
+            lines = []
+            for step, group, slot in [(16, 95, 5), (16, 58, 8), (18, 14, 0), (45, 234, 11)]:
+                state = ["0:0:0:0"]*12
+                state[8] = f"234:41512960:11093:{busy}"
+                state[11] = f"89:41562112:{11102 if change and step == 18 else 11101}:0"
+                for side in range(2):
+                    lines.append(f"1 {step} pick {side} {group} 1 0 {slot} "+"0 "*8+" ".join(state))
+            return "\n".join(lines).encode()
+        reads = [dict(update=44, group=234, duration=15, held=14)]
+        self.assertEqual(opening_reuse(picks(), reads)["held"], 14)
+        self.assertIsNone(opening_reuse(picks(), []))
+        self.assertIsNone(opening_reuse(picks(change=True), reads))
+        self.assertIsNone(opening_reuse(picks(busy=1), reads))
+        with self.assertRaisesRegex(ValueError, "Incomplete opening picks"):
+            opening_reuse(picks().split(b"\n", 1)[1], reads)
+
     def test_identical_registration_different_partner_or_assist(self):
         ram = bytearray(65536)
         struct.pack_into(">4H", ram, 0x40b0, 18, 36, 38, 40)

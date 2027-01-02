@@ -1,10 +1,28 @@
 import struct
 import unittest
 
-from reader_coverage import INLINE, LONG, caller_sites, consumed, inline_site, source
+from reader_coverage import INLINE, LONG, caller_sites, consumed, inactive_inline, inline_site, source
 
 
 class ReaderCoverageTest(unittest.TestCase):
+    def test_unused_site_requires_both_caller_streams_and_no_dispatch(self):
+        def row(step, ret):
+            return struct.pack("<12I", step, step, LONG, 0, 0, 62, 4, ret, *([0]*4))
+        good = row(1, 100)+row(4001, 104)
+        dispatch = b"1 161 init 4000\n2 161 hit 0 62 4 100 4000\n"
+        def check(a=good, b=good, d=dispatch, log=b""):
+            return inactive_inline((a, 4001), (b, 4001), d, log)
+        self.assertEqual(check(), dict(exercised=False, control_records=2, trial_records=2))
+        for bad in (b"", good[48:], good[:-48], good[:-1], row(1, INLINE)+good[48:]):
+            with self.assertRaises(ValueError):
+                check(a=bad)
+            with self.assertRaises(ValueError):
+                check(b=bad)
+        with self.assertRaises(ValueError):
+            check(d=dispatch.replace(b" 100 ", f" {INLINE} ".encode()))
+        with self.assertRaises(ValueError):
+            check(log=b"2 161 62 4000\n")
+
     def test_trace_sites(self):
         def sample(irq, step):
             return struct.pack("<12I", 10, step, LONG, 0, irq, 126, 4, 900, 0x6403d038, 0, 0, 0)
