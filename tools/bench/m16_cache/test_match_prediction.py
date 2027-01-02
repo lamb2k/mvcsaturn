@@ -3,11 +3,43 @@ import unittest
 from unittest.mock import patch
 
 from match_prediction import check_inline, filter_stage, location, run, savings, stalls, unused_sectors
+from match_prediction import DIRECT, PACKED, VARIANTS, prediction_layout, stage_slots
+from stage_transfer import PREDICTIONS, results
 from reader_coverage import INLINE, LONG
 from sparse_replay import ENTRY, PREFIX, bank
 
 
 class PredictionTest(unittest.TestCase):
+    def test_opening_run_is_contiguous_and_preserves_the_targeted_keys(self):
+        original = [1294, 26216, 8283, 9499, 24632, 25266, 46358, 46366, 53273, 55474, 59428, 1]
+        self.assertEqual(stage_slots(original, "filter_only"), original)
+        targeted = stage_slots(original, "targeted")
+        self.assertEqual(set(targeted)-set(original), {11100, 30287})
+        opening = stage_slots(original, "opening_run")
+        self.assertEqual(len(opening), len(original))
+        self.assertTrue({11100, 30287, 1}.issubset(opening))
+        source = location([opening], set())
+        for k in range(10188, 10196):
+            self.assertEqual(source((64*k+62, 4)), "direct")
+        with self.assertRaises(ValueError):
+            stage_slots(targeted, "opening_run")
+
+    def test_prediction_requires_matching_tables_history_count_and_transfer(self):
+        with patch("match_prediction.digest", side_effect=lambda keys: keys[0]):
+            for name, (direct, packed) in {**VARIANTS, "predicted": (DIRECT, PACKED)}.items():
+                count = 3 if name == "predicted" else 4
+                self.assertEqual(prediction_layout([[direct]], [packed], range(count)), name)
+                with self.assertRaises(ValueError):
+                    prediction_layout([[direct]], [packed], range(7-count))
+                with self.assertRaises(ValueError):
+                    prediction_layout([[direct]], ["bad"], range(count))
+                raw = b"".join(b"%d S read ROMG.BIN %d %d %d same %s\n" % (i, a, n, 2048*n, check)
+                               for i, (a, n, check) in enumerate(PREDICTIONS[name]))
+                self.assertEqual(results(raw, 0, 2, layout=name), [0, 1, 2])
+                for other in PREDICTIONS.keys()-{name}:
+                    with self.assertRaises(ValueError):
+                        results(raw, 0, 2, layout=other)
+
     @patch("match_prediction.step_records", return_value=([10, 4000], []))
     def test_inactive_caller_needs_complete_ordinary_and_dispatch_logs(self, _steps):
         def row(step, ret):

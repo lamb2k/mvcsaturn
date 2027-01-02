@@ -1266,6 +1266,44 @@ The following slow-drive Ymir results compare the frozen prediction with the ext
 
 **Reject the filtered trial.** Both inputs spent more time in long holds and started music later than the inline comparison. The filter and direct slot changes were tested together. Separate them before attributing any regression. These are private emulator experiments and do not establish visible or audible parity or physical Saturn speed.
 
+##### Isolating the opening requests
+
+Use the four-input command above with `--variant filter_only` to retain the original direct table. The default with four inputs remains `targeted`. Use `--variant opening_run` to start from targeted and place 10188 through 10196 together in the direct table. These keys cover the observed opening sequence on the second sector. Move 8283, 9499, 24632, 25266, 46358, 46366, 53273, 55474 and 59428 into the compressed bank. The choices are retrospective. Both layouts preserve all 5063 training ranges and use 1753 packed keys.
+
+| Placement | Packed bytes | Ranges needing packed support | Unused pool sectors | Unused arena sectors | Stage sum |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Filter only | 67264 | 2489 | 1 | 7 | `d52c90f1` |
+| Targeted | 67300 | 2486 | 1 | 7 | `1368a9aa` |
+| Opening run | 67768 | 2488 | 0 | 7 | `341dbb56` |
+
+On the slow Ymir model, restoring the original direct table with the same stage filter removed the increase in missed tile fetches on both inputs. Both returned to 241, identical by key to the unfiltered inline comparison. On 65000, 611 still lost its first start. The direct slot changes alone therefore cannot explain that loss. On 39600 the strict effect order check still rejects positions 104–105 and 282–283 against passive.
+
+| Input | Placement | Game-data commands | Program commands | Fight fields | Fields after 1500 | Holds ≥30 | Held fields | Longest | Meter hitches | First music | Late ticks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 39600 | Filter only | 3 | 49 | 6406 | 4388 | 22 | 1008 | 84 | 784 | 1341 | 1763 |
+| 65000 | Filter only | 1 | 10 | 4895 | 3158 | 3 | 147 | 63 | 709 | 1053 | 754 |
+| 39600 | Opening run | 2 | 49 | 6395 | 4389 | 21 | 956 | 98 | 773 | 1330 | 1687 |
+| 65000 | Opening run | 0 | 10 | 4881 | 3162 | 4 | 166 | 50 | 721 | 1032 | 715 |
+
+**The opening wait disappeared in both runs.** On 65000 all 31 passive game-data commands between updates 5 and 4000 disappeared. The remaining 122 commands were ten program, 58 music, 49 effect and five graphics reads. On 39600 the passive count of 128 game-data commands fell to two, at updates 3000 and 3868. These two accounted for 23 fields in closed holds of at least 30 fields. Program reads overlapped 451 such fields. Against targeted, time in long holds fell by 82 fields but total fight duration grew by 19. Update 5 itself still began 31 fields later than on passive.
+
+**Reject both layouts for release.** The opening run recorded 313 missed tile fetches on each input, 21 more and three fewer by key against passive. On 65000 effect 611 still missed its first start and meter hitches exceeded the passive count of 705. On 39600 the strict comparison rejected the changed sound order at positions 282–283. All four runs matched gameplay and program request order, lacked the first start of 422 and showed zero music underruns. None establishes graphics, sound, performance report or Saturn hardware parity.
+
+##### Leaving room for the next program
+
+On the busier input at update 3522, the loader saved a 7996-byte copy of program 152 with nine free pages. This left seven. The following 36456-byte program 11 needed nine pages. Every existing copy was within the 12-lookup protection interval. Saving 153 took three more pages. Two more reads of 11 followed at 3524 and 3525 before the cache could save it. This sequence recurred with the frozen, inline, targeted and filter-only layouts. Count unowned pages minus all extents of saved copies. The actual store result determines whether the allocator found usable runs.
+
+Run `python program_admission.py OPENING TRIAL OVL.BIN --histories CONTROL1 CONTROL2 CONTROL3 PARTNER40_65000` on expanded recordings. Look for a program with exactly two lookups, both misses immediately followed by the same other miss in that update. The second program must recur later. Require two agreeing histories and reject conflicting reuse. Only 152 followed by 11 qualified. The stage 3 partner 40 and stage 0 partner 2 histories had 69 and 118 lookups of 11. Both replayed input 39600, so this does not test independence from player actions. Neither of the other inputs exercised the pair.
+
+The private test changes only the second return for group 152 from `keep_again` on the slave. At entry 0x0601eb40 save the group, return address and stack. At 0x0028e550 with matching stack, require results 0 then 16777216 and return zero on the second. Record field, one-based step, group, return address and original value in admit231.tsv. This bypasses the pin and save decision for that one copy. The host condition has no guest charge. Check each ordinary lookup and verified disc response, the two override records, the copy extents and the order of group requests separately from the timing comparison. Compare the sequence of outer entries separately. Some nested returns are absent from this capture, so entry order does not verify return balance.
+
+The two opening-run recordings at 39600 matched all 447 outer entries, 433 lookups, 4001 gameplay updates, opening RAM and 41 fighter samples. Only the source of 11 changed at updates 3524 and 3525. The trial saved it at 3522 across pages 613–619 and 638–639. No room remained for 153, which had no further lookup. Program commands fell from 49 to 47 and fight fields from 6395 to 6372. All 23 fields were saved after update 1500.
+
+* Update 3522 to 3527 took 125 → 75 fields. Two long holds of 63 and 40 fields became one of 65. Later, one hold of 32 fields became two of 37 and 33. The additional hold overlapped program 51 and a sound read. Both fights ended with 21 long holds totalling 956 fields, longest 98.
+* Music first appeared at 1330 in both with zero recorded underruns. Cumulative late effect ticks fell from 1687 to 1635, with no change of effect order or lost starts against the opening run. Meter hitches rose from 773 to 774. The missed tile counts matched by key, while uploads fell from 28883 to 28876.
+
+**Keep the admission change experimental.** It removed both local rereads but did not reduce total long-hold time. The comparison against passive still fails sound order and adds missed tile fetches. No release change or physical Saturn test.
+
 ##### Gameplay with the nine-input preload
 
 Use the smaller bank command with both `--working STOCK3948 STOCK23000 STOCK30200` and `--combine STOCK39600 STOCK45000 STOCK55000`. Keep `--six --batches`, the original three training inputs and the standard version 5 reader without borrowing. This rebuilds both key sets. The checker requires all three changed transfers (16, 35 and 7 sectors), the unchanged selection load and exact stage contents. The stage sum is `25941c9d`. The runs use the private slow-drive Ymir model with standard cartridge timings. They do not qualify hardware performance.

@@ -23,6 +23,37 @@ DIRECT = "8ca3ce9f0786c0fe174a492d313ec2b39003fe75ce28a75442e16a92dfad9d72"
 PACKED = "ffe929a2544c35d2986b43033c01538dcbb01e6c4ab35c0f621895241d6a3549"
 STAGE_DIRECT = "1b64d6761de063548653ac7f780520ca2111ba7edc5ff368ff4bc2fd28fce15d"
 STAGE_PACKED = "b963bb0414d627daf9f419805af2944a0109e1fd9f20bb1863bcd98009ca6d66"
+VARIANTS = {
+    "targeted": (STAGE_DIRECT, STAGE_PACKED),
+    "filter_only": (DIRECT, "722dbab8a64dadf12c129026047c4b91644b30714171c16112576ef6111822df"),
+    "opening_run": ("0da55fea56b62094575fe211913d152f5ca5fb1705c8afdb71784548c88396a0",
+                    "a0c596b8cb2d539f756f07bba088c34d4cd3d4864aeaec55f8cc7a6ee36b12eb"),
+}
+
+
+def stage_slots(direct, variant):
+    """Repeat the measured exchanges without changing the original prediction."""
+    require(variant in VARIANTS, "Unknown stage variant")
+    if variant == "filter_only":
+        return list(direct)
+    remove, add = {1294, 26216}, {11100, 30287}
+    if variant == "opening_run":
+        # All nine opening keys must be consecutive before the reader starts.
+        remove.update({8283, 9499, 24632, 25266, 46358, 46366, 53273, 55474, 59428})
+        add.update(range(10188, 10197))
+    require(remove.issubset(direct) and add.isdisjoint(direct), "Different direct slots")
+    return sorted((set(direct)-remove) | add)
+
+
+def prediction_layout(tables, selected, histories):
+    pair = digest(tables[-1]), digest(sorted(selected))
+    if len(histories) == 3 and pair == (DIRECT, PACKED):
+        return "predicted"
+    if len(histories) == 4:
+        for name, expected in VARIANTS.items():
+            if pair == expected:
+                return name
+    raise ValueError("Different prediction")
 
 
 def run(read, partner, stage, origin):
@@ -123,7 +154,8 @@ def unused_sectors(pages):
     return dict(pool=tail(0, 17, 34), arena=tail(17, 21, 7))
 
 
-def prepare(romg, data, controls, pack, library, *, fourth=None):
+def prepare(romg, data, controls, pack, library, *, fourth=None, variant=None):
+    require(fourth is not None or variant is None, "A stage variant requires four inputs")
     tables = checked_tables(romg, (991, 194, 458, 880))
     runs = [run(read, *expected) for read, expected in zip(controls, CONTROLS, strict=True)]
     histories = [(r["keys"], r["samples"], r["fills"], {}) for r in runs]
@@ -135,10 +167,11 @@ def prepare(romg, data, controls, pack, library, *, fourth=None):
         runs.append(extra)
         histories.append((extra["keys"], extra["samples"], extra["fills"], {}))
         histories = filter_stage(catalog(romg)[0], histories)
-        updated[-1] = sorted((set(updated[-1])-{1294, 26216}) | {11100, 30287})
+        variant = "targeted" if variant is None else variant
+        updated[-1] = stage_slots(updated[-1], variant)
         selected = working_set(updated, set(), histories)
         require(len(updated[-1]) == 484 and len({k//64 for t in updated for k in t}) == 294
-                and digest(updated[-1]) == STAGE_DIRECT and digest(sorted(selected)) == STAGE_PACKED,
+                and prediction_layout(updated, selected, histories) == variant,
                 "Different stage-specific prediction")
         pages, used = bank(packed_groups(data, selected, pack), "shared", reserve_pages=21)
     fallback, summary = packed_support(updated, selected, histories)
@@ -284,16 +317,12 @@ def paired(model, romg, data, library, pack, original, candidate, origin, logs, 
     before, left = scope(original, origin)
     after, right = scope(candidate, origin)
     tables, selected, _, _ = model
-    targeted = len(model[3]) == 4
-    expected = (STAGE_DIRECT, STAGE_PACKED) if targeted else (DIRECT, PACKED)
-    require((digest(tables[-1]), digest(sorted(selected))) == expected, "Different prediction")
-    recorded = verify(romg, data, None, after, 4000, combined_stage=tables[-1], predicted=True,
-                      targeted=targeted)
-    stage = report(after, logs[1], layout="targeted" if targeted else "predicted")
+    layout = prediction_layout(tables, selected, model[3])
+    recorded = verify(romg, data, None, after, 4000, combined_stage=tables[-1], prediction=layout)
+    stage = report(after, logs[1], layout=layout)
     dispatch = replay(after, 4000, data, selected, packed_groups(data, selected, pack), library,
                       wide=True, verify_front=True, shared=True, reserve_pages=21)
-    comparison = compare_partner(before, after, recorded, direct=True, origin=origin, predicted=True,
-                                 targeted=targeted)
+    comparison = compare_partner(before, after, recorded, direct=True, origin=origin, prediction=layout)
     for name, read, stream in zip(("control", "trial"), (before, after), logs, strict=True):
         row = comparison[name]
         disk = drive_report(read, stream, files, program_table)
@@ -313,6 +342,7 @@ if __name__ == "__main__":
     parser.add_argument("library", type=Path)
     parser.add_argument("controls", type=Path, nargs=3)
     parser.add_argument("--fourth", type=Path, help="retrospective stage 3, partner 40 input 65000")
+    parser.add_argument("--variant", choices=sorted(VARIANTS), help="direct placement with --fourth")
     parser.add_argument("--score", type=Path)
     parser.add_argument("--origin", type=int, choices=(39600, 65000))
     parser.add_argument("--extra-step", action="store_true")
@@ -320,6 +350,8 @@ if __name__ == "__main__":
     parser.add_argument("--inline", action="store_true", help="verify the four-byte consumer experiment")
     parser.add_argument("--logs", type=Path, nargs=2, metavar=("PASSIVE", "TRIAL"))
     args = parser.parse_args()
+    if args.variant and not args.fourth:
+        parser.error("--variant requires --fourth")
     if bool(args.score) != bool(args.origin) or (args.extra_step and not args.score):
         parser.error("Supply --score and --origin together for a holdout")
     if bool(args.trial) != bool(args.logs) or (args.trial and not args.score):
@@ -342,7 +374,7 @@ if __name__ == "__main__":
             from slot_pressure import directory as programs
             table = programs(get("OVL.BIN"))
     model, summary = prepare(romg, data, list(map(expanded, args.controls)), pack, args.library.resolve(),
-                             fourth=expanded(args.fourth) if args.fourth else None)
+                             fourth=expanded(args.fourth) if args.fourth else None, variant=args.variant)
     print(json.dumps(summary), flush=True)
     if args.score:
         read = expanded(args.score)
