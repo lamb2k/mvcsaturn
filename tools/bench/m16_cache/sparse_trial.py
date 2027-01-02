@@ -1,0 +1,145 @@
+"""Compare a private, instrumented sparse-reader trial with a matched Trial 4 control."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import struct
+
+from compare import GAME, measure, picture_changes, require, step_records
+from effect_delays import effects
+from park_check import music
+from preload_tiles import compare_tiles
+
+LONG = 0x0601716c
+FILL = 0x06017370
+PIECE = 0x060170fc
+
+
+def eligible(size, irq, op):
+    """First instruction after the call loads the requested width from R0."""
+    return not irq and (size, op & 0xf0ff) in ((1, 0x6000), (2, 0x6001))
+
+
+def consumers(raw, last):
+    require(raw and len(raw) % 48 == 0, "Short caller trace")
+    counts = Counter()
+    previous = 0
+    for field, step, pc, sp, irq, address, size, ret, first, *_ in struct.iter_unpack("<12I", raw):
+        require(field >= previous and 1 <= step <= last+1 and pc in (LONG, FILL, PIECE)
+                and irq in (0, 1) and sp % 4 == 0 and ret % 2 == 0, "Invalid caller")
+        previous = field
+        if step < 161 or step > 4000:
+            continue
+        name = {LONG: "long", FILL: "fill", PIECE: "piece"}[pc]
+        counts[name] += 1
+        if pc != PIECE and eligible(size, irq, first >> 16):
+            counts[name+"_direct"] += 1
+    return dict(counts)
+
+
+def returns(data, last, *, helpers=False):
+    lines = data.splitlines()
+    require(len(lines) > 1, "No reader results")
+    init = lines[0].split()
+    require(len(init) == 4 and init[2] == b"init", "Missing installation")
+    field, step = map(int, init[:2])
+    require(161 <= step <= 4000, "Unexpected activation")
+    stats = Counter()
+    keys = set()
+    for line in lines[1:]:
+        row = line.split()
+        require(len(row) == 8 and row[2] in (b"hit", b"miss"), "Bad reader record")
+        f, s, irq, addr, size, ret, sp = map(int, row[:2]+row[3:])
+        require(f >= field and step <= s <= last+1 and irq == 0
+                and (size in (1, 2) or (helpers and size == 4 and addr%64 <= 60))
+                and 0 <= addr <= 4194304-size and ret % 2 == 0 and sp % 4 == 0,
+                "Invalid short return")
+        field, step = f, s
+        if step <= 4000:
+            stats[row[2].decode()] += 1
+            if row[2] == b"hit":
+                keys.add(addr//64)
+    require(stats["hit"], "No sparse hits")
+    return dict(first_step=int(init[1])-1, hit_keys=len(keys), **stats)
+
+
+def counters(raw, start, end):
+    """Check the live counters. This workload never opens the parked report."""
+    stream = raw.replace(b"\r\n", b"\n")
+    require(len(stream) % 72 == 0 and stream.replace(b"\n", b"\r\n") == raw,
+            "Damaged meter log")
+    rows = list(struct.iter_unpack("<18I", stream))[start-1:end]
+    require(len(rows) == end-start+1 and rows, "Short meter log")
+    a, b = rows[0], rows[-1]
+    for i, row in enumerate(rows):
+        require(row[0] == start+i and row[10] == a[10] and (row[10] & 65535) == 257
+                and not any(row[12:15]) and row[15:] == a[15:], "Meter state changed")
+        if i:
+            require(all(row[j] >= rows[i-1][j] for j in range(1, 9)), "Meter reset")
+    require(b[3] > a[3] and b[1] > a[1], "Inactive meter")
+    return dict(samples=b[3]-a[3], hitch_increments=b[7]-a[7], worst=b[6])
+
+
+def front_stats(data, calls, last):
+    """Count full reader calls after the eight-line lookup."""
+    fills = misses = previous = 0
+    for line in data.splitlines():
+        field, step, result = map(int, line.split())
+        require(field >= previous and 161 <= step <= last+1 and result in (0, 0x273f090),
+                "Invalid full-reader result")
+        previous = field
+        if step <= 4000:
+            fills += result != 0
+            misses += result == 0
+    require(0 < fills <= calls["hit"] and misses <= calls.get("miss", 0),
+            "Unmatched full-reader calls")
+    return dict(fills=fills, misses=misses, direct=calls["hit"]-fills)
+
+
+def report(before, after, last, *, front=False, helpers=False):
+    require(last in (4000, 4100), "Unexpected length")
+    require(before("ram0.bin") == after("ram0.bin"), "Different opening RAM")
+    a, b = before("ram.bin"), after("ram.bin")
+    require(len(a) == len(b) == (last//100+1)*65536, "Wrong RAM sample count")
+    for i in range(0x3000, len(a), 65536):
+        require(a[i:i+4096] == b[i:i+4096], "Different fighter RAM")
+    def run(read):
+        fields, rows = step_records(read("step.tsv"), last)
+        for line in read("ldchk.tsv").splitlines():
+            parts = line.split()
+            require(len(parts) >= 8 and parts[7] == b"same", "Unverified loader data")
+        _, _, programs, _, result = measure(read, last)
+        result["consumers"] = consumers(read("consumer84.bin"), last)
+        result["after_1500"] = fields[4000]-fields[1500]
+        result["first_music"] = music(read, fields[0])-fields[0]
+        changes = picture_changes(read("visible.bin"), fields[5], fields[4000])
+        result["changes"] = len(changes)
+        result["changes_after_1500"] = sum(f > fields[1500] for f in changes)
+        result["meter"] = counters(read("visible.bin"), fields[5], fields[4000])
+        result["missing_effects"] = [(e["clip"], e["occurrence"]) for e in effects(read, last)
+                                     if e["delay"] is None]
+        return rows, programs, result
+    rows_a, programs_a, control = run(before)
+    rows_b, programs_b, trial = run(after)
+    require(all(a[i] == b[i] for a, b in zip(rows_a, rows_b, strict=True) for i in GAME),
+            "Fight diverged")
+    require([p[0] for p in programs_a] == [p[0] for p in programs_b], "Program requests changed")
+    calls = returns(after("sparse85.tsv"), last, helpers=helpers)
+    require(rows_a[:calls["first_step"]] == rows_b[:calls["first_step"]], "Changed opening")
+    if front:
+        calls["front"] = front_stats(after("full86.tsv"), calls, last)
+    return dict(control=control, trial=trial, reader=calls,
+                tiles=compare_tiles(before, after, last))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("baseline", type=Path)
+    parser.add_argument("trial", type=Path)
+    parser.add_argument("--last", type=int, default=4000)
+    parser.add_argument("--front", action="store_true")
+    parser.add_argument("--helpers", action="store_true")
+    args = parser.parse_args()
+    print(json.dumps(report(lambda f: (args.baseline/f).read_bytes(),
+                            lambda f: (args.trial/f).read_bytes(), args.last,
+                            front=args.front, helpers=args.helpers), indent=2))
