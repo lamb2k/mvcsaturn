@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 # Build address, entry symbol and SHA-256 of the assembled .text including padding.
 TRIALS = {
+    "demand_slot": (0x06026B84, "entry", "5f8984c539118b23b19c04eb56e17fecc3a0c25cbae6f217c96aa61d696b30cb"),
     "full_slots": (0x06026B84, "entry", "fc578d28e10a08044a90cb82094e212126400a510f44191c36940b174618bfd6"),
     "scanfirst": (0x06026B84, "entry", "32ab4566829774ed8ae1d6ad82b1914b15360013e745ab48dfc65a96efe5fb7f"),
     "savefirst": (0x06026B84, "entry", "394d63074ff18b3020cd6baef6f9d162312bf89eaba6dc7ec0e5df35566ffa1e"),
@@ -102,25 +103,37 @@ def experiment(sections, symbols, name, compiler, *, slot_cart=None):
             raise ValueError("First-read slot experiments require the verified slot_copy cartridge")
     elif slot_cart is not None:
         raise ValueError("Unexpected slot_copy cartridge")
-    if name == "full_slots":
+    if name in ("full_slots", "demand_slot"):
         if tuple(symbols.get(k) for k in (
             "_mvc_ovl_tick", "_sat_ovl_res", "_mvc_slot_pick", "_mvc_intro_overlay"
         )) != (0x06016C40, 0x06019B04, 0x060227B4, 0x06019AFC):
             raise ValueError("Unexpected asynchronous slot selector")
-        # The single mov.l using this literal belongs to mvc_ovl_tick.
-        # The synchronous demand picker must still be called on a full table.
-        literal = 0x06016E5C - origin
+        # Each arm redirects only its own caller. The two share padding.
+        if name == "demand_slot":
+            if (symbols.get("_mvc_ovl_call"), symbols.get("_ovl_pick1")) != (0x06016738, 0x060145B8):
+                raise ValueError("Unexpected synchronous slot selector")
+            cart, image = sections[".cart0"]
+            if cart != 0x02460000 or sha256(image).hexdigest() != (
+                "61b6dc1135154168366a4faf7f3928d361b9284182823215dc3ed293d8967fd2"
+            ):
+                raise ValueError("Expected the stock group table")
+            if image[0xe9fc+14] != 0 or image[0xeaec+28:0xeaec+30] != bytes.fromhex("02f1"):
+                raise ValueError("Unexpected group 14 kind or size")
+            target, caller, size = 0x06016AD4, 0x0601698C, 60
+        else:
+            target, caller, size = 0x06016E5C, 0x06016D40, 40
+        literal = target - origin
         users = []
         for pc in range(literal - 1024, literal, 2):
             word = int.from_bytes(runtime[pc:pc+2], "big")
             if word >> 12 == 13 and ((pc + 4) & ~3) + 4 * (word & 255) == literal:
                 users.append(origin + pc)
-        if users != [0x06016D40] or runtime[literal:literal+4] != bytes.fromhex("060227b4"):
+        if users != [caller] or runtime[literal:literal+4] != bytes.fromhex("060227b4"):
             raise ValueError("Unexpected picker references")
         address = TRIALS[name][0]
         pos = address - origin
-        if len(code) != 40 or runtime[pos:pos+148] != bytes(148):
-            raise ValueError("Invalid full-slot filter space")
+        if len(code) != size or runtime[pos:pos+148] != bytes(148):
+            raise ValueError("Invalid slot selector space")
         buf = bytearray(runtime)
         buf[literal:literal+4] = address.to_bytes(4, "big")
         buf[pos:pos+len(code)] = code

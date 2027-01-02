@@ -138,6 +138,41 @@ At origin 17100, moving 279 behind 178 cut the latter's delay from 22 to 11 tick
 
 Both changed inputs retained the same missing starts and had no new music underruns. Neither trial can remove the initial wait for the drive. In the 35000 case, the music read began at field 8314 with an empty sampled request queue, and the next field showed clip 438 waiting. The queue change cannot prevent that read. Leave this experiment out of the build.
 
+### Where program saves and game data overlap
+
+Run `python program_overlap.py DIR` on a fixed-pool M16 trace with step.tsv, ranks.bin, branches.tsv, rk.bin and rkpg.bin. The tool uses the data lookup's failed checksum counter and compares the recorded sums in sector order. For a request spanning more than one sector it identifies the particular failing sector. It then finds the last actual write of that cache entry and checks for program saves covering its byte range before the lookup. Program saves are counted only when the requested program reaches the front of the saved-program list. The final program page is clipped to the bytes written. Same-field boundaries are excluded.
+
+These are overlapping writes, not proof that the reported program was the sole writer. A sector can overlap several saves and still contributes just one match. No overlap means the trace did not establish one. Misses where the tag was absent or the page was currently claimed are separate.
+
+| Stage 3 origin | Public checksum failures | With intervening save | Demand-only probe failures | With intervening save |
+| --- | ---: | ---: | ---: | ---: |
+| 35000 | 27 | 25 | 6 | 6 |
+| 8240 | 15 | 10 | 0 | 0 |
+| 17100 | 15 | 12 | 5 | 3 |
+
+At 35000 the public trace had eleven successful saves and the probe had one. Group 18 overlapped all six remaining failures in the probe. The change to program placement also changed data-cache behavior, even though it left the data lookup code alone.
+
+### Running the placement rule on the SH-2
+
+Run `python test_demand_slot.py COMPILER_ROOT` with the SH-2 tools. The test executes the wrapper against a stub of the existing picker for 240 group IDs, eight possible cartridge slot returns and a failed search. Use `cache_trial.experiment` with `demand_slot` on a clean M16 link. This trial shares the same 148 bytes of padding as the asynchronous filter below. Use it on its own.
+
+The private test redirects the single synchronous picker pointer at 0x06016ad4. The 60-byte wrapper at 0x06026b84 delegates every group except 14. For 14 it sets up the stock picker's stack, 753 size units and cartridge kind, then resumes at 0x060145d4. A failed search goes through the original low RAM selector. This preserves the original checks on active slots and leaves the asynchronous caller at 0x06016d40 unchanged. The SHA-256 of the assembled text is `5f8984c539118b23b19c04eb56e17fecc3a0c25cbae6f217c96aa61d696b30cb`. Recompute startup checks and verify the data blocks and report regions separately. Disable both emulator interventions.
+
+### Compiled trial results
+
+Reject this version. None of the four Ymir comparisons passed the complete checks. These are diagnostic readings from the public and trial traces with standard cartridge timings. The timing window is updates 5 to 4000 on both sides. A long hold lasts at least 30 refreshes.
+
+| Origin and model | Elapsed refreshes | Refreshes in long holds | Longest hold | Data misses | Checksum failures | Late effects |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 35000 slow | 10615 → 9824 | 4468 → 3870 | 228 → 172 | 220 → 204 | 27 → 6 | 53 → 56 |
+| 8240 slow | 8077 → 7633 | 1975 → 1935 | 137 → 137 | 117 → 94 | 15 → 0 | 37 → 38 |
+| 17100 slow | 8284 → 7904 | 2311 → 2460 | 133 → 152 | 110 → 108 | 15 → 5 | 48 → 48 |
+| 8240 fast | 5743 → 5713 | 0 → 0 | 21 → 21 | 111 → 99 | 13 → 0 | 35 → 33 |
+
+At 35000 the interval from update 2663 to 2674 had one low RAM replacement and one program read, down from 28 replacements and six reads. But the first music start counter advance moved from 706 to 729 refreshes after update 5 (update 431 to 481). Both precede the first group 14 demand at update 517. Total effect lateness rose from 803 to 971 ticks. At 17100 the longest hold grew despite fewer misses. A lower miss count alone cannot qualify this change.
+
+All four pairs agreed on the gameplay columns in `compare.py` through their common updates. All three slow trials differed in initial RAM at offsets 0x23ff through 0x2401. They matched the ordered data requests. The 8240 slow recorder also emitted an extra update 4001 in the same refresh as 4000. It failed the length check. For diagnosis only, run `compare.measure` on the full recording with its actual final index. The fast pair differed in ten initial bytes and had 988 versus 987 data requests. Keep the complete checks in place. Any further placement test needs a control that pays the same instruction cost before the first relevant demand and preserves the public startup and music timing.
+
 ## Full program slots
 
 Run `python test_full_slots.py COMPILER_ROOT` with the SH-2 toolchain. This independent experiment checks the assembled `full_slots.s` against all 4096 patterns of vacant slots for four group IDs. The asynchronous selector can only preload into an empty slot in the fixed M16 build. For group 10 the intro code can choose an occupied slot, so the filter always calls the original selector. The normal demand path is unchanged. This assumes no eviction preload, region allocation or other special admission rules.
