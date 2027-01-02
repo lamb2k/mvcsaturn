@@ -566,6 +566,20 @@ Add `--full-blocks` to the same comparison. Instead of servicing individual rang
 
 On a request for one of those blocks, the private adapter checks the source slot and the eight-update window. The SH-2 copies the whole 8192 bytes to the normal buffer. The game runs the original block checksum, decode, answer and cache insertions, including the neighbours and their ordering. The copy routine uses unused padding outside each program's declared size. Cache misses still count even when this replaces a drive command. Compare program and data drive commands separately. The same temporary mapping and host timing limitations apply.
 
+On the same slow-drive model, the three matched inputs kept every cache hit and miss in place across 989, 1958 and 987 data requests respectively. Every program came from the same source as in its control. The same action and fight windows apply as above.
+
+| Input | Action | Later | Total from 5 | Data commands | All commands | Long holds | Held fields | Peak |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 39600 | 246 → 158 | 8870 → 8959 | 10970 → 10971 | 240 → 233 | 528 → 522 | 75 → 80 | 4140 → 4266 | 174 → 175 |
+| 3948 | 267 → 191 | 6738 → 6810 | 9287 → 9283 | 193 → 187 | 416 → 410 | 67 → 66 | 3350 → 3183 | 172 → 114 |
+| 8240 | 227 → 140 | 6344 → 6271 | 8077 → 7917 | 117 → 110 | 310 → 301 | 42 → 42 | 1975 → 1770 | 137 → 101 |
+
+At 39600 and 8240 the action needed no separate data commands. At 3948 six blocks served the action and one other data command remained. The later window had exactly as many data and program reads as before in all three pairs. At 39600 it had one more music command and one more effect command. The sum of drive command durations in that later window rose by 30 fields while elapsed time rose by 89. The difference needs further study because drive and game work overlap. The five additional long holds rule this version out for release.
+
+First music time, zero music underruns, tile misses by key and the worst in-game report reading matched within each pair. Uploads varied. The first start of effect 502 returned on input 39600. No other starts were gained or lost. Total late delay changed from 1313 to 1330, 857 to 807 and 720 to 721 ticks respectively.
+
+Input 35000 again failed the ordered request check. In both experiments the game checked 611 and 18 together at update 2972, reversing the check order seen across 2971 and 2972 in the control. The recorded starts still put 18 first with zero delay and 611 second with 28 ticks of delay in all three runs. Keep both timing comparisons excluded. These tests have no physical Saturn or visual and listening acceptance.
+
 #### Can the action data survive from setup?
 
 Run `python action_preload.py IMAGE.iso DIR` on a **passive** expanded recording. Use `--last 4100` for the extended control. The default checks space for the 19-sector candidate. Add `--blocks` for the alternative below. The tool only reads the inputs and reports numbers.
