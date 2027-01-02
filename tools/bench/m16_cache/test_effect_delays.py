@@ -1,6 +1,6 @@
 import unittest
 
-from effect_delays import report
+from effect_delays import effects, report
 from test_compare import capture
 
 
@@ -16,6 +16,17 @@ SECOND = b"Q 53 2 10 14 8 7 9 0\n"
 
 
 class EffectDelays(unittest.TestCase):
+    def test_follow_starts_without_counting_new_tail_requests(self):
+        data = capture()
+        data["step.tsv"] += b"".join(
+            (f"{i} {i+1}" + " 0"*16 + "\n").encode() for i in range(4001, 4101))
+        data["voices.tsv"] = (WAIT + SECOND.replace(b"53", b"4001")
+                              + READY.replace(b"51", b"4050"))
+        early, = effects(data.__getitem__, 4100)
+        resolved, = effects(data.__getitem__, 4100, follow_starts=True)
+        self.assertIsNone(early["delay"])
+        self.assertEqual(resolved["started_at"], 4050)
+
     def test_delay_splits_at_first_check(self):
         a = READY
         b = WAIT + READY.replace(b"6 8", b"6 12").replace(b"51", b"55")

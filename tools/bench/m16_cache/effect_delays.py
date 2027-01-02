@@ -6,9 +6,10 @@ from pathlib import Path
 from compare import compare, require, step_records
 
 
-def effects(read, last):
+def effects(read, last, *, follow_starts=False):
     fields, _ = step_records(read("step.tsv"), last)
     begin, end = fields[5], fields[min(last, 4000)]
+    stop = fields[last] if follow_starts else end
     requests = {}
     pending = None
     result = []
@@ -20,7 +21,7 @@ def effects(read, last):
             continue
         require(len(row) >= 9, "Short voice event")
         field, step, ptr, clip, due, born, now, address = map(int, row[1:9])
-        if not begin <= field < end:
+        if not begin <= field < stop:
             continue
         require(now >= due and step > 0, "Invalid voice timing")
         key = clip, due, born
@@ -44,7 +45,7 @@ def effects(read, last):
             requests[key]["started_at"] = field
             pending = None
     require(pending is None and result, "Incomplete effect recording")
-    return result
+    return [event for event in result if event["checked_at"] < end]
 
 
 def changes(before, after):

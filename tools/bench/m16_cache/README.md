@@ -536,6 +536,25 @@ On 39600, the passive capture stops 172 fields into a hold starting at update 39
 
 **Do not promote this layout.** Both trials added two closed long holds. The worst in-game meter reading increased from 346 to 363 in both tests. Music had no recorded underruns. With each matched input the opening, gameplay columns, 41 fighter samples, program and effect request order and tile misses by key agreed. The different uploads and missed starts still require visual and sound checks. No game build changed.
 
+#### Keeping programs from the first read of a move
+
+Run `python burst_retention.py IMAGE.iso CONTROL TRIAL --logs CONTROL.dsk TRIAL.dsk --groups 33 40` or supply only the tested group. Both recordings need 4101 step rows through update 4100. The control repeats the stage 0 passive run with partner 2 at input 39600. Its steps, fighter samples and visible serial stream reproduce the earlier recording through its cutoff. Use `--focus 845` or `--focus 1059` to examine earlier stalls.
+
+In a private Ymir adapter on trial 4, use the first return from keep_again for each selected program after play setup begins. Check the slave entry PC 0x0601eb40 against the symbol, the return PC 0x0028e550, stack pointer and zero result. Log field, one-based step, group, return PC and old result in first152.tsv and change that result to one. The ordinary SH-2 code performs the checked save and relocation. The adapter decision is uncharged. No extra reads at setup, stage layout changes or cartridge timing changes.
+
+Measure fields and commands from update 5 to the start of 4000. Charge each long hold by its onset and follow the display for another 100 updates to observe its end. The earlier 172-field lower bound closes at 174. Follow effects first requested in the window through that tail too. Four control starts previously counted as missing occur there. Verify the full gameplay sequence and 42 fighter samples. Require all program calls before 4000 to balance with verified transfers or resident sources. Ignore later program calls consistently, since a nested call can remain open at 4100.
+
+| Kept | Fields | Data misses | Repeated | Program misses | Long holds | Fields held | Peak | Update 3992 fields | Meter worst |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Neither | 10970 | 240 | 97 | 66 | 75 | 4140 | 174 | 131 | 346 |
+| 33 | 11074 | 247 | 102 | 65 | 85 | 4566 | 160 | 117 | 346 |
+| 40 | 11104 | 248 | 107 | 67 | 84 | 4496 | 174 | 117 | 349 |
+| Both | 11342 | 259 | 114 | 68 | 85 | 4734 | 186 | 101 | 349 |
+
+**Reject all three.** Each chosen group survived until 3992. Keeping both saved two reads there but replaced five earlier copies with disc reads and gained one copy elsewhere. Group 18 went back to disc twice, 209 twice and 11 once. The net change was two extra program misses plus 19 extra game-data misses. Keeping 33 alone changed just one program source and reduced peak duration, yet it added seven data misses and ten long holds. No variant improved total fight time.
+
+All four slow-model runs agreed on opening RAM, selection loads, gameplay, fighter samples, 512 outer program calls before the cutoff and 304 effect requests in the measurement window. Music had zero recorded underruns. All trials recovered the first start of effect 502. Keeping 40 alone lost the second start of 611. Only 33 alone matched the control tile misses by key. All three changed uploads. This is emulator evidence without physical Saturn, visual or listening acceptance.
+
 #### How much does the matchup predict?
 
 Run `python match_reads.py IMAGE.iso --roster 18 36 38 40 --stage 3 --train DIR35000 DIR8240 DIR17100 --check DIR3948 4000 --check DIR23000 4000 --check DIR30200 4000`. Use the passive 3948 recording and the two earlier stage-slot recordings. Without training the tool can inspect other four-fighter lineups. Supply the recorded stage. The tool checks the roster against opening RAM and uses the cold model for placement. It counts distinct observed 64-byte keys through the field before update 4000. Each key is assigned once in order of precedence, even if several tables contain it.
