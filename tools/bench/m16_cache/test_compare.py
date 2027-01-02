@@ -36,6 +36,33 @@ class Comparison(unittest.TestCase):
         self.assertEqual(result["different_start_positions"], 2)
         b["voices.tsv"] = queued + second
         self.assertIsNone(compare.compare(a.__getitem__, b.__getitem__)["different_start_positions"])
+        # Equal totals can hide a swap between two requests for the same clip.
+        a["voices.tsv"] = queued + first
+        swapped = compare.compare(a.__getitem__, b.__getitem__)
+        self.assertEqual(swapped["lost_starts"], [(14, 1)])
+        self.assertEqual(swapped["restored_starts"], [(14, 2)])
+        b["voices.tsv"] = (queued + second).replace(b" 14 ", b" 15 ")
+        different = compare.compare(a.__getitem__, b.__getitem__)
+        self.assertIsNone(different["lost_starts"])
+        self.assertIsNone(different["restored_starts"])
+
+    def test_short_recording_is_explicit_and_complete(self):
+        a, b = capture(), capture(1)
+        for log in (a, b):
+            log["step.tsv"] = b"\n".join(log["step.tsv"].splitlines()[:3602])
+        result = compare.compare(a.__getitem__, b.__getitem__, 3600)
+        self.assertEqual(result["checked_steps"], 3601)
+        self.assertEqual(result["baseline"]["elapsed_fields"], 3595)
+        self.assertEqual(result["trial"]["fields_after_step_600"], 3000)
+        with self.assertRaises(ValueError):
+            compare.compare(a.__getitem__, b.__getitem__)
+        with self.assertRaises(ValueError):
+            compare.compare(a.__getitem__, capture().__getitem__, 3600)
+        for log in (a, b):
+            log["step.tsv"] = b"\n".join(log["step.tsv"].splitlines()[:-1])
+        for last in (3599, 3600):
+            with self.assertRaises(ValueError):
+                compare.compare(a.__getitem__, b.__getitem__, last)
 
     def test_metrics(self):
         result = compare.compare(capture().__getitem__, capture(1).__getitem__)

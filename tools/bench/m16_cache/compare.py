@@ -155,8 +155,11 @@ def voices(data, begin, end, starts=None):
 
 
 def measure(read, last, starts=None):
-    fields, rows = steps(read("step.tsv"), last)
-    begin, end = fields[5], fields[4000]
+    # The original A recording stops at 3600. Require explicit selection
+    # and a complete trace on both sides, even for this shorter recording.
+    require(last == 3600 or last >= 4000, "Unexpected step count")
+    fields, rows = step_records(read("step.tsv"), last)
+    begin, end = fields[5], fields[min(last, 4000)]
     gaps = picture_gaps(read("visible.bin"), begin, end)
     long = [gap for gap in gaps if gap >= 30]
     order = requests(read("ranks.bin"), begin, end)
@@ -190,14 +193,18 @@ def compare(before, after, last=4000):
     for step, (x, y) in enumerate(zip(a, b)):
         for i in GAME:
             require(x[i] == y[i], f"Different {STEP[i]} at step {step}")
+    same_clips = [x[0] for x in audio_a] == [x[0] for x in audio_b]
+    played_a, played_b = set(starts_a), set(starts_b)
     return {
         "checked_steps": len(a),
         "data_changes": changes(loads_a, loads_b, "data"),
         "program_changes": changes(programs_a, programs_b, "program"),
-        "same_clip_order": [x[0] for x in audio_a] == [x[0] for x in audio_b],
+        "same_clip_order": same_clips,
+        "lost_starts": sorted(played_a - played_b) if same_clips else None,
+        "restored_starts": sorted(played_b - played_a) if same_clips else None,
         "same_start_order": starts_a == starts_b,
         "different_start_positions": (sum(x != y for x, y in zip(starts_a, starts_b))
-                                      if set(starts_a) == set(starts_b) else None),
+                                      if played_a == played_b else None),
         "same_sound_schedule": audio_a == audio_b,
         "whole_ram_hash_differences": sum(x[15] != y[15] for x, y in zip(a, b)),
         "baseline": baseline,
