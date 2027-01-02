@@ -624,6 +624,24 @@ At input 3948 on the same slow-drive model, all 11165 successful calls passed th
 
 The worst hold moved to updates 2883 through 2896. Both runs started music after 1042 fields with zero recorded underruns and missed the first starts of effects 422 and 611. Late effects went from 51 to 50 and total delay from 1160 to 1097 ticks. Both logged 221 fetches without uploads, but the uploaded keys differed. The worst hold and hitch count increased despite the drop in total time in long holds. This separate experiment has no result on input 23000. It cannot clear the earlier audio regression. The model still supplies the extra bank without charging disc time. No physical console or visual acceptance check was performed.
 
+#### Deliver the frequent layout with the fight stage
+
+This is a host contract for a future loader. The Ymir comparisons still install the bank from host memory. The stock ROMG file ends at sector 1030 relative to its start. The next file already occupies the following disc address. Appending data needs a rebuilt layout.
+
+For the cold second stage 51 request only, consider a duplicate stage followed by the compressed bank and reader. Keep the original stage for selection and all other matchups. Require the roster (18, 36, 38, 40), stage 3, mode 8, actual earlier registrations 63, 18, 38, expected destination, a free pool range and exclusive ownership during the transfer. A repeated request or a changed layout needs the original path.
+
+| ROMG sector | Sectors | Destination | Contents |
+| --- | ---: | --- | --- |
+| 1030 | 16 | 0x027ebc00 | Frequent stage, existing 32000-byte header and payload |
+| 1046 | 35 | 0x0273f000 | 17 packed pages and one sector for the reader |
+| 1081 | 7 | 0x027f4000 | Remaining packed bytes and padding |
+
+In delivery_plan.py use `segments(stage, cold)` with the checked direct stage bytes from partner_preload.verify and the unmodified result of dual_partner.install. Feed the three responses to `receive(chunks, (stage, cold))`. The model zeroes the omitted sector after the reader and the last three sectors in the arena, and requires byte equality before returning either result. The measured 1484-byte adapter and 83508-byte bank round-tripped. Each of 58 possible shorter whole-sector responses failed. Unit tests also change one byte in each response. A real loader needs integrity checks, cache invalidation and a clean fallback on failure.
+
+Run `python delivery_plan.py DIR` on the expanded frequent-layout recordings at 3948, 23000 and 30200 and the separate inline run at 3948. At field 7173 the arena top was 220160. The original stage raised it to 252160. Through reader activation there were 31, 31, 29 and 31 ownership observations respectively, including the preceding field state. None conflicted with pool indexes 620 through 637 or the proposed five arena pages. Reserving through byte 274432 covers 16 existing cache tags above the logical stage. Fourteen overlap the five pages directly. No request for those 14 keys began before activation in that interval. Retire overlapping tags before use and guard against new allocations. The extra pool reservation is 18 pages. Including the gap above the logical stage, the reservation increases by 96000 bytes.
+
+In gran_poll, the proposed three reads would use one open, one seek and a single close. Pass only the stage to gl_finish_read and gl_enter. At 150 sectors/s the 42 marginal sectors take 280 ms of transfer time if read-ahead continues. This excludes extra starts, verification, contention and any scheduling overhead. The traces describe the old schedule. They do not test this transfer, the lifetime of the reservation across rematches or physical hardware.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
