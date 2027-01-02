@@ -8,7 +8,7 @@ from compare import require
 from drive_overlap import directory
 from granule_plan import inventory, plan
 from granule_profile import checked_tables
-from sparse_replay import select, trace
+from sparse_replay import select
 
 
 ARENA = 278528
@@ -131,17 +131,24 @@ def loader_sum(raw):
     return f"{value:016x}".encode()
 
 
-def verify(romg, romd, trained, read, last, *, gaps=False):
+def verify(romg, romd, trained, read, last, *, gaps=False, direct_histories=None):
     """Validate the runtime selection, registration and checked return addresses."""
     from granule_budget import unit
     from granule_report import opening, check_reads
     from compare import step_records
     fields, _ = step_records(read("step.tsv"), last)
     require(last == 4000 and fields[0] == 6942, "Wrong fight")
-    require(struct.unpack_from(">4H", read("ram0.bin"), 0x40b0) == (18, 36, 38, 40),
-            "Wrong roster")
-    fighter, keys, _ = stage_three(romg, trained, gaps=gaps)
-    require(fighter == 36 and len(keys) == 484, "Different plan")
+    opening_ram = read("ram0.bin")
+    require(len(opening_ram) == 65536 and opening_ram[0x4113] == 3 and
+            struct.unpack_from(">4H", opening_ram, 0x40b0) == (18, 36, 38, 40), "Wrong matchup")
+    if direct_histories is not None:
+        from dual_partner import direct
+        require(not gaps, "Incompatible plans")
+        keys, _ = direct(romg, romd, trained, direct_histories)
+    else:
+        fighter, keys, _ = stage_three(romg, trained, gaps=gaps)
+        require(fighter == 36, "Different partner")
+    require(len(keys) == 484, "Different plan")
     raw = bytearray(romg[880*2048:896*2048])
     require(loader_sum(raw) == b"d4cc290ff0356fcd", "Wrong original table")
     struct.pack_into(">484H", raw, 8, *keys)
@@ -155,7 +162,7 @@ def verify(romg, romd, trained, read, last, *, gaps=False):
     usage = check_reads(read("reads68.tsv"), keys, original, last)
     return dict(registration=frame, tables=pages, checksum=check.decode(), **usage)
 
-def compare_partner(before, after, recorded):
+def compare_partner(before, after, recorded, *, direct=False):
     """Check a stage intervention at update zero separately from reader-only timing."""
     from compare import GAME, measure, picture_changes
     from effect_delays import changes, effects
@@ -193,10 +200,16 @@ def compare_partner(before, after, recorded):
     changes(sounds, voices)
     first = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), None)
     calls = returns(after("sparse85.tsv"), 4000, helpers=True, split=after("split88.tsv"))
-    require(calls["first_step"] == 279, "Reader started at a different step")
+    if direct:
+        # The changed stage now serves the former activation request.
+        # Keep this separate from the original update-279 comparison.
+        require(recorded["checksum"] == "751cfb61fae1b87b" and calls["first_step"] == 331,
+                "Different direct placement recording")
+    else:
+        require(calls["first_step"] == 279, "Reader started at a different step")
     calls["front"] = front_stats(after("full86.tsv"), calls, 4000)
     return dict(control=control, trial=trial, first_different_row=first,
-                reader_opening_unchanged=first is None or first >= calls["first_step"],
+                reader_opening_unchanged=not direct and (first is None or first >= calls["first_step"]),
                 calls=calls, tiles=compare_tiles(before, after, 4000))
 
 
@@ -209,7 +222,11 @@ if __name__ == "__main__":
     parser.add_argument("--against", type=Path, help="compare with a slow 3948 control")
     parser.add_argument("--gaps", action="store_true", help="bridge short gaps in the partner list")
     parser.add_argument("--train", type=Path, nargs=3, metavar=("SLOW35000", "SLOW8240", "SLOW17100"))
+    parser.add_argument("--direct", action="store_true",
+                        help="verify the two-partner direct placement experiment")
     args = parser.parse_args()
+    if args.direct and (not args.verify or args.gaps):
+        parser.error("--direct needs --verify and cannot use --gaps")
     if args.against and not args.verify:
         parser.error("--against needs --verify")
     with args.image.open("rb") as iso:
@@ -225,17 +242,22 @@ if __name__ == "__main__":
     trained = set()
     if args.train:
         require(args.roster == [18, 36, 38, 40] and args.stage == 3, "Wrong training matchup")
-        histories = [trace(lambda name: (path/name).read_bytes(), last)
+        from match_reads import matched_trace
+        match = dict(roster=args.roster, stage=args.stage)
+        histories = [matched_trace(lambda name: (path/name).read_bytes(), last, match)
                      for path, last in zip(args.train, (4000, 4000, 4100), strict=True)]
         trained = select([tables[i] for i in (63, 18, 38, 51)], histories)
         stage_three(romg, trained, gaps=args.gaps)
     result = profile(tables, lengths, args.roster, args.stage, trained, gaps=args.gaps)
     if args.verify:
         require(args.train, "Training recordings required")
+        if args.direct:
+            result = cold(tables, lengths, args.roster, args.stage)
+            result["placement"] = "frequent fills"
         result["runtime"] = verify(romg, romd, trained, lambda name: (args.verify/name).read_bytes(),
-                                   4000, gaps=args.gaps)
+                                   4000, gaps=args.gaps, direct_histories=histories if args.direct else None)
         if args.against:
             result["comparison"] = compare_partner(lambda name: (args.against/name).read_bytes(),
                                                    lambda name: (args.verify/name).read_bytes(),
-                                                   result["runtime"])
+                                                   result["runtime"], direct=args.direct)
     print(json.dumps(result, indent=2))

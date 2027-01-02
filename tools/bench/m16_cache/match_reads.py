@@ -38,6 +38,7 @@ def matched_trace(read, last, plan):
     require(len(opening) == 65536 and
             struct.unpack_from(">4H", opening, 0x40b0) == tuple(plan["roster"]),
             "Opening roster differs")
+    require(opening[0x4113] == plan["stage"], "Opening stage differs")
     return trace(read, last)
 
 
@@ -60,15 +61,18 @@ if __name__ == "__main__":
         plan = cold(tables, lengths, args.roster, args.stage)
         extras = {}
         if args.train:
-            from dual_partner import choose
+            from dual_partner import choose, direct
             require(args.roster == [18, 36, 38, 40] and args.stage == 3, "Wrong training matchup")
             histories = [matched_trace(lambda f: (d/f).read_bytes(), n, plan)
                          for d, n in zip(args.train, (4000, 4000, 4100), strict=True)]
             loaded = [tables[i] for i in plan["loaded"]]
             bank = select(loaded, histories)
-            stage, both = choose(romg, get("ROMD.BIN"), bank)
+            data = get("ROMD.BIN")
+            stage, both = choose(romg, data, bank)
+            mapped, _ = direct(romg, data, bank, histories)
             first = set(stage)-set().union(*loaded)
-            extras = dict(wide=bank, one=bank | first, both=both | first)
+            extras = dict(wide=bank, one=bank | first, both=both | first,
+                          partner_slots=first, frequent_slots=set(mapped)-set().union(*loaded))
     checks = [classify(tables, plan, matched_trace(lambda f: (Path(d)/f).read_bytes(), int(n), plan), extras)
               for d, n in args.check]
     print(json.dumps(dict(plan=plan, checks=checks), indent=2))

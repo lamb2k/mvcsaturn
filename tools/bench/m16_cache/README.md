@@ -508,6 +508,40 @@ Only 100 of the 517 additional keys were starting addresses of eligible calls in
 
 **Keep this as a diagnostic.** The worst freeze got shorter, but time in long holds and hitch counts rose relative to the one-partner probe. No sustained speed gain, fidelity sign-off, report-screen test or physical Saturn result. Test which partner data needs a direct mapping before allocating a larger compressed supplement.
 
+#### Which data merits direct access?
+
+Keep the same keys across the original tables, two partner supplements and wide bank. Change only the placement rule. In the three slow training histories, group adjacent keys whenever a sampled read or eligible fill crossed their boundary. Score each group by total eligible fills divided by its number of keys. Prefer lower addresses on ties. Admit a group only if all keys are in the trained bank and none are already loaded. Stop at 314 replaceable stage slots and 294 distinct pages in the resulting lists. This reserves room for the extra registration table observed in this probe.
+
+The result uses all 314 slots. Move the previous 272 partner keys to the compressed bank alongside the second partner's 517. The bank now holds 2157 keys in 269 groups and 83508 bytes. Reuse the same 18 pool and five arena pages and version 5 reader. This rule changes the stage registration pattern as well as the lookup path. It leaves the team, training inputs and union of available data unchanged.
+
+Compare `partner_slots` with `frequent_slots` in match_reads.py. Subtract outside_supplement from eligible to count fill requests that the extra direct slots alone could cover. On the earlier 3948, 23000 and 30200 histories these were 49 to 1034 of 1901, 0 to 105 of 910 and 0 to 54 of 452. These are coverage counts on fixed streams. They exclude other direct reads and cannot predict the timing of a live run.
+
+Use the three original training inputs in order. Add `--direct` to partner_preload.py with `--verify TRIAL --against PUBLIC` and to sparse_front_replay.py with `--both-partners --verify-front`. Both version 5 replays require residency25.bin, rk.bin and rkpg.bin. Check the opening roster and stage in ram0.bin, then check for a reserved arena, ownership of pool indices 620 through 637 and absence of overlapping program slots on recorded changes and cache samples through update 4000.
+
+| Slow 3948 | Partner slots | Frequent slots |
+| --- | ---: | ---: |
+| Stage returns starting in added keys | 13957 | 138415 |
+| Distinct starting keys among additions | 67 | 242 |
+| Sparse dispatches | 395535 | 272385 |
+| Expansions in host replay | 3623 | 1967 |
+| Drive commands | 268 | 267 |
+| Game data commands | 69 | 72 |
+| Repeated game data sectors | 22 | 22 |
+| Fields from update 5 to 4000 | 7556 | 7173 |
+| Fields after update 1500 | 5020 | 4635 |
+| Picture changes | 1334 | 1278 |
+| Hitch increments | 1023 | 921 |
+| Holds of at least 30 fields | 37 | 36 |
+| Fields in long holds | 1536 | 1554 |
+| Longest hold | 74 | 96 |
+| First music from update zero | 1056 | 1042 |
+| Late effects | 50 | 51 |
+| Late delay in ticks | 1118 | 1160 |
+
+The new stage checksum was `751cfb61fae1b87b`. All 3817 mappings checked at field 7204 with 295 tables. Reservation checks passed on 83 recorded changes and 190 program samples. All 4001 gameplay rows, initial RAM, 41 fighter samples, program and effect request order matched the passive public control. The full step records first differed at update 45. The stage now serves the four-byte request at address 2790144 directly at update 279. The compressed reader first ran at update 331, field 7681. This fails the update-279 comparison. The direct diagnostic checks this different start separately. Compare the combined changes only.
+
+The longer freeze near update 1403 now overlaps four data commands, up from three. The longest hold grew despite a 5.1% reduction in total fields relative to partner slots. There were 56 fewer picture changes. No music underruns occurred. First starts of 422 and 611 were still missing, the tile upload sets changed and missed fetches fell from 293 to 221. No evidence yet of equal image or sound quality. The smaller raw hitch count also reflects a different number of pictures and elapsed fields. Keep the experiment private. A follow-up should test a mixed allocation that leaves room for the partner burst while serving frequent reads directly, then compare independent inputs.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.

@@ -1,8 +1,10 @@
 """Plan both partner supplements on the measured stage 3 layout. Host only."""
+from collections import Counter
 import struct
 
 from compare import require
 from granule_budget import packed_groups, preloaded
+from granule_plan import inventory, plan
 from partner_preload import catalog, stage_three
 from sparse_replay import bank
 
@@ -23,6 +25,92 @@ def choose(romg, romd, trained):
     extra = (set(tables[40]) & set(tables[2])) - original - trained - set(stage)
     require(len(extra) == 517 and 0x5500 not in extra, "Wrong second partner")
     return stage, trained | extra
+
+
+def frequent(histories, candidates, resident, capacity, page_limit):
+    """Rank by training fills per key. Never split a known crossing read."""
+    edges = set()
+    counts = Counter()
+    for _, samples, fills, _ in histories:
+        for stream in (samples, fills):
+            for address, size in stream:
+                require(0 < size <= 64 and 0 <= address <= 0x400000-size, "Bad training read")
+                if address % 64 + size > 64:
+                    edges.add(address//64)
+        counts.update(a//64 for a, _ in fills)
+    scores = Counter()
+    for key, count in counts.items():
+        lo = hi = key
+        while lo-1 in edges:
+            lo -= 1
+        while hi in edges:
+            hi += 1
+        scores[tuple(range(lo, hi+1))] += count
+    available = candidates-resident
+    pages = {k//64 for k in resident}
+    require(len(pages) <= page_limit, "Existing mappings exceed limit")
+    hot = set()
+    for group, _ in sorted(scores.items(), key=lambda item: (-item[1]/len(item[0]), item[0])):
+        if len(hot)+len(group) > capacity or not available.issuperset(group):
+            continue
+        needed = {k//64 for k in group}
+        if len(pages | needed) <= page_limit:
+            hot.update(group)
+            pages.update(needed)
+    return hot
+
+
+def direct(romg, romd, trained, histories):
+    """Keep the dual plan's exact union. Put frequent fills into duplicate stage slots."""
+    stage, both = choose(romg, romd, trained)
+    tables, _ = catalog(romg)
+    earlier = [tables[i] for i in (63, 18, 38)]
+    original = tables[51]
+    owners, groups = inventory(earlier, original)
+    resident = set(owners) | set(original)
+    capacity = sum(map(len, groups))
+    hot = frequent(histories, trained, resident, capacity, 294)
+    require(len(hot) == capacity == 314, "Unexpected number of direct keys")
+    keys = plan(earlier, original, [(k*64, 1, 0) for k in sorted(hot)], 294)
+    packed = (both | (set(stage)-resident))-hot
+    require(set(keys)-resident == hot and
+            set(owners) | set(keys) | packed == resident | set(stage) | both, "Changed coverage")
+    return keys, packed
+
+
+def check_reservation(programs, owners, top):
+    require(top == STOP-ARENA and owners[620:638] == bytes([0xfd])*18
+            and programs.isdisjoint(range(620, 638)), "Lost two-partner reservation")
+
+
+def verify_ownership(read, last):
+    """Check the field-change stream and independent program cache samples."""
+    from compare import step_records
+    from evictions import ownership
+    from preload_replay import POOL as pool_map, residency
+    fields, _ = step_records(read("step.tsv"), last)
+    init = read("sparse85.tsv").splitlines()[0].split()
+    require(len(init) == 4 and init[2] == b"init" and 161 <= int(init[1]) <= 4000,
+            "Missing installation record")
+    start, end = int(init[0]), fields[4000]
+    update = int(init[1])-1
+    require(fields[update] <= start <= fields[update+1], "Installation outside recorded update")
+    mapping = read("rkpg.bin")
+    require(len(mapping) == 2052 and struct.unpack_from(">I691H", mapping) == (691, *pool_map),
+            "Wrong pool mapping")
+    changes = 0
+    for field, row in residency(read("residency25.bin"), start, end):
+        if start < field <= end:
+            require(changes or field == start+1, "No first reservation snapshot")
+            check_reservation(*ownership(row, mapping)[0][1:])
+            changes += 1
+    samples = 0
+    for field, programs, owners, top in ownership(read("rk.bin"), mapping):
+        if start < field <= end:
+            check_reservation(programs, owners, top)
+            samples += 1
+    require(changes and samples, "Missing reservation evidence")
+    return dict(installed_update=update, field_changes=changes, program_samples=samples)
 
 
 def layout(romd, chosen, pack):

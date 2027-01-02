@@ -87,10 +87,14 @@ if __name__ == "__main__":
     parser.add_argument("--wide", action="store_true")
     parser.add_argument("--both-partners", action="store_true",
                         help="replay the stage 3 dual-partner probe with version 5")
+    parser.add_argument("--direct", action="store_true",
+                        help="place frequently filled keys in duplicate stage slots")
     parser.add_argument("--verify-front", action="store_true")
     parser.add_argument("--window", type=int, nargs=2, action="append", default=[],
                         metavar=("START", "STOP"), help="count expansions from START up to but excluding STOP")
     args = parser.parse_args()
+    if args.direct and not args.both_partners:
+        parser.error("--direct needs --both-partners")
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "maker" / "data"))
     from romd_blk import pack
     with args.image.open("rb") as iso:
@@ -101,12 +105,24 @@ if __name__ == "__main__":
             return iso.read((b-a)*2048)
         data, romg = get("ROMD.BIN"), get("ROMG.BIN")
         tables = checked_tables(romg, (991, 194, 458, 880))
-    training = [trace(lambda f: (Path(p)/f).read_bytes(), int(n)) for p, n in args.train]
-    chosen = select(tables, training)
     if args.both_partners:
+        from match_reads import matched_trace
+        match = dict(roster=[18, 36, 38, 40], stage=3)
+        training = [matched_trace(lambda f: (Path(p)/f).read_bytes(), int(n), match)
+                    for p, n in args.train]
+    else:
+        training = [trace(lambda f: (Path(p)/f).read_bytes(), int(n)) for p, n in args.train]
+    chosen = select(tables, training)
+    if args.direct:
+        from dual_partner import direct
+        _, chosen = direct(romg, data, chosen, training)
+    elif args.both_partners:
         from dual_partner import choose
         _, chosen = choose(romg, data, chosen)
     result = replay(lambda f: (args.trial/f).read_bytes(), args.last, data, chosen,
                     packed_groups(data, chosen, pack), args.library.resolve(),
                     args.wide or args.both_partners, args.verify_front, args.window, args.both_partners)
+    if args.both_partners:
+        from dual_partner import verify_ownership
+        result["ownership"] = verify_ownership(lambda f: (args.trial/f).read_bytes(), args.last)
     print(json.dumps(result, indent=2))

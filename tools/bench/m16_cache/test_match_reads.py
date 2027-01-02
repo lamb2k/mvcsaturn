@@ -21,3 +21,9 @@ class MatchReadTest(unittest.TestCase):
         for raw in (b"", bytes(65536)):
             with self.assertRaises(ValueError):
                 matched_trace(lambda name: raw, 4000, dict(roster=[2, 4, 6, 8]))
+
+    def test_wrong_stage(self):
+        raw = bytearray(65536)
+        raw[0x40b1:0x40b9:2] = bytes([18, 36, 38, 40])
+        with self.assertRaisesRegex(ValueError, "stage"):
+            matched_trace(lambda name: raw, 4000, dict(roster=[18, 36, 38, 40], stage=3))

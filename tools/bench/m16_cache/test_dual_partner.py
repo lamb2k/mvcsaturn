@@ -3,11 +3,41 @@ from pathlib import Path
 import struct
 import unittest
 
-from dual_partner import addresses, install
+from dual_partner import addresses, check_reservation, frequent, install
 from sparse_replay import PREFIX, Reader, bank
 
 
+class PlacementTest(unittest.TestCase):
+    def test_sampled_crossings_cannot_be_cut(self):
+        traces = [(set(), [(127, 2), (191, 4)], [(64, 1)]*9+[(256, 4)], {})]
+        self.assertEqual(frequent(traces, {1, 2, 3, 4}, set(), 3, 1), {1, 2, 3})
+        self.assertEqual(frequent(traces, {1, 2, 3, 4}, set(), 2, 1), {4})
+        self.assertEqual(frequent(traces, {1, 2, 3, 4}, {2}, 3, 1), {4})
+
+    def test_fills_per_slot_then_key(self):
+        traces = [(set(), [], [(127, 4)]*3+[(256, 1)]*2+[(192, 1)]*2, {})]
+        self.assertEqual(frequent(traces, {1, 2, 3, 4}, set(), 2, 1), {3, 4})
+        self.assertEqual(frequent(traces, {1, 2, 3, 4}, set(), 1, 1), {3})
+
+    def test_new_page_and_invalid_read(self):
+        traces = [(set(), [], [(4096, 1)]*3+[(64, 1)], {})]
+        self.assertEqual(frequent(traces, {1, 64}, {0}, 2, 1), {1})
+        self.assertEqual(frequent(traces, {1, 64}, {0}, 2, 2), {1, 64})
+        with self.assertRaises(ValueError):
+            frequent(traces, {1, 64}, {0}, 2, 0)
+        with self.assertRaises(ValueError):
+            frequent([(set(), [(0x3fffff, 2)], [], {})], {1}, set(), 1, 1)
+
+
 class SharedLayoutTest(unittest.TestCase):
+    def test_reservation_excludes_program_pages(self):
+        owners = bytes(620)+bytes([0xfd])*18+bytes(53)
+        check_reservation({619, 638}, owners, 274432)
+        for args in [({620}, owners, 274432), ({637}, owners, 274432),
+                     (set(), owners, 252160), (set(), bytes(691), 274432)]:
+            with self.assertRaises(ValueError):
+                check_reservation(*args)
+
     def test_scratch_boundary(self):
         pages, used = bank([(0, 0xffffffff, bytes(1628))], "shared")
         self.assertEqual(used, 2048)
