@@ -642,6 +642,39 @@ Run `python delivery_plan.py DIR` on the expanded frequent-layout recordings at 
 
 In gran_poll, the proposed three reads would use one open, one seek and a single close. Pass only the stage to gl_finish_read and gl_enter. At 150 sectors/s the 42 marginal sectors take 280 ms of transfer time if read-ahead continues. This excludes extra starts, verification, contention and any scheduling overhead. The traces describe the old schedule. They do not test this transfer, the lifetime of the reservation across rematches or physical hardware.
 
+#### Keep programs selected from the opening loads
+
+Supply `--opening-programs` alongside `--direct --verify TRIAL --against PUBLIC --origin 23000` in partner_preload.py. Use the same training recordings as for the frequent layout. To isolate a single admission, also pass `--only-program 29` or `--only-program 232`. An individual program must be in the trained set. For the unused prediction comparison substitute origin 30200.
+
+In each training fight, find the cartridge programs loaded from disc during update zero that were read again from update 5 to just before 4000. Intersect across the three distinct controller histories. Only 29 (8632 bytes) and 232 (12004 bytes) qualify. Each takes three 4096-byte pool pages. The 23000 recording motivated this test. These admissions save first loads that already happen during setup. They do not add speculative reads or change the slot selector.
+
+In the private Ymir adapter, intercept the slave return from keep_again at 0x0028e550 only on that first update and only for the selected group or groups. Require the same stack pointer and a zero return. Record field, one-based update, group, return address and old result in first107.tsv. Return one to exercise the existing checked save, relocation, ownership and in-place execution paths. The SH-2 performs that work. The host decision and initial supplemental bank delivery are uncharged. No music threshold change.
+
+A saved program can bypass keep_load. Match the full outer ovl_group sequence, including nested calls, against the paired run. Check every ordinary miss against a verified OVL transfer and require a matching saved entry on bypass. Reject any change of source except a verified disc read replaced with in-place execution of a predicted group at the same update. Check the new pool positions at admission and on subsequent requests. The ordinary comparison still requires the original lookup sequence.
+
+Input 23000, slow-drive Ymir, stage 3. The frequent column uses the same layout without early program retention. All four runs matched opening RAM, gameplay, 41 fighter samples and effect order. The three new comparisons first differed from public at update 1. Use both timing windows to include any extra setup time. The outer audit counted 51 full-trace requests per run. The only substitutions were 232 at update 674 and 29 at 1699 when selected. The later read of program 227 still occurred.
+
+| Metric | Frequent | Keep 29 | Keep 232 | Keep both |
+| --- | ---: | ---: | ---: | ---: |
+| Drive commands | 189 | 187 | 188 | 185 |
+| Program commands | 27 | 26 | 26 | 25 |
+| Game data commands | 32 | 32 | 32 | 32 |
+| Fields from update 0 to 4000 | 5966 | 5934 | 5935 | 5873 |
+| Fields from update 5 to 4000 | 5652 | 5619 | 5619 | 5556 |
+| Fields after update 1500 | 3787 | 3756 | 3767 | 3704 |
+| Holds of at least 30 fields | 19 | 17 | 17 | 15 |
+| Fields in long holds | 810 | 808 | 821 | 709 |
+| Longest hold | 79 | 123 | 104 | 120 |
+| Hitch increments | 621 | 632 | 626 | 614 |
+| First music from update zero | 922 | 923 | 924 | 925 |
+| Stream underruns | 1 | 0 | 0 | 0 |
+| Missing effect starts | 1 | 2 | 1 | 3 |
+| Total late delay in ticks | 895 | 884 | 927 | 903 |
+
+Every new variant moved the worst hold from update 1699 to 1659. All missed the first start of effect 422. Keeping 29 alone also lost 329. Keeping both also lost 301 and 329. Keeping 232 alone preserved the starts but increased peak freeze and total late delay. All variants changed tile uploads. This is insufficient for visual acceptance.
+
+**Negative control at 30200.** Both programs were saved, neither replaced a disc read. The effect comparison correctly rejects this recording. Two adjacent requests changed order, the second 221 and first 570. All 260 requests were present but missing starts rose from three to five. Exclude this pair from speed comparisons. Keep all three changes out of the build.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.

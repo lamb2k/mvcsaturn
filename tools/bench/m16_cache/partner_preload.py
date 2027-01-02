@@ -179,7 +179,8 @@ def check_origin(rows, origin):
     require(origin in PADS and digest == PADS[origin], "Unexpected input sequence")
 
 
-def compare_partner(before, after, recorded, *, direct=False, mixed=False, origin=3948):
+def compare_partner(before, after, recorded, *, direct=False, mixed=False, origin=3948,
+                    opening_plan=None):
     """Check a stage intervention at update zero separately from reader-only timing."""
     from compare import GAME, measure, picture_changes
     from effect_delays import changes, effects
@@ -214,7 +215,14 @@ def compare_partner(before, after, recorded, *, direct=False, mixed=False, origi
     check_origin(x, origin)
     require(all(p[i] == q[i] for p, q in zip(x, y, strict=True) for i in GAME),
             "Gameplay changed")
-    require(programs == other, "Program request order changed")
+    if opening_plan is None:
+        require(programs == other, "Program request order changed")
+    else:
+        # Running a program from its saved pages bypasses the ordinary lookup.
+        # Verify every outer request and the exact substitutions instead.
+        from opening_programs import audit
+        table, plan = opening_plan
+        trial["opening_programs"] = audit(before, after, table, plan["groups"])
     changes(sounds, voices)
     first = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), None)
     calls = returns(after("sparse85.tsv"), 4000, helpers=True, split=after("split88.tsv"))
@@ -255,8 +263,15 @@ if __name__ == "__main__":
     mode.add_argument("--direct", action="store_true", help="map frequent fills")
     mode.add_argument("--mixed", action="store_true", help="map partner 36 and frequent fills")
     parser.add_argument("--origin", type=int, choices=sorted(PADS), default=3948)
+    parser.add_argument("--opening-programs", action="store_true",
+                        help="verify first-read retention using the same three training runs")
+    parser.add_argument("--only-program", type=int, help="test just one predicted program")
     args = parser.parse_args()
     placement = args.direct or args.mixed
+    if args.only_program is not None and not args.opening_programs:
+        parser.error("--only-program needs --opening-programs")
+    if args.opening_programs and not (args.direct and args.against and args.train):
+        parser.error("opening programs require --direct, --against and --train")
     if placement and (not args.verify or args.gaps):
         parser.error("direct and mixed layouts need --verify and cannot use --gaps")
     if args.origin != 3948 and not (placement and args.against):
@@ -265,6 +280,15 @@ if __name__ == "__main__":
         parser.error("--against needs --verify")
     with args.image.open("rb") as iso:
         files = directory(iso)
+        opening_plan = None
+        if args.opening_programs:
+            import opening_programs
+            (a, b), = [(a, b) for a, b, name in files if name == "OVL.BIN"]
+            iso.seek((a-150)*2048)
+            ovl = iso.read((b-a)*2048)
+            predicted = opening_programs.train([lambda n, p=p: (p/n).read_bytes() for p in args.train],
+                                               ovl, args.only_program)
+            opening_plan = opening_programs.directory(ovl), predicted
         (a, b), = [(a, b) for a, b, name in files if name == "ROMG.BIN"]
         iso.seek((a-150)*2048)
         romg = iso.read((b-a)*2048)
@@ -292,8 +316,10 @@ if __name__ == "__main__":
                                    4000, gaps=args.gaps, direct_histories=histories if placement else None,
                                    mixed=args.mixed)
         if args.against:
+            if opening_plan:
+                result["first_read_plan"] = opening_plan[1]
             result["comparison"] = compare_partner(lambda name: (args.against/name).read_bytes(),
                                                    lambda name: (args.verify/name).read_bytes(),
                                                    result["runtime"], direct=args.direct, mixed=args.mixed,
-                                                   origin=args.origin)
+                                                   origin=args.origin, opening_plan=opening_plan)
     print(json.dumps(result, indent=2))
