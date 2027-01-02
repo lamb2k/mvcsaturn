@@ -1,5 +1,6 @@
 """Screen partner data for the Trial 4 preload. No image writes."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import struct
@@ -131,7 +132,7 @@ def loader_sum(raw):
     return f"{value:016x}".encode()
 
 
-def verify(romg, romd, trained, read, last, *, gaps=False, direct_histories=None):
+def verify(romg, romd, trained, read, last, *, gaps=False, direct_histories=None, mixed=False):
     """Validate the runtime selection, registration and checked return addresses."""
     from granule_budget import unit
     from granule_report import opening, check_reads
@@ -141,10 +142,11 @@ def verify(romg, romd, trained, read, last, *, gaps=False, direct_histories=None
     opening_ram = read("ram0.bin")
     require(len(opening_ram) == 65536 and opening_ram[0x4113] == 3 and
             struct.unpack_from(">4H", opening_ram, 0x40b0) == (18, 36, 38, 40), "Wrong matchup")
+    require(not mixed or direct_histories is not None, "Mixed placement needs training")
     if direct_histories is not None:
         from dual_partner import direct
         require(not gaps, "Incompatible plans")
-        keys, _ = direct(romg, romd, trained, direct_histories)
+        keys, _ = direct(romg, romd, trained, direct_histories, mixed=mixed)
     else:
         fighter, keys, _ = stage_three(romg, trained, gaps=gaps)
         require(fighter == 36, "Different partner")
@@ -162,7 +164,22 @@ def verify(romg, romd, trained, read, last, *, gaps=False, direct_histories=None
     usage = check_reads(read("reads68.tsv"), keys, original, last)
     return dict(registration=frame, tables=pages, checksum=check.decode(), **usage)
 
-def compare_partner(before, after, recorded, *, direct=False):
+# Space-separated pad columns for steps 0..4000 from the original input histories.
+PADS = {
+    3948: "6eca446b4b06ac3032b4b6a628291cd1ea6b132f98c5a7d8c4713bf431d2cf72",
+    23000: "36d2d433d11a183015e3a6058e1c9d5cc438f18be51a31adda8bc069a8db71e4",
+    30200: "e274561a58a3fbd17676c5a629310230cdfab91dcbb23792b2bfcd6098f246b4",
+}
+
+
+def check_origin(rows, origin):
+    from compare import STEP
+    pad = STEP.index("pad")
+    digest = hashlib.sha256(" ".join(row[pad] for row in rows).encode("ascii")).hexdigest()
+    require(origin in PADS and digest == PADS[origin], "Unexpected input sequence")
+
+
+def compare_partner(before, after, recorded, *, direct=False, mixed=False, origin=3948):
     """Check a stage intervention at update zero separately from reader-only timing."""
     from compare import GAME, measure, picture_changes
     from effect_delays import changes, effects
@@ -194,13 +211,24 @@ def compare_partner(before, after, recorded, *, direct=False):
     x, pre, programs, sounds, control = summarize(before, b"d4cc290ff0356fcd")
     y, post, other, voices, trial = summarize(after, recorded["checksum"].encode())
     require(pre == post and x[0] == y[0], "Selection or opening changed")
+    check_origin(x, origin)
     require(all(p[i] == q[i] for p, q in zip(x, y, strict=True) for i in GAME),
             "Gameplay changed")
     require(programs == other, "Program request order changed")
     changes(sounds, voices)
     first = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), None)
     calls = returns(after("sparse85.tsv"), 4000, helpers=True, split=after("split88.tsv"))
-    if direct:
+    require(not (direct and mixed), "Conflicting placements")
+    if mixed or origin != 3948:
+        # Combined stage/reader diagnostics. Different moves can trigger the
+        # first eligible request at different times. Verify the input, stage
+        # and actual installation independently of the update-279 experiment.
+        from dual_partner import verify_ownership
+        expected = "6e856e174b19b452" if mixed else "751cfb61fae1b87b"
+        require((mixed or direct) and recorded["checksum"] == expected, "Different placement")
+        calls["ownership"] = verify_ownership(after, 4000)
+        require(calls["first_step"] == calls["ownership"]["installed_update"], "Bad reader start")
+    elif direct:
         # The changed stage now serves the former activation request.
         # Keep this separate from the original update-279 comparison.
         require(recorded["checksum"] == "751cfb61fae1b87b" and calls["first_step"] == 331,
@@ -208,8 +236,9 @@ def compare_partner(before, after, recorded, *, direct=False):
     else:
         require(calls["first_step"] == 279, "Reader started at a different step")
     calls["front"] = front_stats(after("full86.tsv"), calls, 4000)
-    return dict(control=control, trial=trial, first_different_row=first,
-                reader_opening_unchanged=not direct and (first is None or first >= calls["first_step"]),
+    return dict(origin=origin, control=control, trial=trial, first_different_row=first,
+                reader_opening_unchanged=not (direct or mixed) and
+                (first is None or first >= calls["first_step"]),
                 calls=calls, tiles=compare_tiles(before, after, 4000))
 
 
@@ -218,15 +247,20 @@ if __name__ == "__main__":
     parser.add_argument("image", type=Path)
     parser.add_argument("--roster", type=int, nargs=4, required=True, metavar=("P1", "P1B", "P2", "P2B"))
     parser.add_argument("--stage", type=int, required=True)
-    parser.add_argument("--verify", type=Path, help="check the slow 3948 partner recording")
-    parser.add_argument("--against", type=Path, help="compare with a slow 3948 control")
+    parser.add_argument("--verify", type=Path, help="check the slow stage 3 partner recording")
+    parser.add_argument("--against", type=Path, help="compare with the matched passive control")
     parser.add_argument("--gaps", action="store_true", help="bridge short gaps in the partner list")
     parser.add_argument("--train", type=Path, nargs=3, metavar=("SLOW35000", "SLOW8240", "SLOW17100"))
-    parser.add_argument("--direct", action="store_true",
-                        help="verify the two-partner direct placement experiment")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--direct", action="store_true", help="map frequent fills")
+    mode.add_argument("--mixed", action="store_true", help="map partner 36 and frequent fills")
+    parser.add_argument("--origin", type=int, choices=sorted(PADS), default=3948)
     args = parser.parse_args()
-    if args.direct and (not args.verify or args.gaps):
-        parser.error("--direct needs --verify and cannot use --gaps")
+    placement = args.direct or args.mixed
+    if placement and (not args.verify or args.gaps):
+        parser.error("direct and mixed layouts need --verify and cannot use --gaps")
+    if args.origin != 3948 and not (placement and args.against):
+        parser.error("other inputs need a placement and --against")
     if args.against and not args.verify:
         parser.error("--against needs --verify")
     with args.image.open("rb") as iso:
@@ -251,13 +285,15 @@ if __name__ == "__main__":
     result = profile(tables, lengths, args.roster, args.stage, trained, gaps=args.gaps)
     if args.verify:
         require(args.train, "Training recordings required")
-        if args.direct:
+        if placement:
             result = cold(tables, lengths, args.roster, args.stage)
-            result["placement"] = "frequent fills"
+            result["placement"] = "partner plus frequent fills" if args.mixed else "frequent fills"
         result["runtime"] = verify(romg, romd, trained, lambda name: (args.verify/name).read_bytes(),
-                                   4000, gaps=args.gaps, direct_histories=histories if args.direct else None)
+                                   4000, gaps=args.gaps, direct_histories=histories if placement else None,
+                                   mixed=args.mixed)
         if args.against:
             result["comparison"] = compare_partner(lambda name: (args.against/name).read_bytes(),
                                                    lambda name: (args.verify/name).read_bytes(),
-                                                   result["runtime"], direct=args.direct)
+                                                   result["runtime"], direct=args.direct, mixed=args.mixed,
+                                                   origin=args.origin)
     print(json.dumps(result, indent=2))

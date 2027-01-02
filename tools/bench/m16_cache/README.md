@@ -542,6 +542,37 @@ The new stage checksum was `751cfb61fae1b87b`. All 3817 mappings checked at fiel
 
 The longer freeze near update 1403 now overlaps four data commands, up from three. The longest hold grew despite a 5.1% reduction in total fields relative to partner slots. There were 56 fewer picture changes. No music underruns occurred. First starts of 422 and 611 were still missing, the tile upload sets changed and missed fetches fell from 293 to 221. No evidence yet of equal image or sound quality. The smaller raw hitch count also reflects a different number of pictures and elapsed fields. Keep the experiment private. A follow-up should test a mixed allocation that leaves room for the partner burst while serving frequent reads directly, then compare independent inputs.
 
+#### Mixing partner coverage with frequent reads
+
+Use `--mixed` in place of `--direct` for partner_preload.py and sparse_front_replay.py. Reserve all 272 keys from the partner 36 plan, then use the remaining 42 slots for complete groups ranked by training fills per key. Charge the 272 keys against both the slot and page limits before ranking. Reject incomplete plans. The compressed bank keeps the other 2157 keys in 270 groups, using 82248 bytes. No extra memory, timing changes or keys were added relative to the previous two placements.
+
+On the 3948, 23000 and 30200 streams in match_reads.py the mixed slots alone cover 523, 48 and 27 eligible fills. Of the three layouts, mapping the frequent fills alone covers the most requests on each recording.
+
+| Slow 3948 | Partner slots | Frequent slots | Mixed slots |
+| --- | ---: | ---: | ---: |
+| Game data commands | 69 | 72 | 69 |
+| Game data commands at updates 1398 to 1414 | 3 | 4 | 3 |
+| Fields at updates 1398 to 1414 | 88 | 108 | 88 |
+| Repeated game data sectors | 22 | 22 | 22 |
+| Fields at updates 5 to 4000 | 7556 | 7173 | 7432 |
+| Fields after update 1500 | 5020 | 4635 | 4890 |
+| Picture changes | 1334 | 1278 | 1312 |
+| Hitch increments | 1023 | 921 | 963 |
+| Long holds | 37 | 36 | 39 |
+| Fields in long holds | 1536 | 1554 | 1685 |
+| Longest hold | 74 | 96 | 94 |
+| Host replay expansions | 3623 | 1967 | 2955 |
+
+The mixed stage registered 3817 mappings in 295 tables with checksum `6e856e174b19b452`. There were 65726 stage returns starting in 107 of the added keys. Complete step records first differed from Trial 4 at update 45. The bank activated at update 279. Checks passed for opening RAM, gameplay columns, 41 fighter samples, program and effect order, 85 ownership changes and 190 program samples. Tile uploads differed and 221 fetches lacked uploads. The first music start was 1064 fields after update zero with no underrun. Effects 422 and 611 missed their first starts. The 51 late effects accumulated 1171 ticks. Although the target burst improved, total time in long holds increased. Keep this experiment out of the build.
+
+The earlier selection read of the same ROMG entry is a separate operation. In the 3948 control, field.tsv shows the request for stage sector 880 (command 0x4370) at field 5963 in mode 4 with destination 0x027eb880. The second request was at field 7174 in mode 8 with destination 0x027ebc00. The latter followed entry registrations 63, 18 and 38 as recorded in gran67.tsv. Only the second layout has the measured prerequisites here. In rt.c, gl_done can also be set after a failed or refused read. Selecting the alternate stage by that flag or stage number alone is unsafe.
+
+#### Which misses could an existing preload serve?
+
+Pass `--audit-misses` to sparse_front_replay.py with the direct or mixed options above. Join every observed small fill in gran67.tsv to its checked loader answer and ordered cache result. Count misses whose answers begin in the measurement window. Exclude whole-piece requests of 4160 bytes. Report uncertain origins and pre-installation requests separately. A crossing requires all its keys in a single store. The audit checks membership only. It cannot prove adjacent addresses, safe pointer use or the time an actual change would save.
+
+In the frequent placement at 3948, the 67 small misses included one before installation, one crossing stores, 19 missing pieces from the lineup, 13 with missing pieces listed only elsewhere and 19 with at least one piece outside ROMG. **Fourteen** requests already had all their keys in the compressed bank. Of these, 12 came from one non-interrupt four-byte caller. Those 12 answers accumulated 163 fields of waiting. The mixed plan saw 11 such requests and 164 fields. These wait sums can overlap other work and are not predicted savings.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.

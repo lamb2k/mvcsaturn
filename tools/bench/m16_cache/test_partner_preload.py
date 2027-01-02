@@ -1,10 +1,21 @@
+import hashlib
 import unittest
+from unittest.mock import patch
 
 from matchup_budget import catalog_budget, shared_only
-from partner_preload import bridge, catalog, cold, profile, supplement
+from partner_preload import PADS, bridge, catalog, check_origin, cold, profile, supplement
 
 
 class PartnerTest(unittest.TestCase):
+    def test_reject_reordered_or_mislabeled_input(self):
+        rows = [["0"]*9+[value] for value in ("2", "7", "4")]
+        with patch.dict(PADS, {1: hashlib.sha256(b"2 7 4").hexdigest()}):
+            check_origin(rows, 1)
+            with self.assertRaises(ValueError):
+                check_origin(rows[::-1], 1)
+            with self.assertRaises(ValueError):
+                check_origin(rows, 2)
+
     def test_bridge_preserves_capacity_and_page_limits(self):
         keys = {9, 12, 15, 63, 65, 135}
         lengths = {6, 7, 8, 9}

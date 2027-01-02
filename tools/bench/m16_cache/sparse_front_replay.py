@@ -87,14 +87,20 @@ if __name__ == "__main__":
     parser.add_argument("--wide", action="store_true")
     parser.add_argument("--both-partners", action="store_true",
                         help="replay the stage 3 dual-partner probe with version 5")
-    parser.add_argument("--direct", action="store_true",
-                        help="place frequently filled keys in duplicate stage slots")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--direct", action="store_true", help="map frequent fills")
+    mode.add_argument("--mixed", action="store_true", help="map partner 36 and frequent fills")
     parser.add_argument("--verify-front", action="store_true")
+    parser.add_argument("--audit-misses", action="store_true",
+                        help="classify small demand misses in a direct or mixed recording")
+    parser.add_argument("--inline", action="store_true", help="verify inline106.tsv")
     parser.add_argument("--window", type=int, nargs=2, action="append", default=[],
                         metavar=("START", "STOP"), help="count expansions from START up to but excluding STOP")
     args = parser.parse_args()
-    if args.direct and not args.both_partners:
-        parser.error("--direct needs --both-partners")
+    if args.audit_misses and (not (args.direct or args.mixed) or args.last != 4000):
+        parser.error("--audit-misses needs a 4000-update direct or mixed recording")
+    if (args.direct or args.mixed) and not args.both_partners:
+        parser.error("direct and mixed layouts need --both-partners")
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "maker" / "data"))
     from romd_blk import pack
     with args.image.open("rb") as iso:
@@ -112,10 +118,10 @@ if __name__ == "__main__":
                     for p, n in args.train]
     else:
         training = [trace(lambda f: (Path(p)/f).read_bytes(), int(n)) for p, n in args.train]
-    chosen = select(tables, training)
-    if args.direct:
+    trained = chosen = select(tables, training)
+    if args.direct or args.mixed:
         from dual_partner import direct
-        _, chosen = direct(romg, data, chosen, training)
+        stage, chosen = direct(romg, data, chosen, training, mixed=args.mixed)
     elif args.both_partners:
         from dual_partner import choose
         _, chosen = choose(romg, data, chosen)
@@ -125,4 +131,16 @@ if __name__ == "__main__":
     if args.both_partners:
         from dual_partner import verify_ownership
         result["ownership"] = verify_ownership(lambda f: (args.trial/f).read_bytes(), args.last)
+    if args.audit_misses:
+        from partner_preload import catalog, verify
+        from reader_coverage import audit
+        def read(name):
+            return (args.trial/name).read_bytes()
+        verify(romg, data, trained, read, args.last,
+               direct_histories=training, mixed=args.mixed)
+        result["demand"] = audit(read, catalog(romg)[0], stage, chosen)
+    if args.inline:
+        from reader_coverage import consumed
+        result["inline"] = consumed((args.trial/"sparse85.tsv").read_bytes(),
+                                    (args.trial/"inline106.tsv").read_bytes())
     print(json.dumps(result, indent=2))

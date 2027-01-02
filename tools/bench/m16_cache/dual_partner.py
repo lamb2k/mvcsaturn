@@ -60,8 +60,17 @@ def frequent(histories, candidates, resident, capacity, page_limit):
     return hot
 
 
-def direct(romg, romd, trained, histories):
-    """Keep the dual plan's exact union. Put frequent fills into duplicate stage slots."""
+def placement(histories, trained, resident, pinned, capacity, page_limit):
+    """Reserve a complete partner remainder before ranking the remaining slots."""
+    require(not pinned.intersection(resident | trained) and len(pinned) <= capacity,
+            "Invalid partner reservation")
+    hot = frequent(histories, trained, resident | pinned, capacity-len(pinned), page_limit)
+    require(len(hot)+len(pinned) == capacity, "Could not fill all duplicate slots")
+    return hot | pinned
+
+
+def direct(romg, romd, trained, histories, *, mixed=False):
+    """Keep the dual plan's exact union. Optionally leave partner 36 in direct slots."""
     stage, both = choose(romg, romd, trained)
     tables, _ = catalog(romg)
     earlier = [tables[i] for i in (63, 18, 38)]
@@ -69,8 +78,9 @@ def direct(romg, romd, trained, histories):
     owners, groups = inventory(earlier, original)
     resident = set(owners) | set(original)
     capacity = sum(map(len, groups))
-    hot = frequent(histories, trained, resident, capacity, 294)
-    require(len(hot) == capacity == 314, "Unexpected number of direct keys")
+    require(capacity == 314, "Unexpected number of direct slots")
+    pinned = set(stage)-resident if mixed else set()
+    hot = placement(histories, trained, resident, pinned, capacity, 294)
     keys = plan(earlier, original, [(k*64, 1, 0) for k in sorted(hot)], 294)
     packed = (both | (set(stage)-resident))-hot
     require(set(keys)-resident == hot and

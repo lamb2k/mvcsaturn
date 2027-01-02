@@ -1,0 +1,96 @@
+"""Attribute small demand misses to observed callers after stage and bank setup."""
+from collections import Counter
+import struct
+
+from compare import requests, require, step_records
+from granule_profile import requests as checked_requests
+from sparse_trial import LONG
+
+INLINE = 0x060815f4
+
+
+def inline_site(pc, irq, size, address):
+    """Four bytes consumed inline by this specific Trial 4 caller."""
+    return pc == INLINE and not irq and size == 4 and 0 <= address <= 0x3ffffc and address % 2 == 0
+
+
+def consumed(dispatches, observed):
+    """Join each new hit to the checked four-byte value at the SH-2 paths' merge."""
+    rows = iter(observed.splitlines())
+    counts = Counter()
+    for line in dispatches.splitlines()[1:]:
+        r = line.split()
+        require(len(r) == 8 and r[2] in (b"hit", b"miss"), "Bad dispatch")
+        field, step, irq, address, size, ret, stack = map(int, r[:2]+r[3:])
+        if ret != INLINE:
+            continue
+        require(inline_site(ret, irq, size, address), "Unexpected inline caller")
+        if r[2] == b"hit":
+            row = next(rows, b"").split()
+            require(len(row) == 4 and int(row[0]) >= field and
+                    tuple(map(int, row[1:])) == (step, address, stack), "Unverified consumption")
+        if step <= 4000:
+            counts[r[2].decode()] += 1
+            if r[2] == b"hit" and address%64 == 62:
+                counts["crossing_hits"] += 1
+    require(counts["hit"] and next(rows, None) is None, "Unmatched inline trace")
+    return dict(counts)
+
+
+def source(address, size, direct, packed, lineup, catalog):
+    """A read split between the two stores cannot use either alone."""
+    keys = set(range(address//64, (address+size+63)//64))
+    if keys <= direct:
+        return "mapped"
+    if keys <= packed:
+        return "bank"
+    outside = keys - direct - packed
+    if not outside:
+        return "split_stores"
+    if outside <= lineup:
+        return "skipped"
+    if outside <= catalog:
+        return "other_list"
+    return "unlisted"
+
+
+def audit(read, tables, stage, packed):
+    fields, _ = step_records(read("step.tsv"), 4000)
+    checked_requests(read, 4000, before=fields[4000])
+    first, begin, end = fields[0], fields[5], fields[4000]
+    start = int(read("sparse85.tsv").splitlines()[0].split()[0])
+    direct = set(stage).union(*(tables[i] for i in (63, 18, 38)))
+    lineup = set().union(*(tables[i] for i in (63, 18, 36, 38, 40, 51)))
+    catalog = set().union(*tables.values())
+    consumers = set()
+    for f, step, pc, sp, irq, address, size, ret, *_ in struct.iter_unpack("<12I", read("consumer84.bin")):
+        if pc == LONG and not irq:
+            consumers.add((f, address, size, ret))
+    calls = [r for line in read("gran67.tsv").splitlines() if (r := line.split())[2] == b"fill"]
+    answers = [tuple(map(int, r[:5])) for line in read("answers.tsv").splitlines()
+               if int((r := line.split())[0]) >= first]
+    trace = requests(read("ranks.bin"), first, 2**32)
+    ranks = [(key, hit) for key, hit, active in trace if active and key[2] != 4160]
+    totals, waits = Counter(), Counter()
+    inline = Counter()
+    for call, (lo, hi, *key), (expected, hit) in zip(calls, answers, ranks, strict=True):
+        require(tuple(key) == expected, "Mismatched loader and cache records")
+        if hit or not begin <= lo < end:
+            continue
+        issued, address, size, ret = map(int, call[8:12])
+        origin = int(call[3])*4096 + int(call[4])*64
+        if not (0 < issued <= lo and 0 < size <= 64 and address+size <= 0x400000
+                and origin <= address < origin+int(call[6])):
+            kind = "unattributed"
+        elif issued < start:
+            kind = "before_install"
+        else:
+            kind = source(address, size, direct, packed, lineup, catalog)
+            if kind == "bank" and inline_site(ret, 0, size, address):
+                require((issued, address, size, ret) in consumers, "Missing non-IRQ caller")
+                inline["requests"] += 1
+                inline["wait_fields"] += hi-lo
+        totals[kind] += 1
+        waits[kind] += hi-lo
+    return dict(small_misses=sum(totals.values()), requests=dict(totals),
+                wait_fields=dict(waits), inline_bank=dict(inline))

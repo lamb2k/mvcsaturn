@@ -3,11 +3,23 @@ from pathlib import Path
 import struct
 import unittest
 
-from dual_partner import addresses, check_reservation, frequent, install
+from dual_partner import addresses, check_reservation, frequent, install, placement
 from sparse_replay import PREFIX, Reader, bank
 
 
 class PlacementTest(unittest.TestCase):
+    def test_pins_consume_capacity_and_page_budget_first(self):
+        traces = [(set(), [], [(8192, 1)]*4+[(4096, 1)]*2+[(64, 1)], {})]
+        self.assertEqual(placement(traces, {128, 64, 1}, {0}, {65}, 2, 2), {65, 64})
+        self.assertEqual(placement(traces, {128, 64, 1}, {0}, set(), 2, 2), {128, 1})
+        for pins in ({0}, {1}, {2, 3, 4}, {65, 129}):
+            with self.assertRaises(ValueError):
+                placement(traces, {128, 64, 1}, {0}, pins, 2, 2)
+
+    def test_partial_plan_is_rejected(self):
+        with self.assertRaises(ValueError):
+            placement([(set(), [], [(64, 1)], {})], {1}, {0}, {2}, 3, 1)
+
     def test_sampled_crossings_cannot_be_cut(self):
         traces = [(set(), [(127, 2), (191, 4)], [(64, 1)]*9+[(256, 4)], {})]
         self.assertEqual(frequent(traces, {1, 2, 3, 4}, set(), 3, 1), {1, 2, 3})

@@ -70,9 +70,11 @@ if __name__ == "__main__":
             data = get("ROMD.BIN")
             stage, both = choose(romg, data, bank)
             mapped, _ = direct(romg, data, bank, histories)
+            mixed, _ = direct(romg, data, bank, histories, mixed=True)
             first = set(stage)-set().union(*loaded)
             extras = dict(wide=bank, one=bank | first, both=both | first,
-                          partner_slots=first, frequent_slots=set(mapped)-set().union(*loaded))
+                          partner_slots=first, frequent_slots=set(mapped)-set().union(*loaded),
+                          mixed_slots=set(mixed)-set().union(*loaded))
     checks = [classify(tables, plan, matched_trace(lambda f: (Path(d)/f).read_bytes(), int(n), plan), extras)
               for d, n in args.check]
     print(json.dumps(dict(plan=plan, checks=checks), indent=2))
