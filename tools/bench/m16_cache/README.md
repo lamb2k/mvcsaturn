@@ -758,6 +758,12 @@ On 3948 the other 47 answers replaced ordinary hits. The changed insertion histo
 
 **Keep experimental.** The other inputs shifted music onset from 945 to 948 and 893 to 890 fields. All three changed the early tile schedule versus stock. Missed tile counts by key, unresolved effect requests and worst meter value (266) matched. No underruns were logged. The longer peak holds on two inputs and slower sustained section on 3948 rule out adopting this version. Pixel, listening, meter display and physical Saturn checks remain open.
 
+##### Loading straight into slot zero
+
+Repeat the same command with the direct probe and matching logs. Compile with `-DPAD_DIRECT` and link at 0x202387d8. At the original read for sector 1089 the emulator redirects the destination and saved pointer to 0x202369e0 before the guest starts the four-sector transfer. The stock checksum, first answer and insertion read from there. The packet starts at offset 780. No second copy runs. The adapter verifies the whole block at insertion and the comparator requires the miss for 1089, the correct insertion address and the same delivery and ownership checks. The two 3948 captures again ended with an extra update on the final field.
+
+All three active runs and the installation-only control reproduced the copied variant's step logs, launch fields and displayed picture serials. Two other counters in the visible log differed. The direct and copied paths had identical results for every metric in the table, including the regressions. Direct delivery removed a copy but did not recover the original opening schedule in this model. Keep the trial out of the game.
+
 #### Which blocks are safe bets for a matchup?
 
 Run `python match_blocks.py IMAGE.iso A B C D E F` with the passive stage 3 recordings for team 18/36/38/40 at origins 35000, 8240, 3948, 17100, 23000 and 30200. The first 4001 controller samples must be distinct between recordings. Each row leaves out one recording, chooses up to seven complete blocks using the other five, then counts opportunities in the omitted recording. The 17-sector limit includes the directory and 640 bytes for code. Reconstruct each selected block byte for byte. The probe supports up to eight entries per block.

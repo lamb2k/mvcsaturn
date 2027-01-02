@@ -1,4 +1,4 @@
-"""Compare the 5412 padding probe with stock or a copy-only control."""
+"""Compare the 5412 padding probe with stock or an installation-only control."""
 import argparse
 from collections import Counter
 from hashlib import sha256
@@ -20,17 +20,20 @@ from slot_pressure import directory as programs
 
 CODE = "f12eb7c02bb6733a95cf0f68bf154a3b7b8b92dbc69442027a2406521edbd864"
 BLOCK = "5183ef4b207e92e79ff8daebc870b8b78cf6091e50aab33f044705e154b34b90"
+DIRECT_CODE = "3a604b0ffc36b70f31ee26f5b26c6de86d5de140156235ec3a5dc783523f8f10"
+DIRECT_BLOCK = "be62030a061e0266ea115a87a15066922559babe64dd4b72523ca83325825be6"
 
 
 def prepare(romd, keys, code):
-    require(sha256(code).hexdigest() == CODE, "Unexpected probe")
+    expected = {CODE: BLOCK, DIRECT_CODE: DIRECT_BLOCK}.get(sha256(code).hexdigest())
+    require(expected, "Unexpected probe")
     block = bytearray(build(romd, keys))
     used = verify(romd, block, keys)
     require(used == 6892 and used+len(code) <= 8192-TAIL, "Wrong code position")
     block[TAIL+used:TAIL+used+len(code)] = code
     struct.pack_into(">I", block, 0, block_sum(block[4:]))
     carrier(block)
-    require(sha256(block).hexdigest() == BLOCK, "Wrong packed read")
+    require(sha256(block).hexdigest() == expected, "Wrong packed read")
     return bytes(block)
 
 
@@ -54,34 +57,48 @@ def transfer(rows, intervals, base, block, begin, end):
     return done
 
 
-def audit_calls(data, marks, keys, delivered, start, active):
+def audit_calls(data, marks, keys, delivered, start, active, *, direct=False):
     requests(data, delivered, start)
     lines = iter(marks.splitlines())
     def event(label=None):
         row = next(lines, b"").split()
         require(len(row) == 7 and (label is None or row[0] == label), "Missing packet event")
         return row[0], tuple(map(int, row[1:]))
-    _, opened = event(b"install" if active else b"control")
-    _, ready = event(b"ready")
-    require(opened[1:] == ready[1:] and opened[1] == 1 and opened[3:] == (0, 0, 0)
-            and delivered <= opened[0] <= ready[0] < start, "Bad installation")
-    have_copy = False
+    if direct:
+        _, opened = event(b"direct" if active else b"passive")
+        _, ready = event(b"resident")
+        require(opened[2] > 0 and ready[2] == opened[2]+1
+                and opened[0] <= delivered <= ready[0], "Bad direct read")
+    else:
+        _, opened = event(b"install" if active else b"control")
+        _, ready = event(b"ready")
+        require(opened[2] == ready[2] and delivered <= opened[0] <= ready[0], "Bad copy")
+    require(opened[1] == ready[1] == 1 and opened[3:] == ready[3:] == (0, 0, 0)
+            and ready[0] < start, "Bad installation")
+    resident = False
     served, indices, counts = [], [], Counter()
     loads = 0
     for pos in range(0, len(data), 2*RECORD):
         index, t, step, op, arg, off, size, dest, _, caller = struct.unpack_from(">10I", data, pos)
         _, end, end_step, _, _, _, _, _, hit, _ = struct.unpack_from(">10I", data, pos+RECORD)
         loads += op == LOAD
-        if index == opened[2]:
-            require((t, end, step, end_step, op, arg, off, caller) ==
-                    (opened[0], ready[0], 1, 1, PUT, 0x2442, 0x2ee504, PACKED_PUT),
-                    "Wrong copy trigger")
-            have_copy = True
+        if direct and index == opened[2]:
+            require((step, end_step, op, arg, off, size, hit) == (1, 1, LOAD, 1089, 0, 2048, 0)
+                    and end <= opened[0], "Wrong direct read trigger")
+        if index == ready[2]:
+            source = 0x202369ec if direct else 0x2ee504
+            require((step, end_step, op, arg, off, caller) ==
+                    (1, 1, PUT, 0x2442, source, PACKED_PUT), "Wrong insertion")
+            if direct:
+                require(t == ready[0], "Wrong direct insertion time")
+            else:
+                require((t, end) == (opened[0], ready[0]), "Wrong copy time")
+            resident = True
         if not (active and op == LOAD and t >= start and size == 1024 and off in (0, 1024)):
             continue
         tag, row = event()
         half = 2*arg + off//1024
-        require(have_copy and row[:5] == (end, end_step, index, half, dest)
+        require(resident and row[:5] == (end, end_step, index, half, dest)
                 and row[5] in (0, 1), "Wrong lookup")
         expected = b"pass" if row[5] else b"hit" if half in keys else b"miss"
         require(tag == expected and hit == (expected != b"miss"), "Wrong lookup result")
@@ -89,9 +106,10 @@ def audit_calls(data, marks, keys, delivered, start, active):
             served.append((step-1, half))
             indices.append(loads-1)
         counts[tag.decode()] += 1
-    require(have_copy and next(lines, None) is None and (counts or not active),
+    require(resident and next(lines, None) is None and (counts or not active),
             "Incomplete or unexpected packet history")
-    return dict(copy_fields=ready[0]-opened[0], ready=ready[0], counts=counts,
+    return dict(direct=direct, copy_fields=0 if direct else ready[0]-opened[0],
+                ready=ready[0], counts=counts,
                 served=served, load_indices=indices)
 
 
@@ -112,7 +130,10 @@ def audit(read, log, files, sizes, romd, block, keys, mode):
                   checked_hits=check_answers(raw, read("verifiedHits.bin"), romd),
                   after_1500=f[4000]-f[1500])
     if mode != "stock":
-        result.update(audit_calls(raw, read("pad206.tsv"), keys, delivered, onset, mode == "active"))
+        direct = sha256(block).hexdigest() == DIRECT_BLOCK
+        marks = read("pad209.tsv" if direct else "pad206.tsv")
+        result.update(audit_calls(raw, marks, keys, delivered, onset, mode == "active",
+                                  direct=direct))
     return result
 
 
