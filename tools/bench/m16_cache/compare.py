@@ -34,7 +34,7 @@ def step_records(data, last):
     return fields, rows
 
 
-def picture_changes(data, begin, end):
+def picture_changes(data, begin, end, *, edges=None):
     # This recorder wrote its binary stream through Windows text mode.
     raw = data.replace(b"\r\n", b"\n")
     require(raw.replace(b"\n", b"\r\n") == data and len(raw) % 72 == 0,
@@ -49,8 +49,12 @@ def picture_changes(data, begin, end):
         if serial != previous:
             changes.append(field)
         previous = serial
-    require(len(changes) >= 2 and max(changes[0] - begin, end - changes[-1]) < 30,
-            "Long open interval at comparison boundary")
+    require(len(changes) >= 2, "Insufficient picture changes")
+    spans = (changes[0] - begin, end - changes[-1])
+    if edges is None:
+        require(max(spans) < 30, "Long open interval at comparison boundary")
+    else:
+        edges.extend(spans)
     return changes
 
 
@@ -160,13 +164,15 @@ def voices(data, begin, end, starts=None):
     }
 
 
-def measure(read, last, starts=None):
+def measure(read, last, starts=None, *, report_edges=False):
     # The original A recording stops at 3600. Require explicit selection
     # and a complete trace on both sides, even for this shorter recording.
     require(last == 3600 or last >= 4000, "Unexpected step count")
     fields, rows = step_records(read("step.tsv"), last)
     begin, end = fields[5], fields[min(last, 4000)]
-    gaps = picture_gaps(read("visible.bin"), begin, end)
+    edges = [] if report_edges else None
+    changes = picture_changes(read("visible.bin"), begin, end, edges=edges)
+    gaps = [b-a for a, b in zip(changes, changes[1:])]
     long = [gap for gap in gaps if gap >= 30]
     order = requests(read("ranks.bin"), begin, end)
     programs = program_requests(read("keep.tsv"), begin, end)
@@ -189,6 +195,10 @@ def measure(read, last, starts=None):
         "program_misses_after_miss": program_rereads,
         "sound": audio,
     }
+    if report_edges:
+        metrics.update(picture_changes=len(changes), open_edges=edges,
+                       held_fields_30_minimum=sum(long)+sum(e for e in edges if e >= 30),
+                       longest_observed_minimum=max(*edges, max(gaps)))
     return rows, order, programs, sounds, metrics
 
 

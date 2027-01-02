@@ -155,6 +155,53 @@ def verify(read, tables, data, chosen):
                 **check_reads(read("reads68.tsv"), keys, tables[48], 4000, stage_head=head))
 
 
+def paired(before, after, logs, files):
+    """Measure a matched run where the new mappings bypass some cache calls."""
+    from compare import measure
+    from effect_delays import changes, effects
+    from fight_budget import measure as drive
+    from park_check import music
+    from preload_tiles import compare_tiles
+    from sparse_trial import counters, underruns
+
+    require(before("ram0.bin") == after("ram0.bin") and len(before("ram0.bin")) == 65536,
+            "Different opening RAM")
+    left, right = before("ram.bin"), after("ram.bin")
+    require(len(left) == len(right) == 41*65536 and
+            all(left[i:i+4096] == right[i:i+4096] for i in range(0x3000, len(left), 65536)),
+            "Different fighter RAM")
+    result = {"tiles": compare_tiles(before, after, 4000)}
+    sets = []
+    for name, read, path in zip(("passive", "trial"), (before, after), logs, strict=True):
+        require(not read("store_bad.txt"), "Store failures")
+        rows, loads, programs, _, info = measure(read, 4000, report_edges=True)
+        first, start, stop = [int(rows[i][1]) for i in (0, 5, 4000)]
+        prefix = [line for line in read("ldchk.tsv").splitlines() if int(line.split()[0]) < first]
+        voices = effects(read, 4000)
+        if name == "passive":
+            opening, order, requests_before = prefix, [key for key, _, _ in programs], voices
+        else:
+            require(prefix == opening, "Different selection loads")
+            require(order == [key for key, _, _ in programs], "Program request order changed")
+            changes(requests_before, voices)
+        counts = Counter(key for key, hit, active in loads if active and not hit)
+        sets.append(counts)
+        with path.open() as log:
+            disk = drive(read, log, files, 4000, 5, {})
+        info.update(total_fields=stop-first, commands=disk["commands"], by_type=disk["by_file_type"],
+                    full_piece_misses=sum(n for key, n in counts.items() if key[2] == 4160),
+                    meter=counters(read("visible.bin"), start, stop),
+                    first_music=music(read, first)-first,
+                    underruns=underruns(read("snd.tsv"), first, stop),
+                    missing=[(e["clip"], e["occurrence"]) for e in voices if e["delay"] is None])
+        result[name] = info
+    a, b = sets
+    result.update(removed_misses=sum((a-b).values()), new_misses=sum((b-a).values()))
+    result["diagnostic_open_hold"] = any(max(result[k]["open_edges"]) >= 30
+                                         for k in ("passive", "trial"))
+    return result
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
@@ -162,14 +209,22 @@ if __name__ == "__main__":
     parser.add_argument("--score", type=Path)
     parser.add_argument("--extra-stage-step", action="store_true",
                         help="diagnostic prefix for one extra same-field step in control three")
+    parser.add_argument("--extra-trial-step", action="store_true",
+                        help="diagnostic prefix for one extra same-field step in the test")
     parser.add_argument("--limit", type=int, choices=range(293, 321), default=305,
                         help="cold page limit, before demand fills (320 reproduces the rejected plan)")
     parser.add_argument("--origin", type=int, choices=(3948, 39600), default=3948)
     parser.add_argument("--verify", type=Path)
     parser.add_argument("--budget", type=int, choices=(24, 210))
+    parser.add_argument("--drives", nargs=2, type=Path, metavar=("PASSIVE", "TRIAL"),
+                        help="also check matched gameplay and compare full drive logs")
     args = parser.parse_args()
     if bool(args.verify) != bool(args.budget):
         parser.error("--verify and --budget go together")
+    if args.extra_trial_step and not args.verify:
+        parser.error("--extra-trial-step requires --verify")
+    if args.drives and not (args.score and args.verify):
+        parser.error("--drives requires --score and --verify")
     with args.image.open("rb") as iso:
         files = directory(iso)
         (a, b), = [(a, b) for a, b, name in files if name == "ROMG.BIN"]
@@ -197,8 +252,13 @@ if __name__ == "__main__":
         print(json.dumps({k: overlap(controls, target, k) for k in ("keys", "fills", "misses")}))
         print(json.dumps({n: coverage(target, keys) for n, keys in plans.items()}))
     if args.verify:
-        def read(name):
+        def trial(name):
             return (args.verify/name).read_bytes()
+        read = stage_prefix(trial) if args.extra_trial_step else trial
+        if args.extra_trial_step:
+            print("Diagnostic only. Test has an extra update at the final field.")
         check_origin(step_records(read("step.tsv"), 4000)[1], args.origin)
         matched_trace(read, 4000, base)
         print(json.dumps(verify(read, tables, data, plans[args.budget])))
+        if args.drives:
+            print(json.dumps(paired(lambda f: (args.score/f).read_bytes(), read, args.drives, files)))

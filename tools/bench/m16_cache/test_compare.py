@@ -23,6 +23,19 @@ def capture(hit=0):
 
 
 class Comparison(unittest.TestCase):
+    def test_open_hold_is_a_separate_lower_bound(self):
+        data = capture()
+        visible = b"".join(struct.pack("<18I", i, min(i, 3829), *([0]*16))
+                           for i in range(1, 4002))
+        data["visible.bin"] = visible.replace(b"\n", b"\r\n")
+        with self.assertRaisesRegex(ValueError, "Long open interval"):
+            compare.measure(data.__getitem__, 4000)
+        stats = compare.measure(data.__getitem__, 4000, report_edges=True)[-1]
+        self.assertEqual(stats["open_edges"], [1, 172])
+        self.assertEqual(stats["closed_holds_30"], 0)
+        self.assertEqual(stats["held_fields_30_minimum"], 172)
+        self.assertEqual(stats["longest_observed_minimum"], 172)
+
     def test_placement_counts_transfers_separately(self):
         a, b = capture(), capture()
         directory = b"1 S read OVL.BIN 0 2 4096 same 01\n"

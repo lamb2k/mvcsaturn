@@ -510,6 +510,32 @@ For this private experiment only, at the first common-table registration point a
 
 With 24 additions, all 3891 entries registered using 306 tables. The checked stage reader returned data starting in 13 new keys on 7365 calls. Only two game-data commands disappeared overall (94 to 92). Seven small misses went away and five appeared. Whole-piece misses stayed at 35. Fight time fell from 6570 to 6552 fields, with 30 long holds in both and the longest increasing from 124 to 125. Four additional tile fetches went without upload on keys that already missed, all through update 125. Programs, gameplay, fighter samples and effect order matched. Effects 422 and 611 still failed to start. This is a slow-drive model with a 150 ms seek and 150 sectors/s, standard cartridge timing and no sound preload. No physical Saturn, pixel, listening or report-screen acceptance.
 
+#### Leaving room for in-fight requests
+
+Keep the 210-key plan at the revised cold limit of 305. Both tests registered all 4077 entries with 306 live tables, including page 551. The first input was used to choose the limit. The second uses controller origin 39600 on the same combination. All results here are slow-drive Ymir diagnostics.
+
+```
+python match_transfer.py IMAGE.iso ORIGINAL PARTNER STAGE --extra-stage-step --origin 3948 --score PASSIVE --verify TRIAL --budget 210 --extra-trial-step --drives PASSIVE.dsk TRIAL.dsk
+python match_transfer.py IMAGE.iso ORIGINAL PARTNER STAGE --extra-stage-step --origin 39600 --score OTHER --verify OTHER_TRIAL --budget 210 --drives OTHER.dsk OTHER_TRIAL.dsk
+```
+
+On 3948, the test recorded an extra update in the final field. The strict harness rejected it. The diagnostic comparison checks 4001 step rows through update 4000, retaining all return records. Both effect 612 requests started at field 9373 on the passive run. In the trial the last queue check for either came at 9316 and the SND06 transfer covering bytes 14214 through 16417 finished at 9326. Neither started. Upload counts differed, though tile misses matched by key.
+
+The second passive recording ended during a long hold. The ordinary comparison still rejects that boundary. The paired diagnostic lists both open edges separately and counts only closed intervals in the hold columns. The minimum includes the observed part of any open edge already at least 30 refreshes long. A longer recording is needed for its final duration.
+
+| Input and layout | Fields from 0 | Fight fields | Fields from 600 | Data commands | Long holds | Held fields | Minimum including edges | Missed starts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 passive | 6925 | 6570 | 5578 | 94 | 30 | 1434 | 1434 | 2 |
+| 3948 revised | 6703 | 6334 | 5385 | 86 | 32 | 1441 | 1441 | 4 |
+| 39600 passive | 11325 | 10970 | 9871 | 240 | 74 | 3966 | 4138 | 8 |
+| 39600 revised | 10933 | 10564 | 9516 | 215 | 76 | 4158 | 4158 | 5 |
+
+The revised plan shortened both fights. On 3948, the longest closed hold fell from 124 to 87 fields but two extra effects failed to start. On 39600, 109 of 215 eligible small misses covered ranges absent from the three training miss lists. The plan covered 79 requests. Repeat data misses fell from 97 to 77. Program commands increased from 66 to 68, and whole-piece data misses rose from 25 to 32. This explains why predicted coverage alone is a poor release criterion.
+
+On 39600, the passive capture stops 172 fields into a hold starting at update 3992. The revised run has a 183-field closed hold starting on the same update. Do not infer the change in peak duration from that pair. The latter interval, fields [17523, 17706), contains seven ROMD, four OVL and two music transfer completions in ldchk.tsv. In both recordings, keep.tsv shows program groups 33, 40, 39 and 26 missing on update 3992. Groups 33 and 40 had earlier requests. On the passive run the first three program reads finish just before the last visible hold begins. Compare the same update as well as the displayed interval when investigating this burst.
+
+**Do not promote this layout.** Both trials added two closed long holds. The worst in-game meter reading increased from 346 to 363 in both tests. Music had no recorded underruns. With each matched input the opening, gameplay columns, 41 fighter samples, program and effect request order and tile misses by key agreed. The different uploads and missed starts still require visual and sound checks. No game build changed.
+
 #### How much does the matchup predict?
 
 Run `python match_reads.py IMAGE.iso --roster 18 36 38 40 --stage 3 --train DIR35000 DIR8240 DIR17100 --check DIR3948 4000 --check DIR23000 4000 --check DIR30200 4000`. Use the passive 3948 recording and the two earlier stage-slot recordings. Without training the tool can inspect other four-fighter lineups. Supply the recorded stage. The tool checks the roster against opening RAM and uses the cold model for placement. It counts distinct observed 64-byte keys through the field before update 4000. Each key is assigned once in order of precedence, even if several tables contain it.
