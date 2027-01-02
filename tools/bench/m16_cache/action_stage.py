@@ -147,17 +147,29 @@ def single(read, log, last, *, files, sizes, romd, code, table, lifetime=False):
     return result
 
 
-def pair(control, trial, logs, origin, *, files, sizes, romd, code, table, lifetime=False):
+def pair(control, trial, logs, origin, *, files, sizes, romd, code, table, lifetime=False,
+         extend_window=False):
     from functools import partial
     from burst_retention import compare
     last = 4100 if origin == 39600 else 4000
     focus = {39600: 845, 3948: 1259, 8240: 987}[origin]
     common = dict(files=files, sizes=sizes, romd=romd, code=code)
     passive = single(control, logs[0], last, table=table, **common)
-    require(not passive["served"] and passive["step"] == focus, "Expected unused control")
+    require(passive["step"] == focus, "Different control trigger")
+    if extend_window:
+        earlier = control("stage176.tsv").splitlines()
+        require(lifetime and passive["served"] and
+                trial("stage176.tsv").splitlines()[:len(earlier)] == earlier,
+                "Different initial copies")
+    else:
+        require(not passive["served"], "Expected unused control")
     result = compare(control, trial, logs, files, table, None, origin, focus,
                      package_audit=partial(audit, lifetime=lifetime, **common))
     trial_info = result["package"]
+    if extend_window:
+        require(len(trial_info["served"]) > len(passive["served"]) and
+                trial_info["served"][:len(passive["served"])] == passive["served"],
+                "No verified additional copies")
     require(trial_info["served"] and all(trial_info[k] == passive[k]
             for k in ("step", "start", "ready", "fragment_fields", "after_original")),
             "Unmatched setup or no deliveries")
@@ -174,7 +186,11 @@ if __name__ == "__main__":
     parser.add_argument("--control", type=Path, nargs=2, metavar=("DIR", "LOG"))
     parser.add_argument("--origin", type=int, choices=(39600, 3948, 8240), required=True)
     parser.add_argument("--lifetime", action="store_true", help="Allow reuse until expiry")
+    parser.add_argument("--extend-window", action="store_true",
+                        help="Compare lifetime reuse against the eight-update control")
     args = parser.parse_args()
+    if args.extend_window and not (args.control and args.lifetime):
+        parser.error("--extend-window requires --control and --lifetime")
     with args.iso.open("rb") as image:
         files = directory(image)
         def get(name):
@@ -190,7 +206,7 @@ if __name__ == "__main__":
     if args.control:
         root, log = args.control
         report = pair(lambda name: (root/name).read_bytes(), read, [log, args.log],
-                      args.origin, **options)
+                      args.origin, extend_window=args.extend_window, **options)
     else:
         report = single(read, args.log, 4100 if args.origin == 39600 else 4000, **options)
     print(json.dumps(report, indent=2))

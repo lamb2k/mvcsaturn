@@ -608,6 +608,32 @@ After the same 207 then 14 trigger, the guest can reconstruct a requested block 
 
 Run `python action_stage.py IMAGE.iso COPY.bin TRIAL TRIAL.dsk --origin 39600` to check the setup transfers, program history, slot lifetime, cache misses and reconstructed answers. COPY.bin is the extracted reconstruction code for that stage. Use 3948 or 8240 for a 4000-update recording. Add `--control PASSIVE PASSIVE.dsk` to compare with a recording that loaded the same package without using it. Add `--lifetime` for reuse beyond eight updates. The paired check still requires the same initial field, setup transfer history, opening RAM, gameplay, sampled fighter state, program calls, data demands and effect order. An individual audit alone does not qualify a timing comparison.
 
+##### Results with the preload in both recordings
+
+All three extra commands finished in 13, 13 and 14 fields, respectively. Compare with an unused preload that issues exactly the same commands and leaves the same bytes in the same slots. This isolates the cost of using the data. It does not measure an improvement over the public disc. Use `--lifetime --extend-window` with the eight-update recording as control to isolate the extra uses after the initial move.
+
+| Stage / input | Reuse | Blocks served | Eight updates | Fight fields | Data commands | All commands | Long holds | Held fields | Peak | Late ticks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 / 39600 | Unused | 0 | 218 | 10155 | 214 | 492 | 79 | 3860 | 146 | 1269 |
+| 0 / 39600 | Eight updates | 7 | 110 | 10074 | 208 | 485 | 83 | 3996 | 136 | 1332 |
+| 3 / 3948 | Unused | 0 | 267 | 9479 | 200 | 424 | 80 | 3811 | 160 | 797 |
+| 3 / 3948 | Eight updates | 6 | 182 | 9408 | 194 | 417 | 75 | 3635 | 115 | 755 |
+| 3 / 3948 | Until expiry | 15 | 182 | 9308 | 185 | 407 | 73 | 3589 | 143 | 779 |
+
+Times cover updates 5 through the start of 4000. The 39600 pair includes a 100-update observation tail. Among 1069 requests one cache hit appeared and two were lost. The package expired at 1872. The longest remaining hold at 3947 overlapped seven data reads, a program read and music. For 3948 all 1958 hit decisions matched. Keeping the fragments until expiry served nine more reads through update 2825. At 1403 a 101-field hold became 143 fields. In both recordings the hold overlapped six data commands, but music command overlap rose from 14 to 43 fields. Overlap alone does not prove cause.
+
+Within each matched set, program sources, effect starts gained or lost, first music time, tile misses by key and worst in-game reading were unchanged. No music underruns were recorded. Uploads and hitch counts varied. In the table order the in-game hitch increments were 872, 881, 939, 930 and 940. Input 8240 served seven blocks, but the unused control produced an extra update 4001 in the same field as 4000. The harness rejected it. No timing comparison for that pair.
+
+##### What changed before the move
+
+The setup intervention itself changes the opening. The following diagnostics compare the public disc recording with the paid setup. The strict paired check excludes this comparison.
+
+* On stage 0 the first recorded update shifted from 6802 to 6871. On both 39600 and 3948 the initial RAM differed at 93 bytes. At update 1 the game counters and first random value diverged. The original 3948 input never triggered the move. With the preload it triggered at 1259, served six blocks and expired at 1260.
+* On stage 3 at 3948 the first update moved from 6942 to 6966 and update 5 from 7256 to 7279. Gameplay columns, opening RAM, fighter samples and the 1958 requests matched. The unused preload gained seven cache hits and lost fourteen. Its first music key-on moved from 1071 to 1155 fields after the first update. The first ten-sector music transfer began at 1053 instead of 938, after seven intervening effect, program and data reads. The following two-sector transfer finished at 1153 instead of 1069. Both key-ons followed that transfer by two fields. Reuse starts later and cannot recover this delay.
+* The public 3948 recording reached update 4000 at field 16543, the unused preload at 16758 and the longest reuse at 16587. The 171-field saving against the unused control left the last run 44 fields behind the public recording. Reject this placement. A follow-up needs to preserve opening demand and the initial music fill before measuring any in-fight reuse gains.
+
+Slow-drive Ymir only. No physical Saturn, visual or listening acceptance.
+
 #### Which blocks are safe bets for a matchup?
 
 Run `python match_blocks.py IMAGE.iso A B C D E F` with the passive stage 3 recordings for team 18/36/38/40 at origins 35000, 8240, 3948, 17100, 23000 and 30200. The first 4001 controller samples must be distinct between recordings. Each row leaves out one recording, chooses up to seven complete blocks using the other five, then counts opportunities in the omitted recording. The 17-sector limit includes the directory and 640 bytes for code. Reconstruct each selected block byte for byte. The probe supports up to eight entries per block.
