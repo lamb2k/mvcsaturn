@@ -1282,6 +1282,24 @@ The 17100 stage-slot experiment inserted an effect read between 33 and 40. Group
 
 The more promising pair for a combined read is 59 and 60. Their 6304 and 9620 bytes fit with 460 bytes to spare. The existing disc layout spans nine sectors (18432 bytes), so simply extending the first read would overrun the slot. A packed experiment would need to respect both parts' checksums, preserve the second part until its own destination is selected and apply fixups separately. It could avoid only one startup in each of four fights. These command times include transfers and concurrent work. They are not predicted time savings.
 
+### Can a program carry the next one in its slot?
+
+Run `python slot_followers.py IMAGE.iso 33 40 --run DIR 4000` and repeat with `14 209`. Supply additional `--run DIR LAST` pairs for other recordings. Use 4100 for the stage 3 run at 17100. The input is an expanded recording with complete program calls. Use the same six stage 3 histories as above. The additional check uses team 18/36/38/2 on stage 0 at origin 39600, both passive and with the 210-key layout. These last two share controller input.
+
+Match each outer program call to its verified transfer, saved copy or in-place execution. For each disc load of the first group during updates 5 through 3999, check the preceding call and whether the **very next call** on that update needs the other group from disc. Inspect the two actual lookup addresses and capacities. The group entry address can refer to an earlier mapping. An intervening data or sound read does not change program call order.
+
+| Sequence | Stage 3 | Stage 0 at 39600 |
+| --- | --- | --- |
+| 232 → 33 → 40 | 2 occurrences, at 2626 and 1659 | Both runs at 3992 |
+| 207 → 14 → 209 | 3 occurrences, at 516, 987 and 1259 | Both runs at 845 |
+
+Extending every load of 33 would waste space at update 3120 on stage 3 and at 1746 on stage 0. Restricting the extension to a preceding 232 on the same update would also skip one useful pair at 2255, where the previous call was 51 on a different update. At 2255, 14 followed 26 and did not lead to 209. These are retrospective observations from a small sample.
+
+* **33 → 40** — Five sectors leave 6144 bytes at the end of 33's 16 KiB slot. The existing ROMD packer compresses 40 into five independent chunks of 1363, 728, 1716, 1791 and 291 bytes. Four-byte alignment and a four-byte descriptor per chunk bring that to 5912 bytes. This leaves 232 bytes for other metadata. A combined read would take eight sectors instead of two reads of five each.
+* **14 → 209** — Six sectors leave at least 30704 bytes in the observed slots. Even nine raw sectors fit. Seven sectors suffice with packing. Group 14 was still present but inactive at the following lookup, so recheck ownership before use.
+
+The host decoder recovered every padded sector. The original group was still in a separate slot in all the observed pairs, with 33 active at each lookup of 40. These samples cannot prove uninterrupted ownership. A runtime implementation needs a generation check, bounds and integrity checks, normal relocation and a disc fallback. No combined read has been timed or shipped.
+
 ## Fighter program placement
 
 `small_fighter.patch` tests a single program group in the standard 4 MiB layout. Apply in a disposable LF maker tree using `git -c core.autocrlf=false apply`. Fighter ID 36 maps to group 14. Its 11,700 bytes transfer in six sectors and the linker allows 12,048 bytes. The test gives it access to the eight 16 KiB cartridge slots instead of the four large low RAM slots. There is no additional memory or pinned slot. Cartridge execution can cost more and the smaller slots can evict other groups.
