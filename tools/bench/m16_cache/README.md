@@ -68,6 +68,26 @@ At 17100, sector 1879 changed from a miss to a hit. Two extra sectors, 1872 and 
 
 The checked-in probe defers substitution until the first music key-on, using word 21 of `mvc_audio_sstat`. Run `python park_check.py PUBLIC TRIAL SECTORS --last 4000` with the comma-separated sectors in ascending order from `fill_waits.py`. Use 4100 at 17100. Supply the usual comparator files plus ram0.bin, ldchk.tsv, answers.tsv, snd.tsv and the trial's park60.tsv. The check verifies the opening through the first music start, then compares ordered disc completions, partition reads and gameplay. Check music continuity, tile placement and the performance report separately.
 
+### Reading from the partition after music starts
+
+The three slow-model comparisons passed the opening and ordered request checks. All used standard cartridge timings. Each paired fight had identical initial RAM, measured game columns, game-data hit decisions and program hit decisions. The first music key-on stayed at 706, 620 and 655 refreshes from update 5 respectively. No music underruns were recorded. Timing runs through update 4000, with a longer comparison through 4100 for 17100.
+
+| Origin | Partition reads | After update 1500 | Elapsed | Refreshes in long holds | Longest hold | Picture changes per 1000 refreshes | Late effects |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 35000 | 42 | 27 | 10615 → 9984 | 4468 → 3788 | 228 → 205 | 129.2 → 135.6 | 53 → 56 |
+| 8240 | 17 | 10 | 8077 → 7830 | 1975 → 1827 | 137 → 131 | 149.9 → 152.0 | 37 → 39 |
+| 17100 | 17 | 11 | 8284 → 8017 | 2311 → 2103 | 133 → 134 | 149.7 → 151.6 | 48 → 50 |
+
+Across these runs 53 transfers started and finished in the same refresh and 23 crossed one boundary. From update 1500 to 4000 the elapsed time fell by 410, 128 and 224 refreshes. The same clip occurrences failed to start as on the public build. Request order changed at 35000 and playback order changed in all three. Total lateness rose from 803 to 814, 720 to 778 and 827 to 910 ticks. At 17100 effect 282 went from 7 to 37 ticks late. Its wait included a music refill and two sound reads. The timing checks cannot establish pixel or audible equivalence. Reject this version for release.
+
+The 32 blocks occupy 25 disjoint runs on the public disc. Concatenating whole blocks in ascending sector order gives SHA-256 `e65f6ed49ac8d0e9c14f8dc105d2ff7527b6c6746336068461373a1d2ec607ae`. In all six slow histories block 6116 was never needed after the first music key-on. Exclude it when measuring alternatives. In particular, check the cost of serving short cold effect reads from the freed four sectors.
+
+### Fast drive capacity check
+
+The first fast-model attempt stopped at the setup check. At refresh 5294, 74 buffers were occupied, leaving only 126 free. The updated probe retries setup on subsequent lookups while the existing disc path keeps running. At refresh 5302 only 61 were occupied and the full set fit. The three slow comparisons above used the initial setup check, which passed on the first attempt.
+
+At origin 8240 on the fast model, 16 partition reads included nine after update 1500. All 4001 steps passed the gameplay check, with one data request crossing the timing boundary. Music started 316 refreshes after update 5 on both runs. No sound starts were missing or music underruns recorded. Late effects fell from 35 to 33. There were no long holds in either run. The longest gap fell from 21 to 19 and elapsed refreshes fell from 5743 to 5723, but picture changes per 1000 refreshes fell from 234.5 to 233.4. There is no clear case for enabling this on a fast drive.
+
 ## Preloading the common sectors
 
 Three of the 21 commands above read program groups 43, 58 and 95. The other 18 transferred 138 KiB in total per recording and overlapped 856 refreshes across all four recordings. They comprised one raw sector (1107) and 17 packed blocks. Pair the relative sector numbers with the first requested keys in `holds.py` for packed blocks.
