@@ -589,7 +589,24 @@ For each fixed low RAM slot, track the resident in every keep.tsv sample and eac
 * In the 19-sector design, put five sectors in each of slots 0 and 1 at byte offsets 43008 and 33552. This requires splitting 14 across them. Its sixth sector is followed by the data and metadata. Put 209 separately in slot 2 on stage 3 or slot 3 on stage 0. The slot 0 boundary has **zero** spare bytes after its largest observed program.
 * For the data-only design, retain the original seven packed blocks without storing repeated payloads twice. The 47 entries contain 29 distinct sectors. A 1024-byte directory plus 33004 bytes of data fits in fragments of five, five and seven sectors with 52, 52 and 684 bytes spare. The host reconstructs and checks each complete 8192-byte block against the image, including the header, original order, padding and block sum. No stored item straddles two fragments. This would still require the program reads.
 
-Both plans cleared the action windows in the four passive comparisons. On stage 0 at 39600 the third fragment would be overwritten by group 18 at update 1059, after the action at 845. The same team on stage 0 at 3948 did not trigger the move. Stage 3 also cleared the window at 1259 when changing the second partner to 2. These are retrospective bounds on observed program writes. A runtime preload still needs to pay for setup, check slot use and integrity before each reuse, invalidate before overwrites, and fall back to disc on a miss. Neither early placement has been timed.
+Both plans cleared the action windows in the four passive comparisons. On stage 0 at 39600 the third fragment would be overwritten by group 18 at update 1059, after the action at 845. The same team on stage 0 at 3948 did not trigger the move. Stage 3 also cleared the window at 1259 when changing the second partner to 2. These are retrospective bounds on observed program writes. A runtime preload still needs to pay for setup, check slot use and integrity before each reuse, invalidate before overwrites, and fall back to disc on a miss. The following experiment times the data-only layout.
+
+#### Paying for the preload before the fight
+
+The private adapter uses the ordinary four-sector read at ROMD 8196 during setup. It temporarily maps a copy of the 17-sector package immediately after it. The first KiB holds the directory. The last 640 bytes hold an SH-2 reconstruction routine and padding. The first two fragments go into slots 0 and 1. The last goes into slot 3 on stage 0 or slot 2 on stage 3. The adapter restores the image view after the last transfer. A real disc would require a new layout. Retaining the existing seek is an assumption of this model.
+
+Build `action_stage.c` twice per stage with the project's big-endian SH-2 GCC and `-mb -m2 -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-strict-aliasing`. Define STAGE as 0 or 3. Link the entry _entry first, then the rest of .text and .rodata, and extract that section in binary form.
+
+| Stage | SETUP defined, 88 bytes | Reconstruction, 344 bytes |
+| --- | --- | --- |
+| 0 | 0x20249ab0 | 0x202584c0 |
+| 3 | 0x202546a0 | 0x2024e260 |
+
+The harness borrows 88 bytes of the fourth slot at offset 24000, saving and restoring the contents. At d_read_via it redirects the reader to the setup routine. The guest issues the original read, then three more reads of five, five and seven sectors. All four calls return through the original loader. The harness checks the slot bases, budgets and bytes. It withdraws the package on the first overlapping program load. Unavailable data takes the normal disc path.
+
+After the same 207 then 14 trigger, the guest can reconstruct a requested block into the original buffer. The adapter supplies the index at entry, checks every output byte and leaves the game to validate and decode the complete block. The modeled drive and SH-2 pay for the reads and reconstruction. Installing the setup routine, choosing the package and block, checking ownership, dispatching and verifying bytes on the host are uncharged. This probe aborts on corrupt transfers. A runtime implementation would need its own checks and recovery.
+
+Run `python action_stage.py IMAGE.iso COPY.bin TRIAL TRIAL.dsk --origin 39600` to check the setup transfers, program history, slot lifetime, cache misses and reconstructed answers. COPY.bin is the extracted reconstruction code for that stage. Use 3948 or 8240 for a 4000-update recording. Add `--control PASSIVE PASSIVE.dsk` to compare with a recording that loaded the same package without using it. Add `--lifetime` for reuse beyond eight updates. The paired check still requires the same initial field, setup transfer history, opening RAM, gameplay, sampled fighter state, program calls, data demands and effect order. An individual audit alone does not qualify a timing comparison.
 
 #### Keeping programs from the first read of a move
 
