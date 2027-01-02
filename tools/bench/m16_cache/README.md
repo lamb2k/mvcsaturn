@@ -2,6 +2,44 @@
 
 Development branch only. The release build does not import these tools.
 
+## Disc activity during long pauses
+
+Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
+
+Count gaps of at least 30 refreshes from step 5 through the final step, capped at 4000. The default counts closed gaps between changes of the displayed picture counter. The update option counts gaps between game steps. Compare like metrics only. Drive intervals use the recorded start field up to, but excluding, the end field. A command starting and finishing in the same field contributes zero. The tool rejects overlapping commands and accounts separately for cut transfers. A repeat requires an earlier completed command with the same disc address and sector count anywhere in the log, including boot. A first command may still cover sectors seen as part of a different request.
+
+These are Ymir slow-drive recordings with standard cartridge timings. The two overlap columns combine ROMD.BIN and OVL.BIN only. Music, effects, other files and time outside drive commands account for the balance. Overlap measures concurrent activity. It cannot predict the saving from a cache hit.
+
+| Recording | Gap measured | Refreshes in long gaps | First reads | Repeat reads | Longest gap |
+| --- | --- | ---: | ---: | ---: | ---: |
+| cg4 A | Update | 1436 | 480 | 450 | 82 |
+| Trial 4 A | Update | 1326 | 460 | 380 | 79 |
+| cg4 B | Update | 1361 | 559 | 246 | 114 |
+| Trial 4 B | Update | 1484 | 579 | 247 | 88 |
+| Public M16 A | Picture | 2103 | 668 | 599 | 101 |
+| Public M16 B | Picture | 2239 | 927 | 336 | 144 |
+| Public M16 stage 3, origin 35000 | Picture | 4468 | 1597 | 910 | 228 |
+
+The longest stage 3 hold at update 2666 included 86 refreshes overlapping repeated program reads and 60 overlapping repeated game data reads. The longest B hold at update 704 had no overlap with repeats of either kind. Investigate first use as well as eviction. The four retained fast-drive recordings had no update gaps reaching the threshold.
+
+Append `--also DIR2 LOG2 --also DIR3 LOG3 --also DIR4 LOG4` for four different input histories of the same image and duration. The shared table counts the commands whose first completed read overlapped long holds in at least the indicated number of histories. The common list gives the file, relative sector, length and overlap in each recording. Transfer sizes include all packed neighbours and sector padding.
+
+For the public stage 3 fight below, use the default controller origin, then 23000, 30200 and 35000. The four recordings had 217 distinct first data and program commands overlapping long holds. Of these, 21 appeared in long holds across all four recordings. They transferred 166 KiB per recording and overlapped 1002 refreshes across the four fights. Including commands in at least three recordings brings the totals to 46 commands, 390 KiB and 1853 refreshes. These sizes describe the original disc transfers. Measure the cost of retaining the needed slices separately.
+
+## Preloading the common sectors
+
+Three of the 21 commands above read program groups 43, 58 and 95. The other 18 transferred 138 KiB in total per recording and overlapped 856 refreshes across all four recordings. They comprised one raw sector (1107) and 17 packed blocks. Pair the relative sector numbers with the first requested keys in `holds.py` for packed blocks.
+
+Run `python first_use.py DIR1 DIR2 DIR3 DIR4` on the same stage 3 recordings in the order above. For each packed primary in `first_use.txt`, omit its first recorded offer of neighbours. Count a subsequent request for an omitted neighbour until another retained block offers it. Further requests for that sector do not count until a new omission. This screen found 22, 21, 20 and 17 requests respectively, covering 26 additional sectors. An earlier copy may still be available.
+
+To reproduce the size test, use a separate disposable copy of the 3840 original ROMD sectors for each list. Run `python maker/data/romd_blk.py COPY LIST` from the repository root. The maker appends blocks in place. Never substitute these lists for the game's normal map. The 18 primary sectors in `first_use.txt` packed into three blocks (24 KiB). Adding the 26 neighbours in `first_use_neighbours.txt` took seven blocks (56 KiB). Both decoded to the original bytes. This excludes the three programs and runtime bookkeeping. A real preload must preserve cache ownership, avoid extra mid-fight reads, fall back on eviction and be tested on inputs outside this set.
+
+## Cartridge slot sizes
+
+`program_slots.trial(sections, symbols, lengths)` takes the stock link sections, symbol addresses and 240 unrounded OVL.BIN payload lengths. Use the original link without shared cartridge homes. Run the standard startup checks after preparing each private copy. Keep all low RAM slots and the first six cartridge slots unchanged. Split the remaining 32 KiB into 24 and 8 KiB. Group 233 needs 20800 bytes of budget and reads 20480 bytes. Its new cartridge slot is the only one large enough. The test changes one group kind, one starting address and two sizes. The runtime can still redirect slots to pool pages.
+
+Four private Ymir trials used standard timing. In A the measured reads of group 233 fell from five to one on the slow model and nine to one on the fast model. B slow stayed at two. Stage 3 slow at origin 35000 went from two to one, with late effects increasing from 53 to 57. These are diagnostic counts only. All four trials differed in initial RAM. Stage 3 also differed in fighter state through update 1442. Both A runs and B failed the data request comparison. Reject the layout for release.
+
 ## Fighter program placement
 
 `small_fighter.patch` tests a single program group in the standard 4 MiB layout. Apply in a disposable LF maker tree using `git -c core.autocrlf=false apply`. Fighter ID 36 maps to group 14. Its 11,700 bytes transfer in six sectors and the linker allows 12,048 bytes. The test gives it access to the eight 16 KiB cartridge slots instead of the four large low RAM slots. There is no additional memory or pinned slot. Cartridge execution can cost more and the smaller slots can evict other groups.
@@ -18,7 +56,9 @@ At origin 8240 we recorded 4100 updates and measured the same 5 to 4000 interval
 
 Run `python test_full_slots.py COMPILER_ROOT` with the SH-2 toolchain. This independent experiment checks the assembled `full_slots.s` against all 4096 patterns of vacant slots for four group IDs. The asynchronous selector can only preload into an empty slot in the fixed M16 build. For group 10 the intro code can choose an occupied slot, so the filter always calls the original selector. The normal demand path is unchanged. This assumes no eviction preload, region allocation or other special admission rules.
 
-The 40-byte filter is assembled for 0x06026b84. It shares space with other experiments. Use it alone on an unmodified runtime. Before testing, verify 148 bytes of unused padding there, the twelve 16-bit slot IDs at 0x06019b04 and the sole caller at 0x06016d40 of the pointer at 0x06016e5c to 0x060227b4. Host checks cover return values, delegation and bounds. Runtime speed is unmeasured.
+Use `cache_trial.experiment` with `full_slots` on an unmodified runtime. The 40-byte filter at 0x06026b84 shares space with other experiments. Verify 148 bytes of unused padding there, the twelve 16-bit slot IDs at 0x06019b04 and the sole caller at 0x06016d40 of the pointer at 0x06016e5c to 0x060227b4. Host checks cover return values, delegation and bounds.
+
+The stage 3 experiment rejected 623 requests for group 13 and 43 for group 14 before the measurement window. Repeated attempts to preload a group are not separate disc reads. At controller origins 35000 and 30200, with both the original placement and the group 14 change above, the initial RAM differed by 85 bytes from the corresponding unfiltered control. The fighter hash already differed at step zero. Exclude all four speed comparisons.
 
 ## Data reads during music playback
 

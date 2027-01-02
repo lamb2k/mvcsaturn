@@ -1,0 +1,4 @@
+# Host size test only. These rows omit neighbours. Do not replace the runtime block list.
+1107 1972 637 147 699 742
+1992 2052 897 1419 1392 2506
+2785 2626 2517 2050 2055 2455

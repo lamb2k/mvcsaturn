@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 # Build address, entry symbol and SHA-256 of the assembled .text including padding.
 TRIALS = {
+    "full_slots": (0x06026B84, "entry", "fc578d28e10a08044a90cb82094e212126400a510f44191c36940b174618bfd6"),
     "scanfirst": (0x06026B84, "entry", "32ab4566829774ed8ae1d6ad82b1914b15360013e745ab48dfc65a96efe5fb7f"),
     "savefirst": (0x06026B84, "entry", "394d63074ff18b3020cd6baef6f9d162312bf89eaba6dc7ec0e5df35566ffa1e"),
     "probe": (0x06026B84, "entry", "cd46035cd0d3186c649a7a1445b8866f0c80357a77597e6a5bf330db39f3bcc7"),
@@ -101,7 +102,30 @@ def experiment(sections, symbols, name, compiler, *, slot_cart=None):
             raise ValueError("First-read slot experiments require the verified slot_copy cartridge")
     elif slot_cart is not None:
         raise ValueError("Unexpected slot_copy cartridge")
-    if first_slot or name in ("probe", "admit"):
+    if name == "full_slots":
+        if tuple(symbols.get(k) for k in (
+            "_mvc_ovl_tick", "_sat_ovl_res", "_mvc_slot_pick", "_mvc_intro_overlay"
+        )) != (0x06016C40, 0x06019B04, 0x060227B4, 0x06019AFC):
+            raise ValueError("Unexpected asynchronous slot selector")
+        # The single mov.l using this literal belongs to mvc_ovl_tick.
+        # The synchronous demand picker must still be called on a full table.
+        literal = 0x06016E5C - origin
+        users = []
+        for pc in range(literal - 1024, literal, 2):
+            word = int.from_bytes(runtime[pc:pc+2], "big")
+            if word >> 12 == 13 and ((pc + 4) & ~3) + 4 * (word & 255) == literal:
+                users.append(origin + pc)
+        if users != [0x06016D40] or runtime[literal:literal+4] != bytes.fromhex("060227b4"):
+            raise ValueError("Unexpected picker references")
+        address = TRIALS[name][0]
+        pos = address - origin
+        if len(code) != 40 or runtime[pos:pos+148] != bytes(148):
+            raise ValueError("Invalid full-slot filter space")
+        buf = bytearray(runtime)
+        buf[literal:literal+4] = address.to_bytes(4, "big")
+        buf[pos:pos+len(code)] = code
+        result[".hw"] = origin, bytes(buf)
+    elif first_slot or name in ("probe", "admit"):
         low, image = sections[".lw"]
         if low != 0x00259000 or sha256(image).hexdigest() != (
             "2ae5285d6891bab97213ced305804e06072bcd7c69b9bc6fb83ea45a3d2b5d9b"
