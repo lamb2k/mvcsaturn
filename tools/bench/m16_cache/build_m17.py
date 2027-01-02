@@ -1,10 +1,29 @@
-"""Compile the M17 selector and telemetry objects into a new private directory."""
+"""Build the M17 telemetry objects and private guest experiments in a new directory."""
 import argparse
 import ast
+from hashlib import sha256
 from pathlib import Path
 import subprocess
 
+from cache_trial import TRIALS
 from compare import require
+
+
+def build_picker(here, tools, suffix, out):
+    """Export both arms of the slot test. No caller is changed by this build."""
+    address, entry, digest = TRIALS["demand_slot"]
+    subprocess.run([tools/("as"+suffix), "-big", "-isa=sh2", "-o", "slot17.o",
+                    here/"demand_slot.s"], cwd=out, check=True)
+    subprocess.run([tools/("ld"+suffix), "-Ttext="+hex(address), "-e", entry,
+                    "-o", "slot17.elf", "slot17.o"], cwd=out, check=True)
+    subprocess.run([tools/("objcopy"+suffix), "-O", "binary", "-j", ".text",
+                    "slot17.elf", "slot17.bin"], cwd=out, check=True)
+    active = (out/"slot17.bin").read_bytes()
+    require(len(active) == 60 and active[:4] == bytes.fromhex("6043880e")
+            and sha256(active).hexdigest() == digest, "Unexpected synchronous picker")
+    # cmp/eq #-1,r0 cannot match a group ID. Keep the address, size and branch intact.
+    with (out/"stock17.bin").open("xb") as stream:
+        stream.write(active[:3] + b"\xff" + active[4:])
 
 
 def flags(path):
@@ -53,6 +72,7 @@ def build(compiler, out):
                         "-o", name+".o"], cwd=out, check=True)
     tools = compiler.parents[1]/"sh-elf/bin"
     suffix = compiler.suffix
+    build_picker(here, tools, suffix, out)
     subprocess.run([tools/("ld"+suffix), "-Ttext=0x027f9000", "-e", "_stage_read",
                     "-o", "stage17.elf", "stage_read.o", "m17_bank.o"], cwd=out, check=True)
     subprocess.run([tools/("objcopy"+suffix), "-O", "binary", "-j", ".text",

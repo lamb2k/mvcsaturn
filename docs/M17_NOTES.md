@@ -74,6 +74,34 @@ All four runs matched the same gameplay and program request sequence for each in
 
 **Next target.** At update 3,000 on 39600, programs 33, 40, 39, 26, 14 and 43 arrived together in all four traces 510, 519, 522 and 524. Their 32 sectors overlapped 73 of 112 held fields in 519. The host size estimate from program_residency.size_of totals 45,744 bytes with a shared header. This needs a separate memory budget. At updates 3,522, 3,524 and 3,525 program 11 was read three times, overlapping another 52 held fields on 519. Investigate slot competition with 18 and 233 before spending more space on one-use programs. Neither opportunity implies a saving on 65000.
 
+## Giving a small program a cartridge slot
+
+The selected bank has four low RAM execution slots. Program 14 needs 12,048 bytes by the selector and reads 12,288. On input 39600 the ordinary picker gave it 53,248 bytes at update 3,000. With 4 also resident, three programs (11, 18 and 233) kept replacing one another in two slots. Repeated copies cost time even when they avoid the disc.
+
+Use build_m17.py to assemble demand_slot.s as slot17.bin and create stock17.bin for comparison. The stock control replaces only the comparison against group 14 with a comparison against −1. Both run the wrapper on the emulated SH-2. Each passed 2,160 host picker cases. The private recorder installs the 60 bytes at 0x06026b84 after checking all 148 bytes of padding. Only while the partner 2 bank is installed, redirect R3 at the synchronous call 0x0601698e, checking the original 0x060227b4 target. The asynchronous caller stays unchanged. A failed cartridge search can still use the original picker. The recorder checks the returned stack and writes the entry and exit fields, one-based step, group, selected slot and cartridge-path flag to slot238.tsv.
+
+| Input | Disabled → enabled | Program reads | Fight fields | After update 1,500 | Long holds | Held fields | Longest | Meter hitch increments |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 39600 | 528 → 526 | 49 → 45 | 6,365 → 5,881 | 4,359 → 3,875 | 22 → 18 | 955 → 822 | 96 → 86 | 804 → 770 |
+| 65000 | 529 → 527 | 10 → 10 | 4,884 → 4,884 | 3,164 → 3,164 | 4 → 4 | 166 → 166 | 50 → 50 | 715 → 715 |
+
+**Keep this candidate for further tests.** At 39600 the first 35 synchronous selections matched. The next call at field 11253 put 14 in cartridge slot 4 instead of low RAM slot 0. From update 3,522 to the end, the three competing groups went from 200 saved-copy restores and three reads to one read of 11. The full fight avoided two reads of 11 and one each of 1 and 209. The wrapper ran 430 → 60 times. The five-update interval starting at 3,522 took 125 → 62 fields. The full 484-field saving includes the time spent copying and relocating programs. Four avoided disc commands alone do not explain it.
+
+Both inputs matched 4,000 game updates, 41 saved RAM samples, game-data requests and missed tile counts by key. At 65000 no call needed group 14. All 11 wrapper calls and the raw recorder streams matched. The control matters. Against the earlier 520 without the wrapper, even this input changed from 4,913 to 4,884 fields and first music moved from 1,017 to 1,032. No speed gain on 65000 is attributed to the new slot assignment.
+
+**Open regressions on 39600.** The placement comparison passes. The strict comparison against passive 495 still rejects the different lookup order. One whole-RAM hash differed at update 3,443. Recorded picture changes fell from 1,251 to 1,220 and uploads changed from 29,859 to 29,635 with different key sets. Require visual review. All 314 effects started in both arms with no music underruns. First music was unchanged at 1,316. Twenty start positions differed, late starts rose from 58 to 59 and total late ticks rose from 1,526 to 1,590. Effect 448 waited 30 → 58 ticks. The first 172 waited 27 → 48 and its second start moved from on time to ten ticks late. On 65000 all 322 effects started and the schedule matched the wrapper control. Test protecting 172 before changing general audio scheduling.
+
+### Possible prefetch of programs 39 and 40
+
+The programs share ten contiguous sectors at OVL 414, in reverse demand order. When slot zero holds 18, the slot has 20,480 unused bytes starting at 0x202341e0, exactly enough for both. This conflicts with the discarded program 58 adapter. A new reader must invalidate its copy on slot reuse, verify both programs, and avoid delaying other requests.
+
+The host screen looks for the rising edge of both 0x440 pad bits, an inactive second fighter and two gauges of at least two on the most recent 100-update RAM sample. Live gauges at the trigger are unknown. The screen checks the slot owner and bounds the first drive gap by the earliest new command or program miss. It uses hindsight to measure opportunity. It cannot decide when the next sound or data request will arrive.
+
+* On 23 partner 2 recordings (495–511, 514–515, 519–520, 524–525), all 12 replays of 39600 signalled at update 2,982 before the 33/40/39 burst at 3,000. The gap ranged from 2 to 23 fields. The other 11 replays used 65000 and showed neither event. These are only two input histories. On 519 the gap was 22 fields and the 72 comparable ten-sector commands took 14–15 fields. On 526 the gap was 19, but the two reads overlapped only nine long-hold fields.
+* On six additional partner 40 inputs, 17100 signalled at update 2,235 with only six fields available before the next command. The burst came at 2,255. The signal missed bursts at 1,659 on 23000 and 2,626 on 35000. Inputs 3948, 8240 and 30200 had neither. Keep this hypothetical trigger out of the game.
+
+Run `python -B m17_slots.py IMAGE TRIAL DRIVE ORIGIN --against-control CONTROL CONTROL_DRIVE` for the paired test. Use `--adapter` for the enabled run alone. For the independent check use `python -B m17_slots.py IMAGE RECORDING DRIVE --screen LAST` on the full raw recordings, with 4100 for 17100 and 4000 for the other five.
+
 ## Reproduce
 
 From [tools/bench/m16_cache](../tools/bench/m16_cache), use expanded private recordings and the local image. The existing [benchmark notes](../tools/bench/m16_cache/README.md) describe the input origins, recording formats and pinned transfer.

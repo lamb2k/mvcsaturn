@@ -22,8 +22,8 @@ def trace(code, group, answer):
         pc += 1
         if op == 0x6043:
             local[0] = local[4]
-        elif op == 0x880e:
-            flag = local[0] == 14
+        elif op in (0x880e, 0x88ff):
+            flag = local[0] == (14 if op == 0x880e else -1)
         elif op >> 8 == 0x8b:
             if not flag:
                 pc += 1 + (op & 255)
@@ -71,11 +71,12 @@ def trace(code, group, answer):
     raise AssertionError("wrapper did not return")
 
 
-def verify(code):
+def verify(code, *, control=False):
     for group in range(240):
         for answer in (*range(4, 12), 255):
-            result = answer if group == 14 and answer != 255 else None
-            assert trace(code, group, answer) == (group == 14, result)
+            selected = not control and group == 14
+            result = answer if selected and answer != 255 else None
+            assert trace(code, group, answer) == (selected, result)
 
 
 if __name__ == "__main__":
