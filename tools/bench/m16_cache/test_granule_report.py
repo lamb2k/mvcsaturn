@@ -35,6 +35,16 @@ class FightOnlyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check(self.row)
 
+    def test_slot_profile(self):
+        args = self.data.__getitem__, self.trial.__getitem__, [self.row], [self.row]
+        with self.assertRaises(ValueError):
+            matched(*args, slots=True)
+        self.trial["ldchk.tsv"] = self.trial["ldchk.tsv"][:-17] + b"287cada58195f821\n"
+        matched(*args, slots=True)
+        for flags in ({}, dict(spans=True), dict(spans=True, slots=True)):
+            with self.assertRaises(ValueError):
+                matched(*args, **flags)
+
     def test_rejects_other_fights(self):
         row = self.row.copy()
         row[STEP.index("hfight")] = "1"

@@ -19,13 +19,16 @@ def opening(read, first):
     return [r for r in rows if int(r[0]) < first], stage[1][-1]
 
 
-def matched(before, after, a, b, *, spans=False):
+def matched(before, after, a, b, *, spans=False, slots=False):
+    require(not (slots and spans), "Choose one profile")
     first = int(a[0][1])
     require(first == int(b[0][1]) and before("ram0.bin") == after("ram0.bin")
             and len(before("ram0.bin")) == 65536, "Different opening")
     base, old = opening(before, first)
     trial, new = opening(after, first)
     expected = b"5570bd3bc36da5c2" if spans else b"80835d7553ae879b"
+    if slots:
+        expected = b"287cada58195f821"
     require(base == trial and old == b"d4cc290ff0356fcd" and new == expected,
             "Expected fight-only replacement")
     for step, (x, y) in enumerate(zip(a, b, strict=True)):
@@ -60,11 +63,11 @@ def check_reads(data, keys, original, last):
     return dict(returns_starting_in_added_keys=hits, distinct_start_keys=len(distinct))
 
 
-def report(before, after, last, keys, original, *, spans=False):
+def report(before, after, last, keys, original, *, spans=False, slots=False):
     starts_a, starts_b = [], []
     a, _, pa, va, ma = measure(before, last, starts_a)
     b, _, pb, vb, mb = measure(after, last, starts_b)
-    matched(before, after, a, b, spans=spans)
+    matched(before, after, a, b, spans=spans, slots=slots)
     field, count, total, checked, lost, wrong, tables = map(int, after("map68.tsv").split())
     require(int(b[0][1]) <= field <= int(b[1][1]) and count == 1
             and total == checked == 3817 and lost == wrong == 0 and 0 < tables <= 320,
@@ -89,12 +92,21 @@ if __name__ == "__main__":
     for name in ("baseline", "trial", "training", "romg"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--last", type=int, choices=(4000, 4100), default=4000)
-    parser.add_argument("--spans", action="store_true", help="Require the paired-key profile")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--spans", action="store_true", help="Require the paired-key profile")
+    mode.add_argument("--slots", nargs=2, type=Path, metavar=("ORIGIN8240", "ORIGIN17100"),
+                      help="Keep retained keys in place. Pass origin 35000 as training.")
     args = parser.parse_args()
-    if args.spans:
-        from granule_spans import summarize
     g = args.romg.read_bytes()
-    profile, _ = summarize(g, lambda f: (args.training / f).read_bytes())
+    if args.slots:
+        from granule_slots import source, summarize
+        profile, _ = summarize(g, [source(args.training, 4000), source(args.slots[0], 4000),
+                                   source(args.slots[1], 4100)])
+    else:
+        if args.spans:
+            from granule_spans import summarize
+        profile, _ = summarize(g, lambda f: (args.training / f).read_bytes())
     print(json.dumps(report(lambda f: (args.baseline / f).read_bytes(),
                             lambda f: (args.trial / f).read_bytes(), args.last,
-                            profile, table(g, 880), spans=args.spans), indent=2))
+                            profile, table(g, 880), spans=args.spans,
+                            slots=args.slots is not None), indent=2))
