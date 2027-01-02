@@ -67,6 +67,28 @@ Fast 8240 adds 677 IDs, raising the observed total to 978273 bytes. An ID missin
 
 The shortfall for game data alone corresponds to **42 whole 4096-byte pages**. This assumes the current sampled room is reusable and omits decoder and fallback space. It is a threshold for screening proposals, not a solution to all disc traffic. Stage storage is already free in these samples. The better candidates for reducing sustained memory pressure are the five persistent graphics allocations and the audio footprint. Keep the audio processing and game logic intact while testing memory layouts.
 
+### How much of each game-data load did the game ask for?
+
+The read entry point `mvc_rfx` takes an address and length. The fallback path can fetch 1024, 2048 or 4160 bytes for a much smaller request. Test a lookup **before** expanding that request. Keep all four original ROMG tables and every fighter move. Size only the extra 64-byte units seen at this entry point.
+
+Run `python granule_budget.py IMAGE.iso --run PROBE 4000 --control PUBLIC 4000`. Repeat each argument for every recording. Use 4100 for slow 17100 and fast 8240. Probes need step.tsv and gran67.tsv from granule_probe.inc. Original controls need step.tsv, residency25.bin, rkpg.bin, rk.bin and ranks.bin. Use complete, matched recordings. The script checks the event format and the memory layout. Verify recording identity and completion separately.
+
+* Collect from the opening up to the field of step 4000. The probe records only first use per starting key and access class, so dropping opening observations could hide later uses. Keep both keys for a crossing. Reject accesses over 64 bytes. Compare every original ROMG key against its ROMD data. The 3817 slots contain 3362 distinct keys.
+* For each logical 2 KiB group, concatenate the additional units in address order. Use the existing sector compressor only when smaller. Allow 12 bytes per group for its ID, presence mask, page, offset and size. Place the directory first, then use best fit by descending payload length with four-byte alignment. Read back the serialized directory and compare every decoded unit to the original. Budget 16 header bytes, 64 page addresses, two 128-byte return buffers and another page for two 2048-byte decode buffers.
+* Intersect whole pages in the original controls from step 0 through the field before step 4000. Include field ownership changes and program transitions. Exclude saved programs. The result would displace cache entries. It does not establish that those pages can be reserved across a transition or that the reader can keep returned pointers valid.
+
+| Stage 3 probe histories | Distinct keys | Additional keys | Groups | Occupied bytes before scratch | Whole pages including scratch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Public slow 35000, 8240, 17100 | 3163 | 1637 | 242 | 64916 | 17 |
+| Add slow 3948, 23000, 30200 | 3772 | 2189 | 268 | 84464 | 22 |
+| Add fast 8240 | 3772 | 2189 | 268 | 84464 | 22 |
+
+The added observations come from earlier stage-slot experiments with matching game histories. They are proxies for these inputs. At slow 17100 the original and changed stage table produced identical key sets. At slow 3948 and fast 8240 the stage and fighter substitutions agreed. This does not guarantee agreement on other inputs. The budget always uses the original tables. Leaving out one slow history at a time loses 234, 36, 167, 53, 39 and 151 additional keys in order 3948, 8240, 17100, 23000, 30200, 35000. Keep a fallback for unseen accesses.
+
+The seven original controls share 23 whole pages (831–848 in the pool and logical arena pages 1012–1016). The model uses 22, or 90112 bytes. The old 266392-byte estimate covers expanded loader requests and a different interval. Of the 7325 logical loads from step 5 in the slow controls, only 736 have every necessary unit in this smaller set including original preloads. With fast 8240 the count is 871 of 8303. Even these counts assume the original tables remain accessible. They include cache hits and do not measure avoided disc commands.
+
+**Host sizing only.** A runtime trial needs a separate lookup on the slow path ahead of `gl_fill`, protection against eviction, safe pointer lifetimes across interrupts, and ordinary fallback for unknown data and other entry points. Check decompression work, fallback reads, sound starts, image delivery, transitions and the in-game report on held-out inputs. Music, effects, graphics and program reads remain separate costs.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
