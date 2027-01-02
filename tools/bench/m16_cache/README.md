@@ -566,6 +566,17 @@ Add `--full-blocks` to the same comparison. Instead of servicing individual rang
 
 On a request for one of those blocks, the private adapter checks the source slot and the eight-update window. The SH-2 copies the whole 8192 bytes to the normal buffer. The game runs the original block checksum, decode, answer and cache insertions, including the neighbours and their ordering. The copy routine uses unused padding outside each program's declared size. Cache misses still count even when this replaces a drive command. Compare program and data drive commands separately. The same temporary mapping and host timing limitations apply.
 
+#### Can the action data survive from setup?
+
+Run `python action_preload.py IMAGE.iso DIR` on a **passive** expanded recording. Use `--last 4100` for the extended control. The default checks space for the 19-sector candidate. Add `--blocks` for the alternative below. The tool only reads the inputs and reports numbers.
+
+For each fixed low RAM slot, track the resident in every keep.tsv sample and each new load destination from update zero. Allow the larger of its declared program budget from CART.BIN and its whole-sector read size. Invalidate a fragment at the first overlap, even if a later resident would leave enough space. This screen excludes the slot extensions tested above.
+
+* In the 19-sector design, put five sectors in each of slots 0 and 1 at byte offsets 43008 and 33552. This requires splitting 14 across them. Its sixth sector is followed by the data and metadata. Put 209 separately in slot 2 on stage 3 or slot 3 on stage 0. The slot 0 boundary has **zero** spare bytes after its largest observed program.
+* For the data-only design, retain the original seven packed blocks without storing repeated payloads twice. The 47 entries contain 29 distinct sectors. A 1024-byte directory plus 33004 bytes of data fits in fragments of five, five and seven sectors with 52, 52 and 684 bytes spare. The host reconstructs and checks each complete 8192-byte block against the image, including the header, original order, padding and block sum. No stored item straddles two fragments. This would still require the program reads.
+
+Both plans cleared the action windows in the four passive comparisons. On stage 0 at 39600 the third fragment would be overwritten by group 18 at update 1059, after the action at 845. The same team on stage 0 at 3948 did not trigger the move. Stage 3 also cleared the window at 1259 when changing the second partner to 2. These are retrospective bounds on observed program writes. A runtime preload still needs to pay for setup, check slot use and integrity before each reuse, invalidate before overwrites, and fall back to disc on a miss. Neither early placement has been timed.
+
 #### Keeping programs from the first read of a move
 
 Run `python burst_retention.py IMAGE.iso CONTROL TRIAL --logs CONTROL.dsk TRIAL.dsk --groups 33 40` or supply only the tested group. Both recordings need 4101 step rows through update 4100. The control repeats the stage 0 passive run with partner 2 at input 39600. Its steps, fighter samples and visible serial stream reproduce the earlier recording through its cutoff. Use `--focus 845` or `--focus 1059` to examine earlier stalls.
