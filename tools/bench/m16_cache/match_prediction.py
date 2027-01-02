@@ -16,11 +16,13 @@ from granule_profile import checked_tables, requests
 from match_transfer import collect, digest, span, stage_prefix
 from match_working_set import packed_support, working_set
 from partner_preload import catalog
-from sparse_replay import ENTRY, Reader, bank, check
+from sparse_replay import ENTRY, PREFIX, Reader, bank, check
 
 CONTROLS = ((40, 3, 39600), (2, 3, 3948), (2, 0, 39600))
 DIRECT = "8ca3ce9f0786c0fe174a492d313ec2b39003fe75ce28a75442e16a92dfad9d72"
 PACKED = "ffe929a2544c35d2986b43033c01538dcbb01e6c4ab35c0f621895241d6a3549"
+STAGE_DIRECT = "1b64d6761de063548653ac7f780520ca2111ba7edc5ff368ff4bc2fd28fce15d"
+STAGE_PACKED = "b963bb0414d627daf9f419805af2944a0109e1fd9f20bb1863bcd98009ca6d66"
 
 
 def run(read, partner, stage, origin):
@@ -85,11 +87,60 @@ def location(tables, selected):
     return source
 
 
-def prepare(romg, data, controls, pack, library):
+def filter_stage(catalogue, histories):
+    """Omit only whole samples unique to stage zero. Preserve all actual fills."""
+    first, partner, other, fourth = histories
+    seen, samples, fills, extra = other
+    exclusive = set(catalogue[48])-set().union(*(t for i, t in catalogue.items() if i != 48))
+    protected = {k for h in (first, partner, fourth) for item in h[1]+h[2] for k in span(item)}
+    protected.update(k for item in fills for k in span(item))
+    omit = exclusive-protected
+    keep = [item for item in samples if not omit.issuperset(span(item))]
+    remaining = {k for item in keep+fills for k in span(item)}
+    filtered = (seen - (omit-remaining), keep, fills, extra)
+    return [first, partner, filtered, fourth]
+
+
+def unused_sectors(pages):
+    """Count complete spare sectors in the two payload spans sent by the stage adapter."""
+    require(len(pages) == 23 and pages[0][:4] == b"SG\0\5"
+            and pages[0][6:8] == b"\0\x15", "Wrong reader shape")
+    count = int.from_bytes(pages[0][4:6], "big")
+    high = [0]*21
+    high[0] = (PREFIX+ENTRY.size*count+3) & ~3
+    require(high[0] <= 4096, "Oversized directory")
+    for j in range(count):
+        _, _, offset, n = ENTRY.unpack_from(pages[0], PREFIX+j*ENTRY.size)
+        page, pos = divmod(4*offset, 4096)
+        limit = 2048 if page == 20 else 4096
+        end = pos+((n+3) & ~3)
+        require(n and page < 21 and end <= limit, "Invalid packed extent")
+        high[page] = max(high[page], end)
+    # The 35th pool sector holds SH-2 code, the last half of page 20 is scratch.
+    def tail(start, stop, sectors):
+        used = max(((i-start)*4096+high[i] for i in range(start, stop) if high[i]), default=0)
+        return sectors-(used+2047)//2048
+    return dict(pool=tail(0, 17, 34), arena=tail(17, 21, 7))
+
+
+def prepare(romg, data, controls, pack, library, *, fourth=None):
     tables = checked_tables(romg, (991, 194, 458, 880))
     runs = [run(read, *expected) for read, expected in zip(controls, CONTROLS, strict=True)]
     histories = [(r["keys"], r["samples"], r["fills"], {}) for r in runs]
     updated, selected, pages, used = place(tables[:-1], tables[-1], data, histories, lru_cache(None)(pack))
+    if fourth is not None:
+        # These exchanges are informed by the old trial's remaining requests.
+        # Keep the fixed prediction and this retrospective experiment distinct.
+        extra = run(fourth, 40, 3, 65000)
+        runs.append(extra)
+        histories.append((extra["keys"], extra["samples"], extra["fills"], {}))
+        histories = filter_stage(catalog(romg)[0], histories)
+        updated[-1] = sorted((set(updated[-1])-{1294, 26216}) | {11100, 30287})
+        selected = working_set(updated, set(), histories)
+        require(len(updated[-1]) == 484 and len({k//64 for t in updated for k in t}) == 294
+                and digest(updated[-1]) == STAGE_DIRECT and digest(sorted(selected)) == STAGE_PACKED,
+                "Different stage-specific prediction")
+        pages, used = bank(packed_groups(data, selected, pack), "shared", reserve_pages=21)
     fallback, summary = packed_support(updated, selected, histories)
     reader = Reader(library, pages)
     for key in range(65536):
@@ -97,8 +148,9 @@ def prepare(romg, data, controls, pack, library):
     for a, n in sorted(fallback):
         require(check(reader, data, selected, a, n, 0), "Missing training range")
     require(reader.get(min(selected)*64, 1, 1) is None, "Interrupt admitted")
-    return (updated, selected, reader, runs), dict(direct=DIRECT, packed=PACKED, keys=len(selected),
-                                                  bytes_used=used, **summary)
+    return (updated, selected, reader, runs), dict(direct=digest(updated[-1]), packed=digest(sorted(selected)),
+                                                  keys=len(selected), bytes_used=used,
+                                                  spare_sectors=unused_sectors(pages), **summary)
 
 
 def stalls(misses, source, changes, begin, end):
@@ -148,6 +200,37 @@ def score(model, read, origin, romg, data):
                 fills=Counter(map(source, target["fills"])), misses=Counter(map(source, target["misses"])),
                 excluded=rejected, open_edges=edges, **timing, missing_keys=len(missing),
                 missing_partner=len(missing & partner), unlisted=len(missing-labels))
+
+
+def check_inline(read, origin):
+    """Check consumption on the active route and the terminal event on the negative route."""
+    from reader_coverage import INLINE, consumed
+    from sparse_trial import LONG, consumers
+    calls = read("sparse85.tsv")
+    try:
+        observed = read("inline106.tsv")
+    except (KeyError, FileNotFoundError):
+        observed = b""
+    if origin == 39600:
+        return consumed(calls, observed)
+    require(origin == 65000 and not observed, "Unexpected inline trace")
+    raw = read("consumer84.bin")
+    consumers(raw, 4000)
+    require(struct.unpack_from("<I", raw, 4)[0] == 1 and len(calls.splitlines()) > 1,
+            "Incomplete negative control")
+    require(all(r[7] != INLINE for r in struct.iter_unpack("<12I", raw))
+            and all(len(row := line.split()) == 8 and int(row[6]) != INLINE
+                    for line in calls.splitlines()[1:]),
+            "Inline caller present on negative route")
+    end = step_records(read("step.tsv"), 4000)[0][-1]
+    last = struct.unpack_from("<12I", raw, len(raw)-48)
+    require(last[0] == end and last[1] in (4000, 4001), "Missing terminal caller")
+    if last[1] == 4000:
+        require(last[2] == LONG and last[4:8] == (0, 3314494, 4, 100854004) and
+                calls.splitlines()[-1].split() ==
+                f"{end} 4000 hit 0 3581864 2 100856692 101352348".encode().split(),
+                "Wrong final dispatch")
+    return dict(exercised=False, records=len(raw)//48)
 
 
 def diagnostic(model, original, candidate, origin, logs, files, program_table):
@@ -201,12 +284,16 @@ def paired(model, romg, data, library, pack, original, candidate, origin, logs, 
     before, left = scope(original, origin)
     after, right = scope(candidate, origin)
     tables, selected, _, _ = model
-    require(digest(tables[-1]) == DIRECT and digest(sorted(selected)) == PACKED, "Different prediction")
-    recorded = verify(romg, data, None, after, 4000, combined_stage=tables[-1], predicted=True)
-    stage = report(after, logs[1], layout="predicted")
+    targeted = len(model[3]) == 4
+    expected = (STAGE_DIRECT, STAGE_PACKED) if targeted else (DIRECT, PACKED)
+    require((digest(tables[-1]), digest(sorted(selected))) == expected, "Different prediction")
+    recorded = verify(romg, data, None, after, 4000, combined_stage=tables[-1], predicted=True,
+                      targeted=targeted)
+    stage = report(after, logs[1], layout="targeted" if targeted else "predicted")
     dispatch = replay(after, 4000, data, selected, packed_groups(data, selected, pack), library,
                       wide=True, verify_front=True, shared=True, reserve_pages=21)
-    comparison = compare_partner(before, after, recorded, direct=True, origin=origin, predicted=True)
+    comparison = compare_partner(before, after, recorded, direct=True, origin=origin, predicted=True,
+                                 targeted=targeted)
     for name, read, stream in zip(("control", "trial"), (before, after), logs, strict=True):
         row = comparison[name]
         disk = drive_report(read, stream, files, program_table)
@@ -225,16 +312,20 @@ if __name__ == "__main__":
     parser.add_argument("image", type=Path)
     parser.add_argument("library", type=Path)
     parser.add_argument("controls", type=Path, nargs=3)
+    parser.add_argument("--fourth", type=Path, help="retrospective stage 3, partner 40 input 65000")
     parser.add_argument("--score", type=Path)
     parser.add_argument("--origin", type=int, choices=(39600, 65000))
     parser.add_argument("--extra-step", action="store_true")
     parser.add_argument("--trial", type=Path)
+    parser.add_argument("--inline", action="store_true", help="verify the four-byte consumer experiment")
     parser.add_argument("--logs", type=Path, nargs=2, metavar=("PASSIVE", "TRIAL"))
     args = parser.parse_args()
     if bool(args.score) != bool(args.origin) or (args.extra_step and not args.score):
         parser.error("Supply --score and --origin together for a holdout")
     if bool(args.trial) != bool(args.logs) or (args.trial and not args.score):
         parser.error("--trial requires --score, --origin and both --logs")
+    if (args.inline and not args.trial) or (args.fourth and args.trial and not args.inline):
+        parser.error("Use --inline for the stage-filtered trial or the inline-only comparison")
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"maker/data"))
     from romd_blk import pack
 
@@ -250,7 +341,8 @@ if __name__ == "__main__":
         if args.trial:
             from slot_pressure import directory as programs
             table = programs(get("OVL.BIN"))
-    model, summary = prepare(romg, data, list(map(expanded, args.controls)), pack, args.library.resolve())
+    model, summary = prepare(romg, data, list(map(expanded, args.controls)), pack, args.library.resolve(),
+                             fourth=expanded(args.fourth) if args.fourth else None)
     print(json.dumps(summary), flush=True)
     if args.score:
         read = expanded(args.score)
@@ -259,6 +351,8 @@ if __name__ == "__main__":
         print(json.dumps(dict(extra_same_field=args.extra_step, **score(model, read, args.origin, romg, data))))
         if args.trial:
             streams = [p.read_text(encoding="ascii").splitlines() for p in args.logs]
+            if args.inline:
+                print(json.dumps(check_inline(expanded(args.trial), args.origin)), flush=True)
             print(json.dumps(diagnostic(model, expanded(args.score), expanded(args.trial),
                                         args.origin, streams, files, table)), flush=True)
             print(json.dumps(paired(model, romg, data, args.library.resolve(), pack, expanded(args.score),

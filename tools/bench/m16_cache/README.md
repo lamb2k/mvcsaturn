@@ -1233,6 +1233,39 @@ Add `--trial TRIAL --logs PASSIVE.dsk TRIAL.dsk` to the scoring command. The dia
 * On both inputs missed fetches fell from 295 to 241. Counting differences by key gives 73 fewer and 19 extra. The meter maximum rose from 313 to 343 in both pairs. The strict comparison on 65000 completes but that alone cannot qualify the change.
 * Both runs fetched four bytes at 1938372 at update 15 before the compressed reader was active. After activation the five remaining requests on 39600 were all present in the bank. Three came through caller `0x060815f4`. Investigate dispatch eligibility there before spending more memory. On 65000 the five remaining requests were absent, including a one-byte read at 1681854 that did not trigger a confirmed miss on the passive stream. Simply adding the partner-40 history at 65000 to the frozen placement costs 86448 bytes. A retrospective attempt grouping crossings and ranking marginal savings reached 84212 bytes, still 244 over budget. The subsequent within-page exchange found no fit with crossings protected. This does not establish a lower bound.
 
+##### Reading the same match bank from one more caller
+
+Replay the same two inputs, this time enabling the existing four-byte consumer at 0x060815f4 with the frozen prediction. Use `--inline` in the preceding trial command. Keep the ordinary sound plan, standard cartridge timing and the same 16/35/7 sector transfer. No compressed read from interrupt context. On each hit the probe checks all four bytes and the value, update and stack at the join at 0x06081600.
+
+On 39600 the caller hit 538 times including six crossings, and fell back 177 times. Three of the six remaining game-data commands disappeared. Compared with the frozen trial the fight took 6408 fields instead of 6510, all 102 fields saved after update 1500. Closed holds of 30 or more fell from 26 to 20 and their combined duration from 1129 to 935. The longest rose from 98 to 99, hitches from 782 to 794 and late ticks from 1587 to 1719. There was no change in missed tile fetch counts by key. The first-check order changed at positions 104–106. The 65000 run never called this site. Its 6338 consumer records, gameplay, visible stream, voices, dispatches and loader replies matched the frozen trial byte for byte.
+
+Three four-byte requests remained on 39600. At update 15 address 1938372 was packed but the reader was inactive. At 3000 the interrupt read at 1850174 crossed from key 28908 in table 63 to key 28909 in table 38. Both keys were mapped but their bytes were not consecutive in one table. At 3868 address 710436 came from a different indirect caller at 0x02787f76.
+
+##### Filtering the bank by stage
+
+Use `--fourth PARTNER40_65000` with the same three controls. This is a retrospective experiment informed by the first two test runs. The additional recording uses the same input as one test. Exclude only whole stage 0 samples whose keys belong exclusively to catalog entry 48, never occurred on any of the three stage 3 inputs and never appear in a stage 0 fill. This leaves two of the 445 stage-exclusive keys protected by fills. Keep requests spanning an omitted key and a protected one. Move keys 11100 and 30287 into direct slots in place of 1294 and 26216, which move into the bank. The interrupt path stays unchanged.
+
+All 5063 retained training ranges fit. The 1753 packed keys use 67300 bytes. Checking every directory extent shows one free sector at the end of the pool payload and seven contiguous sectors in the arena before scratch. These sectors are already transferred and reserved. The reservation and transfer length stay fixed. The counted host reader also covered every distinct range in both original passive recordings. The stage adapter sum is `1368a9aa`.
+
+Reproduce the comparison using the original passive recording for each input. Repeat with 65000 and its corresponding files. For the unfiltered comparison omit `--fourth` and use the matching inline trial and drive log.
+
+```
+python match_prediction.py IMAGE LIBRARY CONTROL1 CONTROL2 CONTROL3 --fourth PARTNER40_65000 --score PASSIVE --origin 39600 --trial FILTERED --logs PASSIVE.dsk FILTERED.dsk --inline
+```
+
+The following slow-drive Ymir results compare the frozen prediction with the extra caller against the filtered bank with the same caller. Both filtered runs matched their passive controls at all 4001 gameplay updates, opening RAM, 41 fighter samples and program order. Each cleared 34 stale tags, checked all 3817 registrations and used 295 mapping pages. Update 5 remained 31 fields later than on the passive recordings.
+
+| Input | Game-data commands | Fight fields | Fields after 1500 | Closed holds ≥30 | Held fields | Longest | Meter hitches | First music | Late ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 39600 | 3 → 3 | 6408 → 6376 | 4393 → 4400 | 20 → 23 | 935 → 1038 | 99 → 98 | 794 → 772 | 1340 → 1360 | 1719 → 1764 |
+| 65000 | 6 → 1 | 4980 → 4910 | 3234 → 3182 | 5 → 6 | 231 → 253 | 63 → 63 | 717 → 708 | 1052 → 1087 | 747 → 722 |
+
+* Both inputs still wait at update 15. The drive now serves address 652086 instead of 1938372. The original trace already showed a fill at 652086. On 39600 the interrupt crossing remains and the last command moves to 710464, the next 64-byte key. The reader activates at update 246. There are also 49 program, 74 music, 78 effect and nine graphics commands.
+* On 65000 no game-data commands remain after activation at update 308. The fight still has ten program, 58 music, 49 effect and five graphics commands. The first request for effect 611 at update 1172 started after 24 ticks with the frozen bank. With filtering it waited behind 178 and expired at field 8602, before the read finished at 8617. Later requests started. This loss occurs well before the end of the recording.
+* Both inputs went from 241 missed tile fetches to 329. Counting by key gives 114 more and 26 fewer. The passive count was 295. All four runs lacked the first start of 422 and recorded zero music underruns. The filtered 39600 comparison rejects the changed first-check order at positions 104–105 and 282–283 against passive. The 65000 comparison returns diagnostics even with the lost start.
+
+**Reject the filtered trial.** Both inputs spent more time in long holds and started music later than the inline comparison. The filter and direct slot changes were tested together. Separate them before attributing any regression. These are private emulator experiments and do not establish visible or audible parity or physical Saturn speed.
+
 ##### Gameplay with the nine-input preload
 
 Use the smaller bank command with both `--working STOCK3948 STOCK23000 STOCK30200` and `--combine STOCK39600 STOCK45000 STOCK55000`. Keep `--six --batches`, the original three training inputs and the standard version 5 reader without borrowing. This rebuilds both key sets. The checker requires all three changed transfers (16, 35 and 7 sectors), the unchanged selection load and exact stage contents. The stage sum is `25941c9d`. The runs use the private slow-drive Ymir model with standard cartridge timings. They do not qualify hardware performance.

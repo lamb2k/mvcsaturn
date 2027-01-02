@@ -18,8 +18,10 @@ COMBINED = ((880, 16, b"94942545bea8f603"), (896, 35, b"c50f4883b2b91ec7"),
             (931, 7, b"954b2b87d1539094"))
 PREDICTED = ((880, 16, b"8522eff5a03ecd39"), (896, 35, b"560513bb46dbb39a"),
              (931, 7, b"b83b6c26f6ea2695"))
+TARGETED = ((880, 16, b"1a56a5cdd11c58c6"), (896, 35, b"a0a0e7ce1d840e1a"),
+            (931, 7, b"e329915edcd7a383"))
 LAYOUTS = {"base": SLICES, "recurring": RECURRING, "follow": FOLLOW, "working": WORKING_SET,
-           "borrow": BORROW, "combined": COMBINED, "predicted": PREDICTED}
+           "borrow": BORROW, "combined": COMBINED, "predicted": PREDICTED, "targeted": TARGETED}
 
 
 def results(raw, start, stop, *, layout="base"):
@@ -170,7 +172,7 @@ def report(read, drive, *, opening=False, extended=False, unused=False, layout="
         sound = transfer(read, records, stop, fields, six, pin_pair=pin_pair)
     snapshot = sound["returned"] if sound else stop
     prior = start
-    if layout == "predicted":
+    if layout in ("predicted", "targeted"):
         # Partner 2 has no cache call at the read site. The final preceding
         # return and first post-load call must still be adjacent records.
         prior = 7121
