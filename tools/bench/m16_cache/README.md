@@ -88,6 +88,22 @@ The first fast-model attempt stopped at the setup check. At refresh 5294, 74 buf
 
 At origin 8240 on the fast model, 16 partition reads included nine after update 1500. All 4001 steps passed the gameplay check, with one data request crossing the timing boundary. Music started 316 refreshes after update 5 on both runs. No sound starts were missing or music underruns recorded. Late effects fell from 35 to 33. There were no long holds in either run. The longest gap fell from 21 to 19 and elapsed refreshes fell from 5743 to 5723, but picture changes per 1000 refreshes fell from 234.5 to 233.4. There is no clear case for enabling this on a fast drive.
 
+### Replacing one block with short effect reads
+
+Reject the sound substitution. At 35000 it removed six drive requests but added 208 refreshes in long holds compared with the same reader in data-only mode. The first occurrence of effect 282 went from 11 to 41 ticks late. A music refill and two SND06 reads crossed the wait. Data and program hit decisions were unchanged. A shorter total fight does not establish smoother playback.
+
+| Slow origin | Reader | Elapsed refreshes | In holds of 30 or more | Longest | Late effects | Total late ticks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 35000 | Public | 10615 | 4468 | 228 | 53 | 803 |
+| 35000 | Data only | 9985 | 3603 | 209 | 55 | 786 |
+| 35000 | Data and effects | 9953 | 3811 | 206 | 56 | 808 |
+| 17100 | Public | 8284 | 2311 | 133 | 48 | 827 |
+| 17100 | Data and effects | 7982 | 2026 | 134 | 49 | 880 |
+
+The two mixed Ymir runs matched 4001 and 4101 game steps respectively against public controls. No extra missing starts or music underruns were recorded. Playback order changed. The 8240 run produced 4002 records instead of 4001 and failed the length check. Exclude it. The older 144-byte reader gives a different distribution of holds, so use only the same 148-byte reader to isolate the effect substitution.
+
+For the private recorder, apply `park_effect.patch` to a copy of the probe from the repository root. Supply `park_mixed.s` in place of `park_read.s` at the same address (148 bytes, SHA-256 `ea2c5b0dcf83eabaf6972f649e2413b3638b5836f81be6eb46f5d04031e1b0d0`). Keep PRE60 on. EFFECT63=on replaces slot 15 with the first four sectors of SND12.BIN at LBA 13794. Only complete two-sector demand reads in this range after music starts qualify. The host still prepares the partition and checks every returned byte. Run `python park_effect.py PUBLIC TRIAL SECTORS --last 4000` with the original list, the same files as park_check and effect63.tsv. Use 4100 for 17100. With EFFECT63 off, pass `--data-only`. This verifies the dispatch and completion logs separately from the emulator's byte checks.
+
 ## Preloading the common sectors
 
 Three of the 21 commands above read program groups 43, 58 and 95. The other 18 transferred 138 KiB in total per recording and overlapped 856 refreshes across all four recordings. They comprised one raw sector (1107) and 17 packed blocks. Pair the relative sector numbers with the first requested keys in `holds.py` for packed blocks.

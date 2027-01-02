@@ -1,0 +1,104 @@
+--- a/tools/bench/m16_cache/park_probe.inc
++++ b/tools/bench/m16_cache/park_probe.inc
+@@ -1,9 +1,8 @@
+-// Private Ymir probe for the verified Trial 4 image only. The harness
+-// supplies ADAPTER60 as assembled park_read.s bytes and LDCHK as the
+-// original ISO. Insert before the slave trace dispatch. One run per process.
++// Use park_mixed.s for ADAPTER60. EFFECT63=on replaces slot 15.
+ // The host models preload and lookup. Only the data transfer runs on SH-2.
+-        if(id=='S'&&js.n>0&&(pc==0x6010c20||pc==0x27862de||pc==0x6026b84||pc==0x27862e2)){
++        if(id=='S'&&js.n>0&&(pc==0x6010c20||pc==0x27862de||pc==0x6026b84||pc==0x27862e2||pc==0x601e404||pc==0x28ec58)){
+             static const bool enabled=std::getenv("PRE60")&&std::string(std::getenv("PRE60"))=="on";
++            static const bool audio=std::getenv("EFFECT63")&&std::string(std::getenv("EFFECT63"))=="on";
+             static bool started=false,entered=false;
+             static int pending=-1;
+             static const uint32 fn=0x06026b84;
+@@ -17,7 +16,7 @@
+             auto checkedAt=[&](unsigned line,bool ok){if(!ok)throw std::runtime_error("park60 check "+std::to_string(line)+" pc "+std::to_string(pc)+" "+std::to_string(js.n)+" "+std::to_string(pending)+" "+std::to_string(p.R(0)));};
+             static bool loaded=false;
+             if(!started){
+-                checkedAt(__LINE__,pc==0x6010c20&&js.n==1&&sizeof(adapter)==144);
++                checkedAt(__LINE__,pc==0x6010c20&&js.n==1&&sizeof(adapter)==148);
+                 started=true;
+                 report60<<r.frames<<" "<<js.n<<" init "<<enabled<<char(10);
+                 if(enabled){
+@@ -29,25 +28,26 @@
+                 }
+             }
+             if(enabled&&!loaded&&(pc==0x6010c20 || pc==0x27862de)){
+-                auto &cd=r.sat->CDBlock;
+-                auto st=std::make_unique<ymir::savestate::CDBlockSaveState>();
+-                cd.SaveState(*st);
+-                if(!cd.ValidateState(*st))throw std::runtime_error("park62 invalid original CD state");
+-                checkedAt(__LINE__,st->reservedBuffers==0);
+-                size_t pos=0;
+-                for(auto &b:st->buffers)if(b.partitionIndex!=255){checkedAt(__LINE__,b.partitionIndex==0);pos++;}
+-                std::cout<<"PARK62 queue "<<r.frames<<" occupied "<<pos<<std::endl;
+-                if(pos+128<=200){
++                    auto &cd=r.sat->CDBlock;
++                    auto st=std::make_unique<ymir::savestate::CDBlockSaveState>();
++                    cd.SaveState(*st);
++                    if(!cd.ValidateState(*st))throw std::runtime_error("park62 invalid original CD state");
++                    checkedAt(__LINE__,st->reservedBuffers==0);
++                    size_t pos=0;
++                    for(auto &b:st->buffers)if(b.partitionIndex!=255){checkedAt(__LINE__,b.partitionIndex==0);pos++;}
++                    std::cout<<"PARK62 queue "<<r.frames<<" occupied "<<pos<<std::endl;
++                    if(pos+128<=200){
+                     std::move_backward(st->buffers.begin()+pos,st->buffers.end()-128,st->buffers.end());
+                     std::ifstream stream(std::string(std::getenv("LDCHK")),std::ios::binary);
+                     bank.resize(32*8192);
+                     for(int i=0;i<32;i++){
+-                        stream.seekg((46220+sectors[i])*2048);
++                        unsigned lba=(audio&&i==15)?13794:46220+sectors[i];
++                        stream.seekg(lba*2048);
+                         stream.read(reinterpret_cast<char*>(&bank[8192*i]),8192);
+                         checkedAt(__LINE__,stream.good());
+                         for(int h=0;h<4;h++){
+                             auto &b=st->buffers[pos++];b={};b.partitionIndex=1;
+-                            b.frameAddress=150+46220+sectors[i]+h;b.size=2048;b.data[15]=1;
++                            b.frameAddress=150+lba+h;b.size=2048;b.data[15]=1;
+                             std::copy_n(&bank[i*8192+h*2048],2048,b.data.begin()+16);
+                         }
+                     }
+@@ -59,13 +59,38 @@
+                 checkedAt(__LINE__,p.R(0)==0x28db08&&p.R(5)==0x2ee4f8&&p.R(6)==4&&pending==-1&&!entered);
+                 unsigned sector=p.R(4)<<2;
+                 bool ready=loaded&&word(0x2ff07c+21*4)>0;
+-                if(ready)for(int i=0;i<32;i++)if(sector==sectors[i])pending=i;
++                if(ready)for(int i=0;i<32;i++)if((!audio||i!=15)&&sector==sectors[i])pending=i;
+                 report60<<r.frames<<" "<<js.n<<(ready?" ask ":" defer ")<<sector<<" "<<pending<<char(10);
+-                if(pending>=0){p.R(0)=fn;p.R(7)=pending*4;}
++                if(pending>=0){p.R(0)=fn;p.R(7)=pending*4;p.R(3)=4096;}
++            }
++            static int fx=-1;
++            static uint32 clip=0,dst=0;
++            static OutLog effects(r.out/"effect63.tsv");
++            if(enabled&&pc==0x601e404&&p.PR()==0x28ec58&&ldc.nm=="SND12.BIN"){
++                checkedAt(__LINE__,pending==-1&&fx==-1&&!entered&&word(0x601e404)==0x402b0009);
++                unsigned pos=ldc.pos;
++                bool eligible=audio&&loaded&&word(0x2ff07c+21*4)>0&&pos<=2&&p.R(5)==2&&
++                    p.R(11)==0&&p.R(9)==2&&p.R(12)==2&&word(p.R(15)+28)==pos;
++                effects<<r.frames<<" "<<js.n<<" read "<<pos<<" "<<p.R(5)<<" "<<p.R(8)<<" "<<p.R(11)<<" "<<p.R(9)<<" "<<eligible<<char(10);
++                if(eligible){
++                    dst=p.R(4);
++                    checkedAt(__LINE__,word(0x2ff584)==dst&&(dst&0x7ffffff)==0x2ee4f8&&word(0x2ff580)>=4096&&
++                        p.R(0)==word(0x6013fc4)&&!ldc.nw&&ldc.dir.at(ldc.nm).first==13794);
++                    fx=pos;clip=p.R(8);
++                    p.R(0)=fn;p.R(3)=2048;p.R(5)=dst;p.R(6)=2;p.R(7)=60+pos;
++                }
+             }
+             if(enabled&&pc==fn){
+-                checkedAt(__LINE__,!entered&&pending>=0&&p.R(7)==4*pending&&p.R(4)==sectors[pending]&&p.PR()==0x27862e2);
++                checkedAt(__LINE__,!entered);
++                if(fx>=0)checkedAt(__LINE__,pending==-1&&p.R(7)==60+fx&&p.PR()==0x28ec58&&p.R(6)==2&&p.R(3)==2048);
++                else checkedAt(__LINE__,pending>=0&&p.R(7)==4*pending&&p.R(4)==sectors[pending]&&p.PR()==0x27862e2&&p.R(3)==4096);
+                 entered=true;
++            }
++            if(enabled&&pc==0x28ec58&&fx>=0){
++                checkedAt(__LINE__,entered&&p.R(0)==4096&&p.R(8)==clip);
++                for(unsigned j=0;j<4096;j+=4)checkedAt(__LINE__,word((dst&0x7ffffff)+j)==data(&bank[(60+fx)*2048+j]));
++                effects<<r.frames<<" "<<js.n<<" copy "<<fx<<" 2 "<<clip<<char(10);
++                fx=-1;entered=false;
+             }
+             if(enabled&&pc==0x27862e2&&pending>=0){
+                 checkedAt(__LINE__,entered&&p.R(0)==0);
