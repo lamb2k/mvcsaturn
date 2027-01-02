@@ -27,6 +27,12 @@ Compare identical inputs, fighter state and read requests before comparing elaps
 
 Run the host test in a temporary directory using a C compiler. For example, in a Visual Studio developer prompt, run `cl /W4 /WX /O2 PATH_TO_TEST_PRELOAD_C` and then `test_preload.exe`. The test constructs its input in memory. It checks slice bounds, compressed references, multi-sector reads, damaged data and page reuse. It does not require a disc or measure gameplay speed.
 
+## Single block experiment
+
+`cluster.patch` is an independent input to the original M16 maker. It changes the neighbours of sector 147 in the block list. Six different input recordings for one matchup requested 2055 during the same displayed hold as 147. The test groups those sectors with 2629, 2061 and 2632. Removing the previous neighbours can cost hits elsewhere in a fight.
+
+Use `git apply --check tools/bench/m16_cache/cluster.patch` at the repository root to check compatibility. Apply only in a separate test checkout with the original executable and packing process. Compare the complete fight with the original, including later requests for 16, 2062 and 2044.
+
 ## Compare two emulator runs
 
 Use `python -B tools/bench/m16_cache/compare.py BASELINE TRIAL` with two unpacked M16 diagnostic directories. Both must come from the same scenario and drive model. This is an offline tool for the instrumented Ymir recorder. The on-disc fight report does not generate these files.
