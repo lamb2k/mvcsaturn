@@ -46,6 +46,8 @@ class PairTest(unittest.TestCase):
         add(LOAD, 2, 1, 0)
         add(LOAD, 3, 1, 0)
         self.assertEqual(trace(raw, 11), [Fill(1, 2, {1: 2, 2: 3, 3: 4}, [(2, 2, True)])])
+        self.assertTrue(trace(raw, 11)[0].other_window)
+        self.assertEqual(trace(raw, 11, start=11), [])
         with self.assertRaises(ValueError):
             trace(raw[:4*RECORD], 11)
 

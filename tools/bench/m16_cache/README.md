@@ -690,6 +690,41 @@ Use `--pairs` to follow cache insertions from packed reads to later requests. Co
 
 Try adding exposed sectors seen on at least two training routes, removing a sector or swapping one. Also try pairs offered earlier and used together in the same update on all training routes. Prefer the highest minimum omissions minus exposures across training routes, then highest total, fewest exposures and smallest item count. Stop when no tested move improves the score. Fit the larger items first. Without a start restriction this selected 17 sectors including 1419 and 477, occupying 19336 bytes. This layout only ran on the host.
 
+##### Starting after music key-on
+
+Add both `--after-music --pairs` to the paired command above. The guest probe is unchanged. The private adapter now waits until the first music key-on counter is positive and uses the plan trained on offers at or after the first sampled key-on. The plan uses 9784 and 10072 bytes. This changes both the eligibility time and the selected keys. The results below measure their combined effect against unmodified Trial 4. The comparator additionally requires the same first sampled key-on field and identical loader and sound logs before it.
+
+| Input | Served | Game-data commands | All commands | Fight fields | Fields after 1500 | Long holds | Held fields | Peak | Meter hitches | Late effect ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 23 | 193 → 181 | 416 → 402 | 9287 → 9139 | 5896 → 5763 | 67 → 65 | 3350 → 3271 | 172 → 179 | 943 → 928 | 857 → 846 |
+| 23000 | 0 | 108 → 108 | 281 → 282 | 6877 → 6926 | 4511 → 4561 | 37 → 40 | 1884 → 2010 | 208 → 192 | 629 → 633 | 884 → 878 |
+| 8240 | 64 | 117 → 104 | 310 → 294 | 8077 → 7851 | 5297 → 5128 | 42 → 38 | 1975 → 1837 | 137 → 137 | 923 → 915 | 720 → 735 |
+
+3948 and 23000 were held out. 8240 was used in training. On 3948 the worst hold started around update 1628 in both recordings. The overlap with music commands grew from 14 to 29 fields and the overlap with game data from 107 to 109. The overlap with effect commands fell from 12 to 2. These intervals do not establish causation. Reproduce using `drive_overlap.py DIR DRIVE.dsk IMAGE.iso --last 4000`.
+
+All three pairs in the table matched the first 160 updates in field timing and tile events. The missed tile counts matched by key throughout. Upload sets still differed. The first key-on was unchanged at 1071, 945 and 934 fields after update zero respectively. No music underruns appeared, the unresolved requests matched and the worst meter value stayed at 266. On 23000 ten sectors were saved and none served. The changed schedule added one music command. The screen correctly predicted no eligible reads on this input.
+
+**Reject for production.** Both held-out inputs have regressions. The remaining training replay at 35000 also fails the strict comparison. Both recordings had 317 effect requests with identical occurrence counts, but effects 18 and 611 exchanged order around updates 2971 and 2972. Both still played, with delays of zero and 28 ticks respectively. Its longest hold was 246 fields against 228 in the control. Treat these observations as diagnostic only. All results are modeled timings without pixel, listening, report-screen or physical Saturn acceptance.
+
+##### Can a normal opening read carry additional data?
+
+Run `python retain_padding.py IMAGE.iso --train DIR35000 DIR8240 DIR17100 --test DIR3948 DIR23000 DIR30200` on the six original passive recordings. The host builds a candidate block only in memory. All six loader histories include ROMD block 5412 at update zero. Its single entry for 1089 copies three 256-byte units at offset 12. The last 7412 bytes are zero. Retain all bytes at offsets 4 through 779, replace part of the padding, recompute the original checksum and check the 8192-byte result. This does not change the number of sectors in the read.
+
+Consider 1024-byte packed misses after the music starts. Require the window on at least two training routes. Exclude a window if a successful insertion from one of its reads supplied any later hit on a different range in training. Pack each remaining half independently with the existing maker codec, using raw bytes if shorter or equal. Fit whole windows including metadata, maximizing total route votes, then observed misses, then unused bytes. The block stores 17 windows in 6892 bytes including the header and per-entry lengths. The 520 spare bytes and the two program slot gaps are different budgets.
+
+| Input | Matching reads | Distinct windows | Reads supplying another range |
+| --- | ---: | ---: | ---: |
+| 35000 | 18 | 14 | 0 |
+| 8240 | 23 | 15 | 0 |
+| 17100 | 17 | 13 | 0 |
+| 3948 | 14 | 11 | 2 |
+| 23000 | 7 | 7 | 2 |
+| 30200 | 3 | 3 | 0 |
+
+Compile `retain_copy.c` using `cl /LD /O2 /std:c11 /TC retain_copy.c` in a scratch directory and add `--library path/to/retain_copy.dll` to the host command. The native host decoder returned the original bytes for every selected window and rejected an absent key, all 6892 byte truncations and four malformed streams. The caller must validate the whole block before using the decoder and only publish the scratch output on success. Compiling separately with `-m2 -mb -Os -ffreestanding -fno-builtin -fno-stack-protector` and linking SH-2 text at 0x202ff5b0 gave 408 bytes, leaving 112 bytes by size. This excludes integration code. The helper has not been installed in the block or executed on the SH-2.
+
+The padding experiment has no SH-2 gameplay measurement. A trial needs to charge the initial copy, protect its slot until use, invalidate it on a new owner or match and fall back on any error. Skipping an original read also skips the normal cache insertions. The four exposed reads in the held-out inputs and changes in later evictions could reduce or reverse savings. No public disc or physical console tests were involved.
+
 #### Which blocks are safe bets for a matchup?
 
 Run `python match_blocks.py IMAGE.iso A B C D E F` with the passive stage 3 recordings for team 18/36/38/40 at origins 35000, 8240, 3948, 17100, 23000 and 30200. The first 4001 controller samples must be distinct between recordings. Each row leaves out one recording, chooses up to seven complete blocks using the other five, then counts opportunities in the omitted recording. The 17-sector limit includes the directory and 640 bytes for code. Reconstruct each selected block byte for byte. The probe supports up to eight entries per block.

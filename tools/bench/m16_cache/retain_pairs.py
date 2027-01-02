@@ -15,6 +15,8 @@ class Fill:
     update: int
     offers: dict = field(default_factory=dict)
     users: list = field(default_factory=list)
+    window: tuple = field(default=(), compare=False)
+    other_window: bool = field(default=False, compare=False)
 
 
 def history(read, after_music):
@@ -39,11 +41,13 @@ def trace(data, stop, *, start=0):
             pending = None
             if not struct.unpack_from(">I", data, at+RECORD+32)[0]:
                 if off+n <= 2048:
-                    pending = Fill(arg, step-1)
+                    pending = Fill(arg, step-1, window=(arg, off, n))
                 continue
             for key in range(arg, arg+1+(off+n-1)//2048):
                 if key in latest:
                     latest[key].users.append((step-1, key, off+n <= 2048))
+                    if latest[key].window != (arg, off, n):
+                        latest[key].other_window = True
             continue
         key = (arg & 4095)-1
         before = struct.unpack_from(">I", data, at+1324)[0]
