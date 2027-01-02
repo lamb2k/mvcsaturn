@@ -634,6 +634,27 @@ The setup intervention itself changes the opening. The following diagnostics com
 
 Slow-drive Ymir only. No physical Saturn, visual or listening acceptance.
 
+#### Does one less music read help the fight?
+
+**Keep this experiment off.** In four matched slow-drive Ymir replays the first music key-on came earlier. Three inputs spent more fields on pictures held at least 30 fields. No pair changed which game-data requests missed. The music change alone leaves the main stutter problem in place.
+
+Trial 4 starts MUS2D with a one-sector header, ten sectors and then two. The experiment reads three sectors synchronously, commits the first 4096 payload bytes and reads ten sectors in the background. Both wait for 24576 bytes before key-on. The drive spent only 10 to 12 fewer fields on the startup commands. The larger savings came from avoiding a wait behind other requests before the last read.
+
+| Stage / input | Header to first sampled key-on | Intervening nonmusic commands | Fight fields | Long holds | Held fields | Peak | Meter hitches | Late effect ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 / 3948 | 147 → 32 | 7 → 0 | 9287 → 9325 | 67 → 73 | 3350 → 3562 | 172 → 173 | 943 → 941 | 857 → 882 |
+| 0 / 39600 | 83 → 58 | 3 → 2 | 10970 → 10943 | 75 → 78 | 4140 → 4251 | 174 → 174 | 933 → 914 | 1313 → 1335 |
+| 3 / 8240 | 47 → 33 | 0 → 0 | 8077 → 7965 | 42 → 41 | 1975 → 1907 | 137 → 153 | 923 → 918 | 720 → 705 |
+| 3 / 35000 | 121 → 33 | 5 → 0 | 10615 → 10654 | 81 → 87 | 4468 → 4621 | 228 → 229 | 855 → 881 | 803 → 746 |
+
+Each cell goes from stock to probe. Fight time covers updates 5 to 4000. Holds count by onset and include the full duration. Stage 0 continues through 4100 to close the final hold. The key-on counter can trail the guest return by one field. Late ticks sum observed effect delays over one tick. No music underruns appeared. One previously unresolved effect (502 on 39600) started 41 ticks late. Other unresolved occurrences stayed unresolved. The meter's worst value stayed at 346 on stage 0 and 266 on stage 3. Missed tile counts agreed by key, but upload histories differed. These are single comparisons with no physical Saturn, listening or visual acceptance.
+
+Run `python stream_lead.py IMAGE.iso STOCK TRIAL --logs STOCK.dsk TRIAL.dsk --origin 3948` with the two recorder directories. Other origins are 39600, 8240 and 35000. The comparison checks matching header onset, transfers against the image, opening RAM, gameplay, fighter samples, program and data demand and effect order. The trial needs `lead189.tsv` with event, field, update and count. In order record read and header (3 sectors), commit, copy and lead return (4096 bytes), commit and copy (20480), then key return (24576). The private adapter aborts on a byte mismatch in the bounce buffer or the sound RAM ring. The log alone cannot prove ring contents.
+
+The timing probe changes the sector count at the first fight header read and dispatches `stream_lead.c` at 0x202ff5b0 after the driver's disc-end call. The guest pays for the drive, helper and copies. Host installation, dispatch and verification are uncharged. These replays used the original disc image. The separate source experiment in the link12 audio driver requires `MVC_STREAM_LEAD=1` and only targets fight track 0x2d. Its SH-2 code sections grew by 224 bytes. With the switch omitted the object matched 7449bbd byte for byte. The enabled object has no link or placement qualification.
+
+From a scratch directory in a Visual Studio developer shell, compile `cl /std:c11 /O2 /TC /DMVC_STREAM_LEAD=1 path/to/test_stream_driver.c` and run `test_stream_driver.exe`. Repeat with the switch set to zero. The host test uses synthetic data to check the full initial buffer, key-on threshold, reopening after another load, short reads, invalid headers and failed rewind.
+
 #### Which blocks are safe bets for a matchup?
 
 Run `python match_blocks.py IMAGE.iso A B C D E F` with the passive stage 3 recordings for team 18/36/38/40 at origins 35000, 8240, 3948, 17100, 23000 and 30200. The first 4001 controller samples must be distinct between recordings. Each row leaves out one recording, chooses up to seven complete blocks using the other five, then counts opportunities in the omitted recording. The 17-sector limit includes the directory and 640 bytes for code. Reconstruct each selected block byte for byte. The probe supports up to eight entries per block.

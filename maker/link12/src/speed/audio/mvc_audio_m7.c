@@ -1160,15 +1160,41 @@ static int str_step(const MvcAudioDisc *d, unsigned flags)
         const u8 *h = bounce;
         u32 id = str_id;
         str_name(name, id);
-        if (d->open(name) < 0) { mvc_audio_sstat[18]++; str_id = 0; mvc_audio_disc_end(); return 1; }
+        got = d->open(name);
+        if (got < 0) { mvc_audio_sstat[18]++; str_id = 0; mvc_audio_disc_end(); return 1; }
         mvc_audio_sstat[4]++;
+#if defined(MVC_STREAM_LEAD) && MVC_STREAM_LEAD
+        /* Experimental fight startup. Read two payload sectors with the
+           header so the remaining initial fill fits one ten-sector read.
+           A partial transfer must never leave the next read past sector 1. */
+        secs = (flags & MVC_SVC_FIGHT) && id == 0x2du && d->seek &&
+               bounce_bytes >= MVC_AUDIO_BOUNCE && got >= (long)(STR_PRE + 2048) ? 3 : 1;
+        got = d->read(bounce, (long)secs);
+#else
         got = d->read(bounce, 1);
+#endif
         mvc_audio_stats.reads++;
         if (got < 2048 || be32(h) != 0x4d555331UL) { mvc_audio_sstat[17]++; d->close(); str_id = 0; mvc_audio_disc_end(); return 1; }
         str_rate = be32(h + 4); str_pitch = be32(h + 8); str_ls = be32(h + 16); str_end = be32(h + 20);
+#if defined(MVC_STREAM_LEAD) && MVC_STREAM_LEAD
+        if (secs == 3 && (got != 6144 || str_end < STR_PRE)) {
+            if (d->seek(1) < 0) { mvc_audio_sstat[18]++; d->close(); str_id = 0; mvc_audio_disc_end(); return 1; }
+            secs = 1;
+        }
+#endif
         str_fpos = 0; str_wtot = 0; str_open = 1; str_on = 1; str_t0 = VB; str_last_step = VB; str_need_vb = 0; str_ur_last = 0;
         mvc_audio_sstat[1]++; mvc_audio_sstat[22] = id; mvc_audio_sstat[8] = 0x7fffffffUL; mvc_audio_sstat[0] = 1;
         mvc_audio_disc_end();
+#if defined(MVC_STREAM_LEAD) && MVC_STREAM_LEAD
+        if (secs == 3) {
+            u8 *saved = bounce;
+            bounce = saved + 2048;
+            str_commit(d, 4096, 2, STR_PRE);
+            bounce = saved;
+            mvc_audio_sstat[3] += 2;
+            mvc_audio_sstat[2]++;
+        }
+#endif
         return 1;
     }
     if (!str_open) {                                                    /* the file was closed for another load: open again and go to where the stream is */
