@@ -19,8 +19,8 @@ def opening(read, first):
     return [r for r in rows if int(r[0]) < first], stage[1][-1]
 
 
-def matched(before, after, a, b, *, spans=False, slots=False):
-    require(not (slots and spans), "Choose one profile")
+def matched(before, after, a, b, *, spans=False, slots=False, fighter=False):
+    require(sum((slots, spans, fighter)) <= 1, "Choose one profile")
     first = int(a[0][1])
     require(first == int(b[0][1]) and before("ram0.bin") == after("ram0.bin")
             and len(before("ram0.bin")) == 65536, "Different opening")
@@ -29,6 +29,14 @@ def matched(before, after, a, b, *, spans=False, slots=False):
     expected = b"5570bd3bc36da5c2" if spans else b"80835d7553ae879b"
     if slots:
         expected = b"287cada58195f821"
+    if fighter:
+        expected = b"d4cc290ff0356fcd"
+        for read, checksum in ((before, b"d60c1fff4bacd30e"), (after, b"8ad21aec29817ef8")):
+            hits = [r for line in read("ldchk.tsv").splitlines()
+                    if (r := line.split())[3:7] == [b"ROMG.BIN", b"458", b"89", b"182272"]]
+            require(len(hits) == 2 and int(hits[0][0]) < first <= int(hits[1][0])
+                    and hits[0][-1] == b"d60c1fff4bacd30e" and hits[1][-1] == checksum,
+                    "Wrong fighter table")
     require(base == trial and old == b"d4cc290ff0356fcd" and new == expected,
             "Expected fight-only replacement")
     for step, (x, y) in enumerate(zip(a, b, strict=True)):
@@ -40,14 +48,14 @@ def matched(before, after, a, b, *, spans=False, slots=False):
         require(ra[i:i + 4096] == rb[i:i + 4096], "Different fight RAM sample")
 
 
-def check_reads(data, keys, original, last):
+def check_reads(data, keys, original, last, *, fighter=False):
     added = set(keys) - set(original)
     hits = 0
     distinct = set()
     prior = (0, 0)
     for line in data.splitlines():
         field, count, address, size, ptr = map(int, line.split())
-        offset = ptr - 0x027EBC00 - 1024
+        offset = ptr - (0x027BF400 + 5568 if fighter else 0x027EBC00 + 1024)
         require(field >= prior[0] and 1 <= count <= last + 1 and count >= prior[1]
                 and 1 <= size <= 64 and 0 <= offset <= 64 * len(keys) - size
                 and offset % 64 == address % 64, "Invalid stage read")
@@ -63,16 +71,20 @@ def check_reads(data, keys, original, last):
     return dict(returns_starting_in_added_keys=hits, distinct_start_keys=len(distinct))
 
 
-def report(before, after, last, keys, original, *, spans=False, slots=False):
+def report(before, after, last, keys, original, *, spans=False, slots=False, fighter=False):
     starts_a, starts_b = [], []
     a, _, pa, va, ma = measure(before, last, starts_a)
     b, _, pb, vb, mb = measure(after, last, starts_b)
-    matched(before, after, a, b, spans=spans, slots=slots)
+    matched(before, after, a, b, spans=spans, slots=slots, fighter=fighter)
     field, count, total, checked, lost, wrong, tables = map(int, after("map68.tsv").split())
     require(int(b[0][1]) <= field <= int(b[1][1]) and count == 1
             and total == checked == 3817 and lost == wrong == 0 and 0 < tables <= 320,
             "Incomplete mapping")
-    usage = check_reads(after("reads68.tsv"), keys, original, last)
+    usage = check_reads(after("reads68.tsv"), keys, original, last, fighter=fighter)
+    if fighter:
+        from granule_fighter import check_early
+        usage["early_reads"] = check_early(after("early76.tsv"), set(original) - set(keys),
+                                           set(keys) - set(original), int(b[0][1]), field)
     for read, rows, metrics in ((before, a, ma), (after, b, mb)):
         metrics["first_music_field"] = music(read, int(rows[0][1]))
         metrics["fields_after_step_1500"] = int(rows[4000][1]) - int(rows[1500][1])
@@ -96,17 +108,22 @@ if __name__ == "__main__":
     mode.add_argument("--spans", action="store_true", help="Require the paired-key profile")
     mode.add_argument("--slots", nargs=2, type=Path, metavar=("ORIGIN8240", "ORIGIN17100"),
                       help="Keep retained keys in place. Pass origin 35000 as training.")
+    mode.add_argument("--fighter", nargs=2, type=Path, metavar=("ORIGIN8240", "ORIGIN17100"),
+                      help="Reuse earlier fighter slots. Pass origin 35000 as training.")
     args = parser.parse_args()
     g = args.romg.read_bytes()
-    if args.slots:
+    histories = args.slots or args.fighter
+    if histories:
         from granule_slots import source, summarize
-        profile, _ = summarize(g, [source(args.training, 4000), source(args.slots[0], 4000),
-                                   source(args.slots[1], 4100)])
+        if args.fighter:
+            from granule_fighter import plan as summarize
+        profile, _ = summarize(g, [source(args.training, 4000), source(histories[0], 4000),
+                                   source(histories[1], 4100)])
     else:
         if args.spans:
             from granule_spans import summarize
         profile, _ = summarize(g, lambda f: (args.training / f).read_bytes())
     print(json.dumps(report(lambda f: (args.baseline / f).read_bytes(),
                             lambda f: (args.trial / f).read_bytes(), args.last,
-                            profile, table(g, 880), spans=args.spans,
-                            slots=args.slots is not None), indent=2))
+                            profile, table(g, 458 if args.fighter else 880), spans=args.spans,
+                            slots=args.slots is not None, fighter=args.fighter is not None), indent=2))

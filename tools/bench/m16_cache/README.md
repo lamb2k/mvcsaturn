@@ -15,6 +15,58 @@ For a reference from public Trial 4, use stage 3 at controller origin 8240. Run 
 
 A zero means the read finished within one refresh interval. The slow median spans about 200 ms. Some work runs concurrently with a read. Measure picture holds and sound separately before crediting a saved read with that much time. These recordings share an input origin but differ in fight hashes across drive models. Use a separate matched control within each model for performance comparisons.
 
+## Budget for a fight without disc reads
+
+Count every file, including music, effects and graphics. For a full test, begin before either player can act and end after the last playable update. The retained measurements below cover a fixed interval. They establish that the current build still needs the drive. A zero in a partial trace would not prove a complete fight. Check drive recording continuity, input, presentation, sound and the in-game report independently.
+
+Run `python fight_budget.py IMAGE.iso --run DIR RECORDING.dsk 4000`, appending one `--run` per recording. Supply the expanded step.tsv and ldchk.tsv, original full drive log and matching public Trial 4 image. Use 4100 for 17100 and fast 8240. The default interval includes the field of update 5 and excludes the field of update 4000. Repeat with `--start 600` to exclude the opening. Count drive starts, including cuts and same-field completions, plus earlier starts still active at the left boundary. Count loader responses separately by completion field and take the union of (file, sector) pairs, rounding partial last sectors up. A long command can feed many shorter loader responses. The union measures a possible sector cache, not bytes simultaneously needed. The counts do not include earlier loads retained throughout the fight.
+
+Public stage 3 in Ymir, standard cartridge timing. The two command columns include a single graphics carry-in at step 5 in every slow run and a music carry-in at 600 for slow 8240 and 35000.
+
+| Model and input origin | Commands from 5 | Commands from 600 | Distinct KiB from 5 | Distinct KiB from 600 |
+| --- | ---: | ---: | ---: | ---: |
+| Slow 3948 | 416 | 365 | 2830 | 2364 |
+| Slow 8240 | 310 | 265 | 2104 | 1708 |
+| Slow 17100 | 328 | 288 | 2330 | 1966 |
+| Slow 23000 | 281 | 225 | 2244 | 1712 |
+| Slow 30200 | 232 | 186 | 2006 | 1526 |
+| Slow 35000 | 487 | 420 | 3704 | 3306 |
+| Fast 8240 | 276 | 230 | 2060 | 1684 |
+
+Union across the six slow recordings of the same team and stage, in KiB.
+
+| Start | Game data | Music | Effects | Program | Graphics | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 1888 | 1452 | 584 | 560 | 246 | 4730 |
+| 600 | 1872 | 1452 | 502 | 508 | 34 | 4368 |
+
+Add `--compact` with ranks.bin from each run. For **game data only**, collect every recorded logical cache load, including hits, from step 5 to 4000. Split multi-sector loads, including the 4160-byte piece path. For each logical sector take the smallest interval containing all requested ranges. Compare that interval and the whole sector, each raw or compressed with the existing maker/data/romd_blk.py packer. Validate compressed bytes with an independent decoder, round each payload to four bytes, and budget a 16-byte header and 12 bytes per sector. This is a host sizing experiment. It emits no game data.
+
+The slow union covers 7325 loads including 98 piece loads in 339 logical sectors at 266392 bytes. An independent in-memory replay recovered every requested slice. Adding fast 8240 raises that to 267232 bytes for 8303 loads. Replacing only the slow game-data column gives about 3102 KiB overall. The current game does not allocate a contiguous buffer of that size. Running program slots, fighter graphics, execution scratch, audio buffers, indexes, overlapping transitions and other existing users must still fit. Deduct any proven overlap before assigning a cost twice.
+
+The tighter comparison is against the existing sector cache. At every rk.bin program sample in the measurement window, intersect free page IDs after excluding saved programs. Add the minimum unused tail of the 67-page data arena rounded down to 256 bytes. In input order above this gives 173824, 116480, 120576, 231168, 296704 and 96000 bytes for the slow runs. This replaces current cache space. It does not prove safety between samples. Even the single 35000 profile needs 194620 bytes by this method. The six-run profile exceeds the tightest sampled room by 170392 bytes. The existing 160-entry directory cannot describe 339 windows directly.
+
+**Drawing and memory lifetime.** In these recordings the stage 3 super background is loaded before the measured fight. Its SU00 entry at sector 193 occupies 92 sectors versus 62 for ST03. At 4096 bytes per store page that is a temporary difference of 15 pages. The third layer uses 220032 versus 102528 bytes of character data in VDP2, from the length field at layer offset 0x14. The store returns completed pages through `pre_mark` and the stage load completion path in src/runtime/sat_gfx.c. A different effect could ease staging or change video memory use. Do not add the temporary 60 KiB to the fight cache or count VDP2 bytes as general RAM. Evaluate native drawing changes on the resident data they can actually displace, including their replacement commands, tables and render time.
+
+### How much graphics memory stays occupied?
+
+Run `python fighter_pool.py IMAGE.iso --run DIR LAST` with the six slow runs above, repeating the flag. Each directory needs step.tsv, rkpg.bin, rk.bin and slots.bin. The recorder takes program cache snapshots in pairs. In all 1978 samples in the interval, the same 504 of 691 page positions in each recording had graphics owner codes 4, 5, 8 and 9. Owner 1 (stage store) held none. Owner 2 reached 83 pages in every recording. The five allocations then account for 587 pages, or 2348 KiB. To verify file sizes, compare the actual MX loads against the image directory. These observations do not guarantee ownership between samples.
+
+Read the MVT6 lengths from each pack and sum entries longer than one byte. For the last column, include a length if its numeric key appeared in any lookup, inline hit or fetch on any of the six input histories. This deliberately includes a matching ID in multiple packs. These are encoded tile lengths, excluding headers, indexes, blank slots and rounding.
+
+| File | Pages | Encoded bytes | Bytes with observed IDs |
+| --- | ---: | ---: | ---: |
+| MX01 | 118 | 448694 | 182548 |
+| MX03 | 135 | 512251 | 293791 |
+| MX06 | 136 | 520142 | 241516 |
+| MX09 | 83 | 308363 | 110958 |
+| MX30 | 115 | 419359 | 131604 |
+| Total | 587 | 2208809 | 960417 |
+
+Fast 8240 adds 677 IDs, raising the observed total to 978273 bytes. An ID missing from the recordings can belong to an untried move. It is unsafe to strip unobserved tiles. Check the reachable animations and ownership of each proposed replacement, reserve the native drawing data, then compare pixels, command capacity, upload cost and complete loading transitions.
+
+The shortfall for game data alone corresponds to **42 whole 4096-byte pages**. This assumes the current sampled room is reusable and omits decoder and fallback space. It is a threshold for screening proposals, not a solution to all disc traffic. Stage storage is already free in these samples. The better candidates for reducing sustained memory pressure are the five persistent graphics allocations and the audio footprint. Keep the audio processing and game logic intact while testing memory layouts.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
@@ -272,6 +324,19 @@ The fast runs both had 276 fetches without uploads with identical counts by key 
 
 Excluding new keys touched in the opening still moves old reads. Among the 314 replaced keys, 300 occurred in recorded key ranges by step 160 across the three training histories. Of those, 296 appeared between the start of stage registration and step 160. Reads of these keys can now resolve to the earlier fighter copy. This is a possible source of the timing change. Protecting those 296 addresses leaves only three slots in whole redundant runs. Protecting all 300 leaves none. A separate experiment can test reusing the earlier copies that the stage later replaces, provided no intervening request needs them. Keep the stage, roster and original fallback constraints above.
 
+### Reusing the earlier fighter copy
+
+The stage overwrites 455 fighter keys on this matchup. Instead of moving the stage entries, keep the original stage and replace only fighter slots that the stage will overwrite. Run `python granule_fighter.py ROMG.BIN S35000 S8240 S17100` on the passive public recordings above. Keep the first slot opening each page and protect all observed keys through the start of the last stage registration pass. This leaves 409 candidate positions. Try the same 314 additions as the stage-slot experiment, placing complete chains only after their pages are open. The last candidate is slot 2414. Some required pages open later. The result uses 251 additions and preserves the original page activation sequence.
+
+In the private Ymir probe substitute 182272 bytes at ROMG sector 458 after the first recorded update starts, before the fight load. Keep selection and the stage file unchanged. Use 2761 keys, data offset 5568 and the same ROMD address rule as above. Require SHA-256 `fe0f712f4f7f96417ae10a6bcba83542ee0885ca798cc4d314e9cc9e8f2cd94c`. Log every master data lookup before the final stage registration pass as field, one-based step count, address and length in early76.tsv. Record fighter returns using the slot check above, with table base 0x027bf400. Use `--fighter S8240 S17100` instead of `--slots` in granule_report.py. Both tests verified the full mapping and every observed direct return. None of 666 slow or 652 fast early reads used a changed key. This cannot establish safety for a different input or stage selection.
+
+| Model and origin | Elapsed | After 1500 | Data misses | Repeat misses | Fields in holds | Worst | First music field | Late effects |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Slow 3948 | 9287 → 8760 | 5896 → 5574 | 193 → 173 | 24 → 15 | 3350 → 3073 | 172 → 170 | 8013 → 8068 | 47 → 48 |
+| Fast 8240 | 5743 → 5532 | 3871 → 3733 | 111 → 83 | 23 → 14 | 0 → 0 | 21 → 18 | 5647 → 5647 | 35 → 33 |
+
+Gameplay and program requests matched within each model. Neither test changed the set of effect starts or the counts of failed tile fetches by key. Uploaded keys and drawing event sequences still differed. **Reject for release.** On slow 3948 the first differing update time moved from 45 to 294 but the music delay remained 55 refreshes. The header finished at field 7843 instead of 7877. The first ten-sector payload started at 8028 instead of 7880. Eleven intervening effect, program and data commands used the drive. Inspect the actual drive trace before attributing a delayed start to the rendering path. A different table address alone cannot resolve this case.
+
 ## Preloading the common sectors
 
 Three of the 21 commands above read program groups 43, 58 and 95. The other 18 transferred 138 KiB in total per recording and overlapped 856 refreshes across all four recordings. They comprised one raw sector (1107) and 17 packed blocks. Pair the relative sector numbers with the first requested keys in `holds.py` for packed blocks.
@@ -339,6 +404,20 @@ Run `python slot_pressure.py DIR OVL.BIN 2663 2674` on expanded stage 3 traces a
 In public M16, slots 1 and 2 held groups 4 and 14 throughout. Slots 0 and 3 initially held groups 233 and 5. The next 28 low RAM loads cycled through 18, 5 and 233, starting with 18 replacing 5. Group 5 was displaced ten times, 18 and 233 nine times each. The saved-program cache served 22 loads. Six went to disc, three for 5, two for 18 and one for 233. Three other program transfers went to cartridge slots. The earlier whole-fight group 14 layout below reduced the low RAM sequence to a single read of 18 in place of 209.
 
 This is a particularly bad local conflict. Across six public stage 3 recordings (default, 8240, 17100, 23000, 30200, 35000) on the slow model, the drive overlap test above found 15396 refreshes in long picture gaps. Repeated program commands overlapped 789 of them. First game data commands overlapped 5175 and repeated game data commands 1396. Use 4100 for the recording at origin 17100 and 4000 for the others. These measurements include all program classes and do not assign causation.
+
+### Program reads in one update
+
+Run `python program_bursts.py DIR RECORDING.dsk IMAGE.iso` for the six public slow-drive stage 3 recordings above. Use `--last 4100` at 17100. Group consecutive completed OVL.BIN commands by the last update recorded at or before each command's starting field. Exclude commands ending at or beyond update 4000. A cut or any other file breaks a run. Same-field order within an update is limited by the field resolution. Inspect the corresponding `load 0` rows in keep.tsv for destination and capacity.
+
+| Groups in drive order | Origins and updates | Program sector offsets | Recorded command time |
+| --- | --- | --- | --- |
+| 95, 58 | All six at 15 | 681, 499 | 25 refreshes |
+| 33, 40, 39 | 17100 at 2255, 23000 at 1659, 35000 at 2626 | 384, 419, 414 | 36–37 refreshes |
+| 59, 60 | 3948 at 1551, 17100 at 3347, 23000 at 701, 35000 at 1172 | 503, 507 | 24–25 refreshes |
+
+The 17100 stage-slot experiment inserted an effect read between 33 and 40. Groups 40 and 39 still arrived together in reverse sector order. They occupied two separate 16384-byte slots. The two parts total 17880 bytes before sector padding. Groups 95 and 58 also exceed one slot at 17488 bytes. Neither pair fits a single destination.
+
+The more promising pair for a combined read is 59 and 60. Their 6304 and 9620 bytes fit with 460 bytes to spare. The existing disc layout spans nine sectors (18432 bytes), so simply extending the first read would overrun the slot. A packed experiment would need to respect both parts' checksums, preserve the second part until its own destination is selected and apply fixups separately. It could avoid only one startup in each of four fights. These command times include transfers and concurrent work. They are not predicted time savings.
 
 ## Fighter program placement
 
