@@ -1105,6 +1105,24 @@ On 23000, 301 and 329 arrived in time for their first uses at 1664 and 1674. Bot
 
 Program group 43 overlapped a long hold in all four controls and experiments at updates 1259, 1659, 2622 and 3000 in input order. Each overlap was 12 or 13 fields. The preceding groups varied (209, 26, 5 and 14). All four experiments read ROMD 5412 at field 7032. Consider carrying 43 there if it can replace the earlier 17-window packet, survive slot reuse and be decoded more cheaply than the avoided read. No gain from this substitution has been measured.
 
+##### Finish the fighter sound load in three reads
+
+Repeat the preceding slow-model test with `--six --batches`. Keep all six opening effects and the same game-data bank. In the private recorder insert `match_batches.inc` in the tracer after masking the PC. For plan 3 with two files, only raise the slave's R12 limit at 0x0249a7d8 for file index 1 after updates begin. The uncharged host hook checks the instruction words and plan state. All ordinary game checks and disc transfer times remain. This is specific to the late change of roster on these recordings.
+
+The shared file still finishes with three two-sector reads at 72, 74 and 76. For SND18 the game loads the same 45286-byte prefix with reads of 8, 8 and 7 sectors instead of twelve calls. One 86-sector read-ahead command spans those three deliveries, then gets cut. The comparator checks the original sound table and response checksums, order, service limits, drive command and addresses at key-on for all planned clips. The table compares stock with the full experiment.
+
+| Input | First music, fields | Music update | Fight fields | Fields after 1500 | Game-data reads | Effect commands | Long holds | Held fields | Peak | Meter hitches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 1071 → 801 | 446 → 338 | 9287 → 7034 | 5896 → 4533 | 193 → 58 | 64 → 49 | 67 → 23 | 3350 → 1141 | 172 → 109 | 943 → 951 |
+| 23000 | 945 → 779 | 399 → 324 | 6877 → 5655 | 4511 → 3768 | 108 → 32 | 49 → 37 | 37 → 17 | 1884 → 827 | 208 → 122 | 629 → 648 |
+| 30200 | 893 → 784 | 403 → 324 | 6226 → 5191 | 4098 → 3381 | 85 → 22 | 47 → 33 | 31 → 13 | 1408 → 590 | 142 → 64 | 682 → 695 |
+
+Relative to the six-effect opening alone, music started 283, 173 and 113 fields earlier. Game-data command counts stayed fixed. Held fields changed by −219, +102 and −34. Summed late effect ticks changed from stock by +147, −136 and +35. All 848 effects started across these three comparisons. No stream underruns occurred. Each recording had 72 fewer missed tile fetches by key with no new misses, but uploads changed. The first music key-on measures timing only.
+
+On 39600 the timing change at updates 1890 and 1891 persists. In stock, effect 18 was born at 1889 and 308 at 1891. Both started at field 10423, 308 first. With either six-effect variant, their birth updates stayed the same and both were ready with zero ticks of delay. Effect 18 now started at update 1890 before 308 at 1891. **Exclude 39600 from timing comparisons.** All 314 effects started but the strict request order differs.
+
+The displayed MAX includes setup. `meter_peak` brackets the first final maximum with changes in `meter.last_shown` and checks the closing gap against the meter's own sample count. On all four controls the previous change is at field 7021 during update zero. The maximum is recorded during update 15 at field 7290 (266). It moves to 7350 (325) with three opening effects and 7343 (316) with either six-effect version. The 30-field hold columns use the separate picture trace from update 5. **Keep this experimental.** The earlier music start still leaves extra hitches, the order discrepancy and outstanding visual, audio and physical checks.
+
 #### Selecting the first sound read by matchup
 
 Use `python opening_effects.py IMAGE.iso --train DIR_35000 4000 --train DIR_8240 4000 --train DIR_17100 4100 --test DIR_23000 4000 --test DIR_3948 4000 --test DIR_30200 4000`. Supply the three slow training recordings from the granule budget and the three delivered runs above. Use the expanded ram0.bin, voices.tsv and step.tsv. The tool requires identical opening RAM. Check the stage and distinct input origins independently.

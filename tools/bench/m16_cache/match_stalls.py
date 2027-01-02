@@ -4,6 +4,7 @@ from bisect import bisect_right
 from collections import Counter
 import json
 from pathlib import Path
+import struct
 import sys
 
 from compare import picture_changes, require, step_records
@@ -66,6 +67,30 @@ def starts(previous, trial):
         return {(e["clip"], e["occurrence"]) for e in events if e["delay"] is not None}
     a, b = played(previous), played(trial)
     return dict(lost=sorted(a-b), restored=sorted(b-a))
+
+
+def peak_window(raw, fields, worst):
+    """Locate the first MAX reading and the previous change of meter.last_shown."""
+    stream = raw.replace(b"\r\n", b"\n")
+    require(len(stream) % 72 == 0 and stream.replace(b"\n", b"\r\n") == raw,
+            "Damaged meter record")
+    rows = list(struct.iter_unpack("<18I", stream))[fields[0]-1:fields[-1]]
+    require(len(rows) == fields[-1]-fields[0]+1 and rows[0][6] < worst == rows[-1][6],
+            "Missing peak")
+    opening = result = None
+    for previous, row in zip(rows, rows[1:]):
+        require(previous[0]+1 == row[0] and previous[6] <= row[6], "Meter discontinuity")
+        changed = row[8] != previous[8]
+        if row[6] == worst and result is None:
+            require(opening is not None and changed and row[9] == 0 and
+                    previous[9]+row[3]-previous[3] == worst, "Unresolved peak")
+            result = dict(value=worst, previous_change=opening, recorded=row[0],
+                          start_update=bisect_right(fields, opening)-1,
+                          end_update=bisect_right(fields, row[0])-1)
+        if changed:
+            opening = row[0]
+    require(rows[0][0] == fields[0] and result, "Unresolved meter window")
+    return result
 
 
 def pressure(fields, holds):
@@ -153,6 +178,8 @@ def check(before, after, logs, files, origin, romg, romd, profile, library, pack
         with log.open(encoding="ascii") as stream:
             disk = drive_report(read, stream, files, table)
         row = comparison[label]
+        fields, _ = step_records(read("step.tsv"), 4000)
+        row["meter_peak"] = peak_window(read("visible.bin"), fields, row["meter"]["worst"])
         require(row["held_fields_30"] == disk["holds"]["held"], "Incomplete hold attribution")
         row["drive"] = disk
     return dict(comparison=comparison, boundaries=[a, b], opening=transfer, effect_611=mode,
@@ -169,9 +196,12 @@ def main():
     parser.add_argument("--origin", type=int, required=True, choices=(3948, 23000, 30200, 39600))
     parser.add_argument("--logs", type=Path, nargs=2, required=True)
     parser.add_argument("--six", action="store_true", help="verify the six-effect opening instead")
+    parser.add_argument("--batches", action="store_true", help="verify larger fighter sound reads with --six")
     parser.add_argument("--train", type=Path, nargs=3, required=True,
                         metavar=("DIR35000", "DIR8240", "DIR17100"))
     args = parser.parse_args()
+    if args.batches and not args.six:
+        parser.error("--batches requires --six")
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"maker/data"))
     from romd_blk import pack
     def reader(path):
@@ -187,9 +217,24 @@ def main():
         if args.six:
             from match_sound import verify_source
             verify_source(get)
+        if args.batches:
+            import match_batches
+            source = match_batches.sources(get)
+    try:
+        reader(args.after)("plan217.tsv")
+    except (FileNotFoundError, KeyError):
+        require(not args.batches, "Missing batch trace")
+    else:
+        require(args.batches, "Batch trace requires --batches")
+    if args.batches:
+        trial, _ = scope(reader(args.after), args.origin)
+        with args.logs[1].open(encoding="ascii") as drive:
+            service = match_batches.check(trial, source, drive)
     profile = plan(romg, romd, [reader(p) for p in args.train])
     result = check(reader(args.before), reader(args.after), args.logs, files, args.origin,
                    romg, romd, profile, args.library.resolve(), pack, table, six=args.six)
+    if args.batches:
+        result["batches"] = service
     print(json.dumps(result, indent=2))
 
 

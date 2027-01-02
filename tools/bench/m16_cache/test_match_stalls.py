@@ -1,9 +1,21 @@
+import struct
 import unittest
 
-from match_stalls import pressure, programs, program_window, sound_mode, starts
+from match_stalls import peak_window, pressure, programs, program_window, sound_mode, starts
 
 
 class MatchTest(unittest.TestCase):
+    def test_crossing_setup_peak(self):
+        def frame(f, sample, worst, shown, gap):
+            return struct.pack("<18I", f, 0, 0, sample, 0, 0, worst, 0, shown, gap, *([0]*8))
+        raw = (frame(1, 0, 0, 1, 0) + frame(2, 1, 1, 2, 0) +
+               frame(3, 3, 1, 2, 2) + frame(4, 6, 5, 3, 0) + frame(5, 7, 5, 4, 0))
+        fields = [1, 3, 4, 4, 5]
+        self.assertEqual(peak_window(raw, fields, 5), dict(value=5, previous_change=2,
+                         recorded=4, start_update=0, end_update=3))
+        with self.assertRaises(ValueError):
+            peak_window(raw[:216]+frame(4, 6, 5, 2, 0)+raw[288:], fields, 5)
+
     def test_control_determines_opening(self):
         self.assertEqual(sound_mode([dict(clip=422, update=30)]), "unused")
         late = dict(clip=611, update=600)
