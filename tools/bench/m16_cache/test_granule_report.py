@@ -23,6 +23,18 @@ class FightOnlyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check(self.row)
 
+    def test_profiles_are_distinct(self):
+        def check():
+            matched(self.data.__getitem__, self.trial.__getitem__, [self.row], [self.row],
+                    spans=True)
+        with self.assertRaises(ValueError):
+            check()
+        self.trial["ldchk.tsv"] = self.trial["ldchk.tsv"].replace(b"80835d7553ae879b",
+                                                                  b"5570bd3bc36da5c2")
+        check()
+        with self.assertRaises(ValueError):
+            self.check(self.row)
+
     def test_rejects_other_fights(self):
         row = self.row.copy()
         row[STEP.index("hfight")] = "1"
