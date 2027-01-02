@@ -142,6 +142,20 @@ For matchup A, inspect the reads of 829 at steps 626, 1789 and 2650. The same fi
 
 `lead829.patch` selects the first row in a test copy of the Trial 4 maker. From that copy's repository root use `git apply --check tools/bench/m16_cache/lead829.patch` before applying it. The resulting list has SHA-256 `90cb10003d30c3279d391cdbc223e070237296db05a85f73661df187eb200ae4`. Only the 8192-byte block at sector 4716 of ROMD should change. The timing comparison requires identical inputs through the first delivery of that block.
 
+### Comparing packed layouts
+
+Use separate test copies of the maker list. All three comparisons keep the same fallback for failed program saves on both sides. Check each patch with `git apply --check` from the repository root, then apply it in the test copy. Use `git -c core.autocrlf=false apply` to reproduce the LF hashes below. Run the maker's index and decoded data checks. Each layout retains the primary key of every block.
+
+| Patch | Starting list | List SHA-256 after application |
+| --- | --- | --- |
+| `three_matchups.patch` | Original Trial 4 | `3c11dd870c9e195fa6e4266ab7645b5856e12af46e458b3adea817d6ac4b6ec9` |
+| `burst2491.patch` | Trial 4 with `lead829.patch` | `0e40bf27bee063ab87a84ca916cbe01d27133330345998e7818862e92c2612d6` |
+| `ahead2491.patch` | Trial 4 with `lead829.patch` | `19d2a8a5bea317f002b2274fe4aab3e584ad20340ce8c0e80e30331630237ca7` |
+
+The first patch combines ten blocks. Compare its observed ROMD reads with each recording's isolated layout. In A check sector 4716. In B check 5616 and 6016. In stage 3 check 3904, 3996, 4064, 5592, 8240, 8252 and 8568. The groups covered separate reads in the retained fights. Other inputs may use more than one group. Replay each full fight before attributing any timing change to the combination.
+
+The last two patches are alternatives for the block at ROMD sector 8180. Use the layout with `lead829.patch` alone as the control. Verify the common prefix through the delivery of 2491. Both versions bring in 2595, 2493 and 2596 during that read. Check the cost of removing 400 and 564 at update 1296. The second alternative also replaces the refresh of 1353 with 1591 and 1590. Check 1353 at 1266 and those two later reads at 1405 and 1406. Check the full run for displaced data, program restores and missing or delayed effects.
+
 ## Which packed reads finished during a freeze?
 
 Run `python -B tools/bench/m16_cache/holds.py DIR --last 3600 --limit 10` on an M16 capture containing `step.tsv`, `visible.bin`, `ranks.bin` and `ldchk.tsv`. Use the recorded last update, either 3600, 4000 or 4100. The 4100 run is scored through 4000. The report orders closed gaps between changes in the shown picture counter, starting at update 5. A transfer belongs to a gap if it completed after the earlier presentation and by the later one.
