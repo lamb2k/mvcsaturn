@@ -23,6 +23,23 @@ def segments(stage, cold):
     return stage, cold[:35*SECTOR], cold[18*PAGE:-3*SECTOR]
 
 
+def stage_sum(stage, cold):
+    """Compute TRIAL4_EXPECTED from exactly the three reads in stage_read.c."""
+    total = 0
+    for chunk in segments(stage, cold):
+        for word, in struct.iter_unpack(">I", chunk):
+            total = (((total << 1) | (total >> 31)) + word) & 0xffffffff
+    return total
+
+
+def verify_rebuild(previous, candidate, old, new):
+    """Require this fixed SH-2 probe to change only its layout constant."""
+    a, b = struct.pack(">I", old), struct.pack(">I", new)
+    require(len(previous) == 540 and old != new and previous.count(a) == 1 and
+            previous.index(a) % 4 == 0 and candidate == previous.replace(a, b),
+            "Stale or unexpected stage reader")
+
+
 def receive(chunks, expected):
     """Model staging privately. Expose neither destination until all bytes match."""
     require(len(chunks) == 3, "Missing transfer")

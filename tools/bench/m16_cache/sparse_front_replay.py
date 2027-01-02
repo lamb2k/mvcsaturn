@@ -28,20 +28,20 @@ def interval_counts(expansions, ranges):
 
 
 def replay(read, last, data, chosen, blocks, library, wide=False, verify_front=False, ranges=(),
-           shared=False):
+           shared=False, reserve_pages=None):
     require(not shared or wide, "Shared scratch requires the wide adapter")
     raw = read("sparse85.tsv")
     calls = returns(raw, last, helpers=True, split=read("split88.tsv"))
     original = front_stats(read("full86.tsv"), calls, last)
     mode = "shared" if shared else "main" if wide else "tail"
-    pages, _ = bank(blocks, mode)
+    pages, _ = bank(blocks, mode, reserve_pages=reserve_pages)
     reader = Reader(library, pages)
     for k in range(65536):
         check(reader, data, chosen, k*64, 64, 0)
     if wide:
         require(reader.get(min(chosen)*64, 1, 1) is None, "IRQ admitted")
     # Start the timed sequence cold after the exhaustive byte check.
-    pages, used = bank(blocks, mode)
+    pages, used = bank(blocks, mode, reserve_pages=reserve_pages)
     reader = Reader(library, pages)
     tags = [None]*(32 if wide else 8)
     stats = Counter()

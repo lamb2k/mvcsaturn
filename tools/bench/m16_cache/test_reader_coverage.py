@@ -1,9 +1,20 @@
+import struct
 import unittest
 
-from reader_coverage import INLINE, consumed, inline_site, source
+from reader_coverage import INLINE, LONG, caller_sites, consumed, inline_site, source
 
 
 class ReaderCoverageTest(unittest.TestCase):
+    def test_trace_sites(self):
+        def sample(irq, step):
+            return struct.pack("<12I", 10, step, LONG, 0, irq, 126, 4, 900, 0x6403d038, 0, 0, 0)
+        target = {(10, 8, 126, 4, 900): "mapped"}
+        self.assertEqual(caller_sites(sample(1, 8)+sample(0, 9), target),
+                         [dict(field=10, update=7, address=126, size=4, caller=hex(900),
+                               interrupt=True, instruction="0x6403", source="mapped")])
+        with self.assertRaises(ValueError):
+            caller_sites(sample(0, 8)+sample(1, 8), target)
+
     def test_crossing_needs_one_store(self):
         direct = {0, 1}
         packed = {2, 3}

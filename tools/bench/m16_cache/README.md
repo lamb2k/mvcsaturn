@@ -1123,6 +1123,47 @@ On 39600 the timing change at updates 1890 and 1891 persists. In stock, effect 1
 
 The displayed MAX includes setup. `meter_peak` brackets the first final maximum with changes in `meter.last_shown` and checks the closing gap against the meter's own sample count. On all four controls the previous change is at field 7021 during update zero. The maximum is recorded during update 15 at field 7290 (266). It moves to 7350 (325) with three opening effects and 7343 (316) with either six-effect version. The 30-field hold columns use the separate picture trace from update 5. **Keep this experimental.** The earlier music start still leaves extra hitches, the order discrepancy and outstanding visual, audio and physical checks.
 
+##### Fit the observed matchup reads before adding speculative partner keys
+
+Keep the three original training inputs, the direct stage table and its 314 extra slots. Add the **stock** histories for 3948, 23000 and 30200 when choosing compressed entries. Take the union of observed 64-byte keys outside the final mappings. Keep original duplicates when selected by the traces, and include both sides of a crossing if they are not contiguous in the final direct mapping. This removes 567 keys from the old supplement and adds 337. The result uses 1927 keys, 255 groups and 74068 bytes against 83508 previously. It retains the entire 21-page reservation including shared scratch. No freed memory is assumed.
+
+Run `python match_working_set.py IMAGE.iso COUNTED_SHARED_LIBRARY --module READER_MODULE --training DIR35000 DIR8240 DIR17100 STOCK3948 STOCK23000 STOCK30200 --dispatch BATCH3948 BATCH23000 BATCH30200 BATCH39600 --rotate STOCK39600`. Use the six-effect recordings with the larger fighter reads and original bank. The host checks all 65536 key positions against ROMD and replays the recorded dispatches through the C reader. The three newly included inputs gained 3557, 166 and 90 served calls. Input 39600 gained only 18. No formerly served call was lost in these four traces. A served call can replace a cache hit.
+
+For the larger fighter reads, match the previous bank's dispatch misses to confirmed small fills with `recurring_fills.history`. The candidate covers the missing parts of 52/52, 30/30 and 21/21 such triggers on the newly included inputs, and only 4/25 on 39600. The last input was excluded from key selection but had already been inspected. These are coverage counts on fixed traces. Removing a fill can uncover another request.
+
+Rebuild the stage reader with the expected value from `delivery_plan.stage_sum` on the actual 16, 35 and 7 sector buffers. The previous constant 0x58b4b472 rejected this layout at field 7223 in the first attempt. Preserve those failures and do not use them for timing. The new constant is 0x944606ef. Use `delivery_plan.verify_rebuild` on the old and new 540-byte functions. Only the last four bytes should change.
+
+Repeat the selection with each fourth input omitted. The three original histories always set the stage layout. The table counts 64-byte keys and calls on fixed traces. Exposed calls were hits in the original compressed bank. Restoring groups spends the remaining page space on whole groups of previously present keys, starting with the lowest cost per restored key. It never removes a newly selected key.
+
+| Omitted | Old miss triggers covered | Uncovered keys | Previously covered keys lost | Exposed calls | Keys still lost after restoration | Calls still exposed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 24/52 | 211 | 81 | 11106 | 20 | 3701 |
+| 23000 | 23/30 | 46 | 16 | 1778 | 10 | 1090 |
+| 30200 | 10/21 | 37 | 0 | 0 | 0 | 0 |
+| 39600 | 4/25 | 84 | 0 | 0 | 0 | 0 |
+
+Restoration is a host model only. The stock histories exercise different actions despite matching fighters and stage. Keeping a fallback is essential.
+
+##### Gameplay with the smaller bank
+
+Use the same `match_stalls.py` command with `--six --batches --working STOCK3948 STOCK23000 STOCK30200`. The preceding batch and this one use identical sound plans, input, stage table, number of sectors and page reservation. Only the compressed entries and required checksum changed. All timing here is from the private slow-drive Ymir model. Compare the smaller bank against the preceding batch to isolate its contribution. Stock is included for scale.
+
+| Input | ROMD commands, stock → previous → smaller | Fight fields | Fields after 1500 | Long holds | Held fields | Peak | Meter hitches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 193 → 58 → 3 | 9287 → 7034 → 6313 | 5896 → 4533 → 4006 | 67 → 23 → 11 | 3350 → 1141 → 503 | 172 → 109 → 80 | 943 → 951 → 986 |
+| 23000 | 108 → 32 → 2 | 6877 → 5655 → 5371 | 4511 → 3768 → 3496 | 37 → 17 → 12 | 1884 → 827 → 600 | 208 → 122 → 102 | 629 → 648 → 698 |
+| 30200 | 85 → 22 → 1 | 6226 → 5191 → 4841 | 4098 → 3381 → 3080 | 31 → 13 → 7 | 1408 → 590 → 269 | 142 → 64 → 64 | 682 → 695 → 696 |
+
+On 30200 the only remaining game-data read is ROMD 6116 at update 15. No ROMD command overlapped the rest of the fight after reader activation. The drive still serviced 13 program, 9 graphics, 33 effect and 62 music commands. Program reads occupied 117 of the 269 fields held. The earlier first key-on at 777 fields comes with 34 late effects totaling 896 ticks. All 260 effects started.
+
+On 39600 the small bank covered only four of the previous 25 identified triggers. Game-data commands fell from 28 to 24, including 23 after activation. All 314 effects started with no stream underruns. The 18/308 order check still failed. No speed credit for that input.
+
+On 3948 and 23000 all 305 and 283 effects started. First music was at 801 and 778 fields. Late ticks totaled 1005 and 853. All three matched inputs had zero stream underruns and zero repeated ROMD sectors. Their worst meter reading remained 316 and their tile misses were 72 lower than stock with changed upload sets. Short hitches still warrant investigation.
+
+Use `drive.data_reads` and `demand.identified_sites` to locate the remaining calls. All three inputs read 6116 at update 15 before installation. On 3948, data was in the compressed bank for both remaining fills. At update 643, address 710484 returned to 0x0279bf76 with instruction 0x4c0b. The current dispatcher checks the register-10 form 0x4a0b, while this code calls through register 12. At 1403 the two-byte read at 530546 returned to 0x00251bf6 with 0x54e8. Neither matched the existing dispatch paths. On 23000, update 1659 requested four bytes across the 64-byte boundary at 1850174 from interrupt context. Both keys were mapped. The shared reader excludes interrupts. Membership alone cannot establish pointer lifetime or permit a new caller.
+
+**Benchmark only.** All three successful inputs influenced selection. The fourth illustrates the risk of relying on these actions alone. Keep the original fallback, the effect-order check and the meter. Resolve the remaining caller and interrupt cases and test independent inputs before considering integration.
+
 #### Selecting the first sound read by matchup
 
 Use `python opening_effects.py IMAGE.iso --train DIR_35000 4000 --train DIR_8240 4000 --train DIR_17100 4100 --test DIR_23000 4000 --test DIR_3948 4000 --test DIR_30200 4000`. Supply the three slow training recordings from the granule budget and the three delivered runs above. Use the expanded ram0.bin, voices.tsv and step.tsv. The tool requires identical opening RAM. Check the stage and distinct input origins independently.

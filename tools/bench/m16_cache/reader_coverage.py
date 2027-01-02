@@ -55,6 +55,19 @@ def source(address, size, direct, packed, lineup, catalog):
     return "unlisted"
 
 
+def caller_sites(raw, targets):
+    """Look up return-site instructions only for misses with known source bytes."""
+    sites = {}
+    for f, step, pc, _, irq, address, size, ret, word, *_ in struct.iter_unpack("<12I", raw):
+        key = f, step, address, size, ret
+        if pc == LONG and key in targets:
+            require(sites.setdefault(key, (irq, word >> 16)) == (irq, word >> 16),
+                    "Conflicting return sites")
+    return [dict(field=f, update=step-1, address=a, size=n, caller=hex(ret),
+                 interrupt=bool(irq), instruction=hex(inst), source=targets[f, step, a, n, ret])
+            for (f, step, a, n, ret), (irq, inst) in sorted(sites.items())]
+
+
 def audit(read, tables, stage, packed):
     fields, _ = step_records(read("step.tsv"), 4000)
     checked_requests(read, 4000, before=fields[4000])
@@ -74,6 +87,7 @@ def audit(read, tables, stage, packed):
     ranks = [(key, hit) for key, hit, active in trace if active and key[2] != 4160]
     totals, waits = Counter(), Counter()
     inline = Counter()
+    targets = {}
     for call, (lo, hi, *key), (expected, hit) in zip(calls, answers, ranks, strict=True):
         require(tuple(key) == expected, "Mismatched loader and cache records")
         if hit or not begin <= lo < end:
@@ -92,6 +106,9 @@ def audit(read, tables, stage, packed):
                 inline["requests"] += 1
                 inline["wait_fields"] += hi-lo
         totals[kind] += 1
+        if kind in ("bank", "mapped", "before_install"):
+            targets[issued, int(call[1]), address, size, ret] = kind
         waits[kind] += hi-lo
     return dict(small_misses=sum(totals.values()), requests=dict(totals),
-                wait_fields=dict(waits), inline_bank=dict(inline))
+                wait_fields=dict(waits), inline_bank=dict(inline),
+                identified_sites=caller_sites(read("consumer84.bin"), targets))

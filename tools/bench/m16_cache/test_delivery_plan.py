@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from delivery_plan import READS, SECTOR, intervals, receive, segments
+from delivery_plan import READS, SECTOR, intervals, receive, segments, stage_sum, verify_rebuild
 from dual_partner import POOL, START, STOP
 
 
@@ -29,6 +29,19 @@ class Delivery(unittest.TestCase):
             bad[i] = bytes([part[0]^1])+part[1:]
             with self.assertRaises(ValueError):
                 receive(bad, expected)
+
+    def test_checksum_follows_all_three_chunks(self):
+        old = stage_sum(self.stage, self.cold)
+        for stage, cold in [(self.stage[:-1]+b"x", self.cold),
+                            (self.stage, b"x"+self.cold[1:]),
+                            (self.stage, self.cold[:-3*SECTOR-1]+b"x"+bytes(3*SECTOR))]:
+            new = stage_sum(stage, cold)
+            before = bytes(536)+struct.pack(">I", old)
+            after = bytes(536)+struct.pack(">I", new)
+            verify_rebuild(before, after, old, new)
+            for damaged in (before, after[:-1], b"x"+after[1:]):
+                with self.assertRaises(ValueError):
+                    verify_rebuild(before, damaged, old, new)
 
     def test_cold_only(self):
         for off in (35*SECTOR, -3*SECTOR, -1):

@@ -16,7 +16,7 @@ PREFIX = 408
 ENTRY = struct.Struct(">HIHH")
 
 
-def bank(blocks, cache=False):
+def bank(blocks, cache=False, *, reserve_pages=None):
     """One sorted directory page and scattered, individually addressable payloads."""
     start = (PREFIX + ENTRY.size*len(blocks) + 3) & ~3
     require(start <= PAGE, "Directory too large")
@@ -39,6 +39,11 @@ def bank(blocks, cache=False):
         pages[page][offset:offset+len(data)] = data
         records[group] = mask, (page*PAGE+offset)//4, len(data)
         cursor[page] += length
+    if reserve_pages is not None:
+        require(cache == "shared" and len(pages) <= reserve_pages <= 30, "Invalid page reservation")
+        while len(pages) < reserve_pages:
+            pages.append(bytearray(PAGE))
+            cursor.append(0)
     version = {"tail": 3, "main": 4, "shared": 5}.get(cache, 2 if cache else 1)
     struct.pack_into(">4H", pages[0], 0, 0x5347, version, len(records), len(pages))
     for i, group in enumerate(sorted(records)):

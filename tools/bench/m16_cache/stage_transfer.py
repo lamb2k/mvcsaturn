@@ -12,7 +12,8 @@ SLICES = ((880, 16, b"751cfb61fae1b87b"), (896, 35, b"cef6953f4b5e17e2"),
 # The recorder prints hexadecimal values without leading zeroes.
 RECURRING = (SLICES[0], (896, 35, b"4539964703c4e17f"), (931, 7, b"8e028da3477065a"))
 FOLLOW = (SLICES[0], (896, 35, b"52cb1468fa2e7e4d"), (931, 7, b"cac957a4372ab340"))
-LAYOUTS = {"base": SLICES, "recurring": RECURRING, "follow": FOLLOW}
+WORKING_SET = (SLICES[0], (896, 35, b"1b2306a640568230"), (931, 7, b"ba4a60d3a01ce1b2"))
+LAYOUTS = {"base": SLICES, "recurring": RECURRING, "follow": FOLLOW, "working": WORKING_SET}
 
 
 def results(raw, start, stop, *, layout="base"):
@@ -157,7 +158,7 @@ def report(read, drive, *, opening=False, extended=False, unused=False, layout="
              if opening or extended else None)
     if six is not None:
         from match_sound import transfer
-        require(sound is None and layout == "base", "Conflicting opening plans")
+        require(sound is None and layout in ("base", "working"), "Conflicting opening plans")
         sound = transfer(read, records, stop, fields, six)
     snapshot = sound["returned"] if sound else stop
     result = dict(start=start, seek=int(cmd[0]), reads=times, returned=stop,

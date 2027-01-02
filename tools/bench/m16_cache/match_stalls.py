@@ -124,6 +124,18 @@ def programs(intervals, holds, fields, base, table):
     return history
 
 
+def data_reads(intervals, fields, base):
+    """Report every ROMD command touching the fight, even a cut or a carry-in."""
+    rows = []
+    for start, stop, kind, (fad, sectors) in intervals:
+        if not kind.endswith("_data") or start >= fields[-1] or (
+                start < fields[5] and stop <= fields[5]):
+            continue
+        rows.append(dict(start=start, stop=stop, update=bisect_right(fields, start)-1,
+                         kind=kind, sector=fad-base, count=sectors))
+    return rows
+
+
 def drive_report(read, stream, files, table):
     fields, _ = step_records(read("step.tsv"), 4000)
     log = list(stream)
@@ -133,10 +145,13 @@ def drive_report(read, stream, files, table):
     base, = (a for a, _, n in files if n == "OVL.BIN")
     holds = overlap(frames, intervals)
     events = programs(intervals, holds, fields, base, table)
+    romd, = (a for a, _, n in files if n == "ROMD.BIN")
+    reads = data_reads(intervals, fields, romd)
+    require(len(reads) == disk["by_file_type"]["data"], "Data command count mismatch")
     require(len(events) == disk["by_file_type"]["program"], "Program count mismatch")
     return dict(total_fields=fields[-1]-fields[0], commands=disk["commands"],
                 by_file=disk["by_file_type"], repeated_data=disk["repeated_sectors"]["data"],
-                holds=pressure(fields, holds), programs=events)
+                holds=pressure(fields, holds), programs=events, data_reads=reads)
 
 
 def plan(romg, romd, readers):
@@ -149,7 +164,8 @@ def plan(romg, romd, readers):
     return history, trained, stage, keys
 
 
-def check(before, after, logs, files, origin, romg, romd, profile, library, pack, table, *, six=False):
+def check(before, after, logs, files, origin, romg, romd, profile, library, pack, table, *,
+          six=False, working=False):
     before, a = scope(before, origin)
     after, b = scope(after, origin)
     baseline, trial = (effects(r, 4000) for r in (before, after))
@@ -157,7 +173,7 @@ def check(before, after, logs, files, origin, romg, romd, profile, library, pack
     require(sound_mode(trial) == mode, "Different first use of effect 611")
     with logs[1].open(encoding="ascii") as log:
         if six:
-            transfer = delivery(after, log, six=mode)
+            transfer = delivery(after, log, six=mode, layout="working" if working else "base")
         else:
             transfer = delivery(after, log, extended=True, unused=mode == "unused", later=mode == "later")
     history, trained, stage, keys = profile
@@ -170,7 +186,7 @@ def check(before, after, logs, files, origin, romg, romd, profile, library, pack
         observed = b""
     inline = consumed(after("sparse85.tsv"), observed, allow_misses_only=True)
     bank = replay(after, 4000, romd, keys, packed_groups(romd, keys, pack), library,
-                  wide=True, shared=True, verify_front=True)
+                  wide=True, shared=True, verify_front=True, reserve_pages=21 if working else None)
     demand = audit(after, catalog(romg)[0], stage, keys)
     comparison = compare_partner(before, after, recorded, direct=True, origin=origin)
     require(ownership["installed_update"] == comparison["calls"]["first_step"], "Reader activation")
@@ -197,11 +213,15 @@ def main():
     parser.add_argument("--logs", type=Path, nargs=2, required=True)
     parser.add_argument("--six", action="store_true", help="verify the six-effect opening instead")
     parser.add_argument("--batches", action="store_true", help="verify larger fighter sound reads with --six")
+    parser.add_argument("--working", type=Path, nargs=3, metavar=("DIR3948", "DIR23000", "DIR30200"),
+                        help="rebuild the measured six-input bank with --six --batches")
     parser.add_argument("--train", type=Path, nargs=3, required=True,
                         metavar=("DIR35000", "DIR8240", "DIR17100"))
     args = parser.parse_args()
     if args.batches and not args.six:
         parser.error("--batches requires --six")
+    if args.working and not args.batches:
+        parser.error("--working requires --batches")
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"maker/data"))
     from romd_blk import pack
     def reader(path):
@@ -230,9 +250,16 @@ def main():
         trial, _ = scope(reader(args.after), args.origin)
         with args.logs[1].open(encoding="ascii") as drive:
             service = match_batches.check(trial, source, drive)
-    profile = plan(romg, romd, [reader(p) for p in args.train])
+    training = [reader(p) for p in args.train]
+    profile = plan(romg, romd, training)
+    if args.working:
+        from match_working_set import expand
+        old, keys = expand(romg, profile, [reader(p) for p in args.working])
+        require(old == profile[-1] and len(keys) == 1927, "Unexpected working set")
+        profile = (*profile[:-1], keys)
     result = check(reader(args.before), reader(args.after), args.logs, files, args.origin,
-                   romg, romd, profile, args.library.resolve(), pack, table, six=args.six)
+                   romg, romd, profile, args.library.resolve(), pack, table,
+                   six=args.six, working=bool(args.working))
     if args.batches:
         result["batches"] = service
     print(json.dumps(result, indent=2))

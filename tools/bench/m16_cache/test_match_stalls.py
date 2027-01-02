@@ -1,10 +1,19 @@
 import struct
 import unittest
 
-from match_stalls import peak_window, pressure, programs, program_window, sound_mode, starts
+from match_stalls import data_reads, peak_window, pressure, programs, program_window, sound_mode, starts
 
 
 class MatchTest(unittest.TestCase):
+    def test_data_window(self):
+        fields = [10, 12, 14, 16, 18, 20, 24, 30]
+        commands = [(12, 20, "first_data", (100, 4)), (18, 21, "cut_data", (104, 3)),
+                    (21, 23, "first_music", (90, 1)), (24, 24, "repeat_data", (100, 4)),
+                    (30, 34, "first_data", (120, 2))]
+        rows = data_reads(commands, fields, 100)
+        self.assertEqual([(r["update"], r["sector"]) for r in rows], [(4, 4), (6, 0)])
+
+
     def test_crossing_setup_peak(self):
         def frame(f, sample, worst, shown, gap):
             return struct.pack("<18I", f, 0, 0, sample, 0, 0, worst, 0, shown, gap, *([0]*8))
