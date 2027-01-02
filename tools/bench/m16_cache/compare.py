@@ -122,8 +122,10 @@ def changes(before, after, kind):
     return dict(hits_gained=gained, hits_lost=lost, window_shifts=shifted, first_change=first)
 
 
-def voices(data, begin, end):
+def voices(data, begin, end, starts=None):
     queued = {}
+    occurrences = {}
+    identifiers = {}
     for line in data.splitlines():
         parts = line.split()
         require(parts and parts[0] in (b"C", b"Q", b"K"), "Invalid sound record")
@@ -132,11 +134,16 @@ def voices(data, begin, end):
         clip, due, born, now = map(int, parts[4:8])
         key = (clip, due, born)
         if parts[0] == b"Q":
-            queued.setdefault(key, None)
+            if key not in queued:
+                queued[key] = None
+                occurrences[clip] = occurrences.get(clip, 0) + 1
+                identifiers[key] = (clip, occurrences[clip])
         else:
             require(key in queued and queued[key] is None and now >= due,
                     "Unpaired sound start")
             queued[key] = now - due
+            if starts is not None:
+                starts.append(identifiers[key])
     require(queued, "No sound requests")
     late = [delay for delay in queued.values() if delay is not None and delay > 1]
     return list(queued), {
@@ -147,7 +154,7 @@ def voices(data, begin, end):
     }
 
 
-def measure(read, last):
+def measure(read, last, starts=None):
     fields, rows = steps(read("step.tsv"), last)
     begin, end = fields[5], fields[4000]
     gaps = picture_gaps(read("visible.bin"), begin, end)
@@ -156,7 +163,7 @@ def measure(read, last):
     programs = program_requests(read("keep.tsv"), begin, end)
     misses, repeats, rereads = miss_counts(order)
     program_misses, program_repeats, program_rereads = miss_counts(programs)
-    sounds, audio = voices(read("voices.tsv"), begin, end)
+    sounds, audio = voices(read("voices.tsv"), begin, end, starts)
     metrics = {
         "elapsed_fields": end - begin,
         "fields_after_step_600": end - fields[600],
@@ -177,8 +184,9 @@ def measure(read, last):
 
 
 def compare(before, after, last=4000):
-    a, loads_a, programs_a, audio_a, baseline = measure(before, last)
-    b, loads_b, programs_b, audio_b, trial = measure(after, last)
+    starts_a, starts_b = [], []
+    a, loads_a, programs_a, audio_a, baseline = measure(before, last, starts_a)
+    b, loads_b, programs_b, audio_b, trial = measure(after, last, starts_b)
     for step, (x, y) in enumerate(zip(a, b)):
         for i in GAME:
             require(x[i] == y[i], f"Different {STEP[i]} at step {step}")
@@ -187,6 +195,9 @@ def compare(before, after, last=4000):
         "data_changes": changes(loads_a, loads_b, "data"),
         "program_changes": changes(programs_a, programs_b, "program"),
         "same_clip_order": [x[0] for x in audio_a] == [x[0] for x in audio_b],
+        "same_start_order": starts_a == starts_b,
+        "different_start_positions": (sum(x != y for x, y in zip(starts_a, starts_b))
+                                      if set(starts_a) == set(starts_b) else None),
         "same_sound_schedule": audio_a == audio_b,
         "whole_ram_hash_differences": sum(x[15] != y[15] for x, y in zip(a, b)),
         "baseline": baseline,

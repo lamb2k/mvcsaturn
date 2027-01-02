@@ -53,7 +53,9 @@ Use `python -B tools/bench/m16_cache/compare.py BASELINE TRIAL` with two unpacke
 
 Each directory supplies `step.tsv`, `visible.bin`, `ranks.bin`, `keep.tsv` and `voices.tsv`. The reader expects steps 0 through 4000. For two extended runs, supply `--last 4100`. It verifies all steps and the complete ordered data and program requests, including any extension. A change in pad input, combat columns or fighter hashes stops the comparison.
 
-Elapsed time covers steps 5 to 4000 in refreshes. The second time window starts at step 600. The tool counts closed intervals of at least 30 refreshes between changes of the displayed picture. Cache misses and sound events use the first window, excluding its end. Late sounds started more than one tick after their due time. The output reports clip order and full sound schedule separately. Whole-memory hashes can differ even when the fighter hashes match. A successful comparison does not certify identical graphics or audio.
+Elapsed time covers steps 5 to 4000 in refreshes. The second time window starts at step 600. The tool counts closed intervals of at least 30 refreshes between changes of the displayed picture. Cache misses and sound events use the first window, excluding its end. Whole-memory hashes can differ even when the fighter hashes match. A successful comparison does not certify identical graphics or audio.
+
+Late sounds started more than one tick after their due time. `same_clip_order` compares the order of requests and `same_sound_schedule` includes their original timing. `same_start_order` compares recorded playback starts by clip and occurrence, counting each queued request once even if retried. `different_start_positions` counts mismatched positions in that sequence. It is null if the sets of started requests differ. A delayed clip can shift several positions.
 
 For each cache, `misses_after_request` counts misses on a key requested before, including earlier hits. The subset `misses_after_miss` counts keys that already missed at least once. Both include warm-up in the history. A data key is the exact starting sector, offset and length. A program key is the section number. Overlapping ranges can have different keys. These are cache outcomes, not counts of physical disc commands.
 
@@ -82,6 +84,15 @@ By default the search looks up to 120 updates ahead from the preceding packed re
 * Removing a refresh can still cause an earlier eviction. Check the maker's encoded size and rounded final allocation, then replay the whole fight on both drive models. The search cannot predict whether the data will survive or whether a saved read will move a delay elsewhere.
 
 Run `python -B tools/bench/m16_cache/test_lookahead.py` for the synthetic checks.
+
+For a reproducible experiment, use the original Trial 4 program and change only the line starting with 816 in a test copy of `maker/data/lists/romd_blocks.txt`. Leave every other line and the program map unchanged. Each row below is a separate run. The last column gives the end of the rounded cache copy in bytes from the start of the 8,192-byte block.
+
+| Trial | Sector list in disc order | End |
+| --- | --- | ---: |
+| Six early sectors | `816 2062 1365 1393 1071 2583 870 2640` | 8,176 |
+| Five early sectors | `816 2062 1393 1071 2583 870 2640` | 7,100 |
+
+Check both reads of the block in the B recording. Compare the original, six and five separately through step 4,000. Inspect the first requests after step 620, including those for 1066 and 2119. Skipping a subsequent read can remove the only early copy of another sector. Check sound starts around steps 728 to 756 even if every requested clip played.
 
 ## Which displaced sectors were requested again?
 

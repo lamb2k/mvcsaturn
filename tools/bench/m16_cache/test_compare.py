@@ -23,6 +23,20 @@ def capture(hit=0):
 
 
 class Comparison(unittest.TestCase):
+    def test_queue_and_start_order(self):
+        a, b = capture(), capture()
+        queued = b"Q 50 1 0 14 0 0 0\nQ 51 1 0 14 0 0 1\nQ 52 2 0 14 1 1 2\n"
+        first, second = b"K 53 1 0 14 0 0 3\n", b"K 53 2 0 14 1 1 3\n"
+        a["voices.tsv"] = queued + first + second
+        b["voices.tsv"] = queued + second + first
+        result = compare.compare(a.__getitem__, b.__getitem__)
+        self.assertTrue(result["same_clip_order"])
+        self.assertTrue(result["same_sound_schedule"])
+        self.assertFalse(result["same_start_order"])
+        self.assertEqual(result["different_start_positions"], 2)
+        b["voices.tsv"] = queued + second
+        self.assertIsNone(compare.compare(a.__getitem__, b.__getitem__)["different_start_positions"])
+
     def test_metrics(self):
         result = compare.compare(capture().__getitem__, capture(1).__getitem__)
         base, trial = result["baseline"], result["trial"]
