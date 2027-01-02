@@ -182,6 +182,26 @@ In training the checks for clips 18 and 611 arrived in reverse order. Clip 611 b
 
 To check portability, run inventory with just the common table and one nonempty fighter table before each stage. Across the 22 possible single fighter entries the maximum removable whole-run counts for stages 0 through 9 were 1, 193, 0, 320, 561, 7, 568, 153, 3 and 814. At stage 9 all 814 pieces matched entry 34. This is a byte comparison only. It does not establish that both tables fit, that those fighters appear on the stage, or that the earlier mapping is still live. Preserve an ordinary stage table for unverified combinations and for selection.
 
+### Waiting sounds in the third slot
+
+Recheck the faster stage 3 model above. The master scans eight request slots from the start to find the first hole. The slave also starts at the front unless it can resume a partial read. During an outstanding read or a run of higher priority work the lower slots can become vacant and fill again. A sound in a higher slot may wait through several arrivals.
+
+Use `python effect_wait.py DIR 279 1 --last 4100` at origin 17100 and `python effect_wait.py DIR 611 2` at 35000. This joins voice checks and starts to phase.tsv snapshots at request (0x060a5a78) and step_demand (0x0028e844). Each queue snapshot is for a clip, which may serve several voices. A lower slot at service entry does not by itself prove that clip was read. Check drive and loader records too.
+
+* At 17100 the slave saw 279 in slot 2 behind 219 and 178, then 178 alone. By the end of field 10919 both lower slots were free. Two music reads and a burst of game and program reads followed. When the slave resumed sound demand at 11040 it saw 612 and 172 ahead of 279. Both were newer. Their reads started at 11040 and 11059. The master cancelled 279 at 11073.
+* At 35000 the second 611 sat in slot 2 behind 372. When the next service began, 553 had taken slot 0. Cancellation of 611 came in that same field, 14642, at age 31. An earlier cached copy of 611 at sound RAM address 316270 had lost its slot at 13301. A later allocation for 520 at 14231 overlapped that old range, before the new request at 14611. More directory slots alone could not recover that copy with the same placement sequence.
+
+Append `effect_queue_probe.inc` after the mapping probes and set QUEUE70=on in the private recorder. At 0x060a5b06, after the master chooses a vacancy, the host changes the index only when a request occupies slot 2 or higher, a hole would jump ahead of it and a slot after the last request is free. Check `python effect_queue.py DIR/queue70.tsv --deep-only`. This is a host intervention with zero guest instruction cost. No sound assets, deadlines, cartridge timings, or music thresholds change. Compare with the same fight-only preload, then with public Trial 4.
+
+**Reject this queue change.** The game, program request order and initial RAM matched. Checks of the pre-intervention phase, music service, voice, loader and drive logs matched the preload-only run through the field before the first changed insertion. This does not establish identical presentation. The in-game performance counters continued to run.
+
+| Slow model | Changed insertions | Elapsed | Fields in long gaps | Longest | Missing starts | Total late ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 17100 | 5 of 51 | 7785 → 7788 | 2122 → 2010 | 137 → 137 | 4 → 7 | 951 → 969 |
+| 35000 | 1 of 61 | 8973 → 8987 | 3496 → 3550 | 132 → 132 | 2 → 2 | 919 → 927 |
+
+At 17100 the first change at field 11016 put 612 after 279. The read for 279 began at 11040 and the sound started 81 ticks late at 11053. Four more requests for 612 failed to start, born at steps 2320, 2325, 2326 and 2327. At 35000, 553 went behind 611 at field 14634. The read for 611 began at 14642 and finished at 14653, after cancellation. The delay for 553 doubled from 14 to 28 ticks. At 8240 neither the slow nor fast runs changed any index (38 and 36 insertions). The original trace files matched byte for byte. Keep the ordinary queue in the next test.
+
 ## Preloading the common sectors
 
 Three of the 21 commands above read program groups 43, 58 and 95. The other 18 transferred 138 KiB in total per recording and overlapped 856 refreshes across all four recordings. They comprised one raw sector (1107) and 17 packed blocks. Pair the relative sector numbers with the first requested keys in `holds.py` for packed blocks.

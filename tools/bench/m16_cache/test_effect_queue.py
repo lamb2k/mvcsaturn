@@ -12,6 +12,8 @@ class QueueTest(TestCase):
                 if queue[i] != EMPTY:
                     continue
                 dest = append_index(queue, i)
+                deep = append_index(queue, i, deep_only=True)
+                self.assertEqual(deep, dest if mask & 0xfc else i)
                 self.assertEqual(queue[dest], EMPTY)
                 if queue[-1] != EMPTY or not any(v != EMPTY for v in queue[i+1:]):
                     self.assertEqual(dest, i)
@@ -33,6 +35,17 @@ class QueueTest(TestCase):
     def test_no_tail(self):
         row = b"14 4 8 2 1 2 65535 65535 65535 65535 65535 9 2"
         self.assertEqual(audit(row, True)["blocked"], 1)
+
+    def test_deep_only(self):
+        early = b"15 4 8 0 65535 2 65535 65535 65535 65535 65535 65535 0"
+        late = b"16 5 9 0 65535 65535 3 65535 65535 65535 65535 65535 3"
+        report = audit(early + b"\n" + late, True, deep_only=True)
+        self.assertEqual(report["blocked"], 0)
+        self.assertEqual([r["clip"] for r in report["changes"]], [9])
+        with self.assertRaises(ValueError):
+            audit(early, True)
+        with self.assertRaises(ValueError):
+            audit(late[:-1] + b"0", True, deep_only=True)
 
     def test_reject_invalid(self):
         with self.assertRaises(ValueError):
