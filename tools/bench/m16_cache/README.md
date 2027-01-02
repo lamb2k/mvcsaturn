@@ -573,6 +573,57 @@ Pass `--audit-misses` to sparse_front_replay.py with the direct or mixed options
 
 In the frequent placement at 3948, the 67 small misses included one before installation, one crossing stores, 19 missing pieces from the lineup, 13 with missing pieces listed only elsewhere and 19 with at least one piece outside ROMG. **Fourteen** requests already had all their keys in the compressed bank. Of these, 12 came from one non-interrupt four-byte caller. Those 12 answers accumulated 163 fields of waiting. The mixed plan saw 11 such requests and 164 fields. These wait sums can overlap other work and are not predicted savings.
 
+#### Other slow-drive inputs with the same four fighters
+
+Keep the frequent layout unchanged. Use the original three training inputs for selection. Replay two other inputs twice each, once with a passive Trial 4 recorder and once with the direct layout. All four runs use the public image and the 150 ms, 150 sectors/s Ymir model. Use `--origin 23000` or `--origin 30200` with `--direct --verify TRIAL --against CONTROL` in partner_preload.py. The pad column in the control must match the earlier recording for that origin across all 4001 rows. Check the trial against that control. These inputs were outside training but earlier coverage observations were available. These are two more action sequences on one team and stage.
+
+| Metric | 23000 public | 23000 frequent | 30200 public | 30200 frequent |
+| --- | ---: | ---: | ---: | ---: |
+| Game data commands | 108 | 32 | 85 | 24 |
+| Repeated game data sectors | 29 | 1 | 4 | 0 |
+| All drive commands | 281 | 189 | 232 | 159 |
+| Fields from update 5 to 4000 | 6877 | 5652 | 6226 | 5231 |
+| Fields after update 1500 | 4511 | 3787 | 4098 | 3413 |
+| Holds of at least 30 fields | 37 | 19 | 31 | 16 |
+| Fields in long holds | 1884 | 810 | 1408 | 641 |
+| Longest hold | 208 | 79 | 142 | 64 |
+| Picture changes | 1457 | 1422 | 1386 | 1350 |
+| Hitch increments | 629 | 621 | 682 | 658 |
+| First music from update zero | 945 | 922 | 893 | 852 |
+| Late effects | 41 | 40 | 37 | 39 |
+| Total late delay in ticks | 884 | 895 | 849 | 1049 |
+| Missing effect starts | 1 | 1 | 3 | 3 |
+
+Both candidates passed the gameplay, opening RAM, 41 fighter sample, program order and effect order comparisons. Their full step records first changed at update 45. Both registered all 3817 entries with 295 tables. The reader started at updates 291 and 248 respectively. Cold replay reproduced the front cache with 1212 and 741 group expansions. Reservation checks covered 12 and 5 field changes plus 48 and 20 program samples. The same missing effect starts remained on each pair. Tile uploads changed and the fetches without uploads fell from 293 to 221 on both comparisons. A smaller count does not prove fidelity.
+
+**Reject this configuration for release.** The 23000 trial added one stream underrun. Both public runs and the 30200 candidate recorded zero. Run `python music_window.py IMAGE.iso TRIAL DRIVE.dsk` with the expanded output and matching drive trace. On 23000 the audio counter increased at field 9641, update 1711. Both reported stream positions were 475136. This is a status sample, not a measurement of audible silence.
+
+Verified music load completions were 165 fields apart at 9476 and 9641. Five program commands and four effect commands started between the earlier completion and the next music read. Three of the program commands were repeats and two effect reads were cut. No ROMD command started during that interval. The next music transfer ran from 9619 through 9633 and the loader logged completion eight fields later. Program 227 had loaded at update 1652, lost its slot to 157 by update 1676, then required a repeat at update 1699. Investigate the program slot decision and refill completion latency before changing global audio priority. This overlap does not establish a single cause.
+
+#### Test one inline four-byte read
+
+Repeat the frequent layout at input 3948. Change only admission to the compressed reader after activation. At the master dispatch, check for a non-interrupt, even-address four-byte read with return PC 0x060815f4 in the Trial 4 image. Reject addresses past 0x003ffffc. The return site in f_251a6 tests the alignment of the pointer and consumes the value inline. Check the aligned load and the branch to the two-word path at 0x06081746. Leave odd addresses, other functions and the original fallback alone. Verify the program instructions at runtime before admitting the caller.
+
+Use the same byte verification on each success. Record the expected big-endian four-byte value, update, stack and source address at the reader return. Reject another lookup from that caller while its result is pending. At the merge at 0x06081600 check the same stack and update, and require R0 to hold the expected value. Log field, one-based update, source address and stack to inline106.tsv. Add `--inline` to the direct sparse_front_replay.py command to check one consumption record per hit. Use sparse_trial.py on the two frequent runs with `--front --helpers --split` to check their common opening. As before, host dispatch checks do not add SH-2 cycles.
+
+At input 3948 on the same slow-drive model, all 11165 successful calls passed the consumption check, including 291 crossings. Another 138 calls missed. The stage registered all 3817 mappings with the same checksum as the frequent placement. Activation remained at update 331. The opening, gameplay, fighter samples, request order and reservation checks passed. The remaining 55 small misses included two fully covered by the bank and none from the tested inline caller.
+
+| Metric | Frequent | Frequent with inline reader |
+| --- | ---: | ---: |
+| Game data commands | 72 | 58 |
+| Repeated game data sectors | 22 | 5 |
+| All drive commands | 267 | 250 |
+| Fields from update 5 to 4000 | 7173 | 7004 |
+| Fields after update 1500 | 4635 | 4516 |
+| Holds of at least 30 fields | 36 | 26 |
+| Fields in long holds | 1554 | 1231 |
+| Longest hold | 96 | 100 |
+| Picture changes | 1278 | 1304 |
+| Hitch increments | 921 | 945 |
+| Group expansions | 1967 | 2204 |
+
+The worst hold moved to updates 2883 through 2896. Both runs started music after 1042 fields with zero recorded underruns and missed the first starts of effects 422 and 611. Late effects went from 51 to 50 and total delay from 1160 to 1097 ticks. Both logged 221 fetches without uploads, but the uploaded keys differed. The worst hold and hitch count increased despite the drop in total time in long holds. This separate experiment has no result on input 23000. It cannot clear the earlier audio regression. The model still supplies the extra bank without charging disc time. No physical console or visual acceptance check was performed.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
