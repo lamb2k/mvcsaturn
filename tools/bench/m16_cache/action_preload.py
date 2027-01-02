@@ -23,12 +23,13 @@ def block_sum(data):
 FRAGMENTS = (0, 5*SECTOR, 10*SECTOR, 17*SECTOR)
 
 
-def restore(blob, index):
+def restore(blob, index, *, blocks=None):
     """Recover a whole original block, including the exact original header."""
-    require(len(blob) == FRAGMENTS[-1] and 0 <= index < len(BLOCKS), "Bad action package")
+    blocks = BLOCKS if blocks is None else blocks
+    require(len(blob) == FRAGMENTS[-1] and 0 <= index < len(blocks) <= 7, "Bad action package")
     start = 128*(index+1)
     sector, count = struct.unpack_from(">HH", blob, start)
-    require(sector == BLOCKS[index] and 1 <= count <= 8, "Bad block directory")
+    require(sector == blocks[index] and 1 <= count <= 8, "Bad block directory")
     first = 8+4*count
     result = bytearray(8192)
     result[:first] = blob[start+4:start+4+first]
@@ -47,12 +48,29 @@ def restore(blob, index):
     return bytes(result)
 
 
-def compact(romd):
-    """Pack the same seven blocks without duplicating identical stored sectors."""
+def placement(lengths):
+    """Use one placement rule for sizing and serialization."""
+    cursors = [1024, *FRAGMENTS[1:-1]]
+    location = {}
+    for tag in sorted(lengths, key=lambda t: (-lengths[t], t)):
+        slot = next((j for j, p in enumerate(cursors) if p+lengths[tag] <= FRAGMENTS[j+1]), None)
+        if slot is None:
+            return None
+        location[tag] = cursors[slot]
+        cursors[slot] += lengths[tag]
+    return location, [end-p for end, p in zip(FRAGMENTS[1:], cursors)]
+
+
+def compact(romd, *, blocks=None):
+    """Pack up to seven blocks without duplicating identical stored sectors."""
+    blocks = BLOCKS if blocks is None else blocks
+    require(1 <= len(blocks) <= 7 and len(set(blocks)) == len(blocks)
+            and all(0 <= k <= 65535 and k % 4 == 0 for k in blocks),
+            "Invalid block selection")
     blob = bytearray(FRAGMENTS[-1])
     pieces = {}
     records = []
-    for i, sector in enumerate(BLOCKS):
+    for i, sector in enumerate(blocks):
         block = romd[sector*SECTOR:sector*SECTOR+8192]
         require(len(block) == 8192, "Short source block")
         checksum, n, reserved = struct.unpack_from(">IHH", block)
@@ -70,24 +88,20 @@ def compact(romd):
             require(old.rstrip(b"\0") == chunk.rstrip(b"\0"), "Inconsistent stored sector")
             pieces[tag] = min(old, chunk, key=len)
             records.append((start+48+4*j, tag))
-    cursors = [1024, *FRAGMENTS[1:-1]]
-    location = {}
-    for tag in sorted(pieces, key=lambda t: (-len(pieces[t]), t)):
+    plan = placement({tag: len(chunk) for tag, chunk in pieces.items()})
+    require(plan is not None, "Preload too large")
+    location, spare = plan
+    for tag, pos in location.items():
         data = pieces[tag]
-        slot = next((j for j, p in enumerate(cursors) if p+len(data) <= FRAGMENTS[j+1]), None)
-        require(slot is not None, "Preload too large")
-        pos = cursors[slot]
         blob[pos:pos+len(data)] = data
-        location[tag] = pos
-        cursors[slot] += len(data)
     for pos, tag in records:
         struct.pack_into(">HH", blob, pos, location[tag], len(pieces[tag]))
-    for i, sector in enumerate(BLOCKS):
-        require(restore(blob, i) == romd[sector*SECTOR:sector*SECTOR+8192],
+    for i, sector in enumerate(blocks):
+        require(restore(blob, i, blocks=blocks) == romd[sector*SECTOR:sector*SECTOR+8192],
                 "Reconstruction failed")
     return bytes(blob), dict(occurrences=len(records), distinct=len(pieces),
                              data_bytes=sum(map(len, pieces.values())),
-                             spare=[end-p for end, p in zip(FRAGMENTS[1:], cursors)])
+                             spare=spare)
 
 
 def layout(stage, *, blocks=False):

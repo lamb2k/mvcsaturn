@@ -608,6 +608,27 @@ After the same 207 then 14 trigger, the guest can reconstruct a requested block 
 
 Run `python action_stage.py IMAGE.iso COPY.bin TRIAL TRIAL.dsk --origin 39600` to check the setup transfers, program history, slot lifetime, cache misses and reconstructed answers. COPY.bin is the extracted reconstruction code for that stage. Use 3948 or 8240 for a 4000-update recording. Add `--control PASSIVE PASSIVE.dsk` to compare with a recording that loaded the same package without using it. Add `--lifetime` for reuse beyond eight updates. The paired check still requires the same initial field, setup transfer history, opening RAM, gameplay, sampled fighter state, program calls, data demands and effect order. An individual audit alone does not qualify a timing comparison.
 
+#### Which blocks are safe bets for a matchup?
+
+Run `python match_blocks.py IMAGE.iso A B C D E F` with the passive stage 3 recordings for team 18/36/38/40 at origins 35000, 8240, 3948, 17100, 23000 and 30200. The first 4001 controller samples must be distinct between recordings. Each row leaves out one recording, chooses up to seven complete blocks using the other five, then counts opportunities in the omitted recording. The 17-sector limit includes the directory and 640 bytes for code. Reconstruct each selected block byte for byte. The probe supports up to eight entries per block.
+
+Count complete packed misses from update 5 through the start of 4000. Withdraw the entire package at the first observed slot conflict. That happened at 1699 and 2622 in the last two recordings. Allow a copy on **any** matching read while resident, including before the move. For each cell the first number is eligible reads and the second is completions during closed holds of at least 30 fields. The fixed move list came from prior analysis of these inputs. Only the other two columns use leave-one-out selection.
+
+* Common requires demand in every training history. Maximize the lowest eligible count, then the total, then prefer fewer blocks.
+* With `--holds`, require demand in at least four of five training histories and use the same ranking on completions during long holds.
+
+| Input | Packed reads | Fixed move list | Common | Target holds |
+| --- | ---: | ---: | ---: | ---: |
+| 35000 | 170 | 21 / 18 | 8 / 3 | 11 / 7 |
+| 8240 | 111 | 13 / 10 | 11 / 4 | 10 / 7 |
+| 3948 | 149 | 14 / 12 | 6 / 4 | 7 / 5 |
+| 17100 | 106 | 6 / 5 | 10 / 5 | 7 / 4 |
+| 23000 | 84 | 0 / 0 | 7 / 4 | 6 / 4 |
+| 30200 | 68 | 0 / 0 | 6 / 6 | 3 / 3 |
+| Total | 688 | 54 / 45 | 48 / 26 | 44 / 30 |
+
+The opening RAM and loader history through the original setup read were identical across these six recordings. They offer no signal for choosing between the two zero-use cases and the 21-use case at that point. The common lists covered every input but reached fewer completions during long holds. Reweighting for holds only partly recovered that loss. Completion during a hold does not establish that the read caused the hold. These are host counts on unchanged histories, with no timing prediction or physical test.
+
 #### Keeping programs from the first read of a move
 
 Run `python burst_retention.py IMAGE.iso CONTROL TRIAL --logs CONTROL.dsk TRIAL.dsk --groups 33 40` or supply only the tested group. Both recordings need 4101 step rows through update 4100. The control repeats the stage 0 passive run with partner 2 at input 39600. Its steps, fighter samples and visible serial stream reproduce the earlier recording through its cutoff. Use `--focus 845` or `--focus 1059` to examine earlier stalls.
