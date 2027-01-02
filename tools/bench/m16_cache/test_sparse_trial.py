@@ -1,10 +1,26 @@
 import struct
 import unittest
 
-from sparse_trial import FILL, LONG, PIECE, consumers, counters, eligible, front_stats, music_start, returns
+from sparse_trial import (FILL, LONG, PIECE, cadence, consumers, counters, eligible,
+                          front_stats, music_start, returns, underruns)
 
 
 class ReaderTrialTest(unittest.TestCase):
+    def test_music_counter(self):
+        data = b"field s6\n10 1\n11 1\n12 2\n13 3\n"
+        self.assertEqual(underruns(data, 10, 12), 1)
+        for bad in (data.replace(b"11 1", b"11 0"), data.replace(b"11 1", b"10 1"),
+                    data.replace(b"12 2\n", b"")):
+            with self.assertRaises(ValueError):
+                underruns(bad, 10, 12)
+
+    def test_closed_intervals(self):
+        changes = [2, 4, 7, 11, 17, 27, 57]
+        self.assertEqual(list(cadence(changes, 2).values()), [1]*6)
+        self.assertEqual(list(cadence(changes, 5).values()), [0, 0, 1, 1, 1, 1])
+        with self.assertRaises(ValueError):
+            cadence([3, 3], 1)
+
     def test_direct_return(self):
         for reg in range(16):
             self.assertTrue(eligible(1, 0, 0x6000 + 256*reg))

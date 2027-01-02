@@ -1,0 +1,87 @@
+"""Replay a recorded split-reader dispatch stream with a counted native reader."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import sys
+
+from compare import require
+from drive_overlap import directory
+from granule_budget import packed_groups
+from granule_profile import checked_tables
+from sparse_replay import Reader, bank, check, select, trace
+from sparse_trial import front_stats, returns
+
+
+def replay(read, last, data, chosen, blocks, library, wide=False, verify_front=False):
+    raw = read("sparse85.tsv")
+    calls = returns(raw, last, helpers=True, split=read("split88.tsv"))
+    original = front_stats(read("full86.tsv"), calls, last)
+    mode = "main" if wide else "tail"
+    pages, _ = bank(blocks, mode)
+    reader = Reader(library, pages)
+    for k in range(65536):
+        check(reader, data, chosen, k*64, 64, 0)
+    if wide:
+        require(reader.get(min(chosen)*64, 1, 1) is None, "IRQ admitted")
+    # Start the timed sequence cold after the exhaustive byte check.
+    pages, used = bank(blocks, mode)
+    reader = Reader(library, pages)
+    tags = [None]*(32 if wide else 8)
+    stats = Counter()
+    expansions = {}
+    for line in raw.splitlines()[1:]:
+        fields = line.split()
+        step = int(fields[1])
+        if step > 4000:
+            break
+        addr, size = map(int, fields[4:6])
+        key, offset = divmod(addr, 64)
+        slot = key % len(tags)
+        split = offset+size > 64
+        if split:
+            hit = check(reader, data, chosen, addr, size, 0)
+            stats["split_hits" if hit else "split_misses"] += 1
+        elif tags[slot] == key:
+            hit = True
+            stats["direct"] += 1
+        else:
+            hit = check(reader, data, chosen, key*64, 64, 0)
+            if hit:
+                tags[slot] = key
+            stats["fills" if hit else "misses"] += 1
+        require(hit == (fields[2] == b"hit"), "Recorded result disagrees")
+        expansions[step] = int.from_bytes(pages[0][12:16], "big")
+    require(max(expansions.values()) > 0, "Use a counted reader with compressed data")
+    if verify_front:
+        require(all(stats[k] == n for k, n in original.items()), "Different front-cache behavior")
+    return dict(packed=used, payload_pages=len(pages)-2, slots=len(tags),
+                counts=dict(stats), expansions=max(expansions.values()),
+                expansions_before_1500=max((v for k, v in expansions.items() if k <= 1500), default=0))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image", type=Path)
+    parser.add_argument("trial", type=Path)
+    parser.add_argument("library", type=Path)
+    parser.add_argument("--train", nargs=2, action="append", required=True, metavar=("DIR", "LAST"))
+    parser.add_argument("--last", type=int, default=4000)
+    parser.add_argument("--wide", action="store_true")
+    parser.add_argument("--verify-front", action="store_true")
+    args = parser.parse_args()
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "maker" / "data"))
+    from romd_blk import pack
+    with args.image.open("rb") as iso:
+        files = directory(iso)
+        def get(name):
+            (a, b), = [(a, b) for a, b, n in files if n == name]
+            iso.seek((a-150)*2048)
+            return iso.read((b-a)*2048)
+        data, tables = get("ROMD.BIN"), checked_tables(get("ROMG.BIN"), (991, 194, 458, 880))
+    training = [trace(lambda f: (Path(p)/f).read_bytes(), int(n)) for p, n in args.train]
+    chosen = select(tables, training)
+    result = replay(lambda f: (args.trial/f).read_bytes(), args.last, data, chosen,
+                    packed_groups(data, chosen, pack), args.library.resolve(),
+                    args.wide, args.verify_front)
+    print(json.dumps(result, indent=2))

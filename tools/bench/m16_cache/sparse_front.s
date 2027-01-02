@@ -29,7 +29,11 @@ entry:
     shlr2 r1
     extu.w r1,r1
     mov r1,r0
+    .ifdef WIDE
+    and #31,r0
+    .else
     and #7,r0
+    .endif
     shll2 r0
     mov.l tags,r2
     mov.l @(r0,r2),r3
@@ -71,7 +75,11 @@ copy:
     shlr2 r1
     extu.w r1,r1
     mov r1,r0
+    .ifdef WIDE
+    and #31,r0
+    .else
     and #7,r0
+    .endif
     shll2 r0
     add #1,r1
     mov.l tags,r2
@@ -117,13 +125,23 @@ aftersplit:
 addr_mask: .long 0x003fffff
     .endif
     .align 2
+    .ifdef WIDE
+slotmask: .word 1984
+lowbits: .word 2047
+    .else
 slotmask: .word 448
 lowbits: .word 511
+    .endif
 ccr: .long 0xfffffe92
 first: .long entry
 mask: .long 0x003fffc0
+    .ifdef WIDE
+tags: .long 0x02751700
+lines: .long 0x02751800
+    .else
 tags: .long 0x02751680
 lines: .long 0x02751700
+    .endif
 table: .long 0x0273f010
 reader: .long _sparse_read
 original: .long 0x0601716c

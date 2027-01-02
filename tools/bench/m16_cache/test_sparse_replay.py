@@ -8,6 +8,15 @@ from sparse_replay import ENTRY, PREFIX, Reader, bank, select
 
 
 class SparseLayoutTest(unittest.TestCase):
+    def test_main_cache_uses_only_free_tail(self):
+        pages, used = bank([(1, 31, bytes(320))], "main")
+        self.assertEqual((len(pages), used, len(pages[-1])), (3, 740, 3328))
+        pages[-1][0] = 99
+        self.assertEqual(pages[0][768], 99)
+        self.assertFalse(any(pages[0][420:768]))
+        with self.assertRaises(ValueError):
+            bank([(1, 63, bytes(384))], "main")
+
     def test_sorted_directory_and_alignment(self):
         pages, used = bank([(3, 1, bytes(64)), (1, 2, bytes(64)), (2, 1, bytes(64))])
         self.assertEqual(len(pages), 2)
@@ -32,6 +41,27 @@ class SparseLayoutTest(unittest.TestCase):
         self.assertEqual(select(tables, [({12}, [], [(768, 1)], {})]), {12})
         with self.assertRaises(ValueError):
             select([], [({0x5500}, [], [], {})])
+
+
+@unittest.skipUnless(os.environ.get("M16_MAIN_LIB"), "Set M16_MAIN_LIB to the main-only reader")
+class MainCacheTest(unittest.TestCase):
+    def test_all_sets_wrap_and_cross(self):
+        path = Path(os.environ["M16_MAIN_LIB"]).resolve()
+        # Four groups pack in two pages with room for just one smaller group.
+        blocks = [(i, (1<<28)-1, bytes([i])*1792) for i in range(4)]
+        blocks += [(i, 0xff, bytes([i])*512) for i in range(4, 6)]
+        pages, _ = bank(blocks, "main")
+        before = bytes(pages[-3][:768])
+        reader = Reader(path, pages)
+        for i in (0, 1, 2, 3, 3, 2, 1, 0):
+            for j in range(27):
+                self.assertEqual(reader.get(2048*i+64*j+62, 4), bytes([i])*4)
+        self.assertIsNone(reader.get(0, 1, 1))
+        self.assertIsNone(reader.get(1790, 4))
+        self.assertEqual(bytes(pages[-3][:768]), before)
+        self.assertFalse(any(pages[-1][3272:]))
+        old, _ = bank([(1, 1, bytes(64))], "tail")
+        self.assertIsNone(Reader(path, old).get(2048, 1))
 
 
 @unittest.skipUnless(os.environ.get("M16_SPARSE_LIB"), "Set M16_SPARSE_LIB to the host reader")

@@ -3,6 +3,8 @@
  * Only call on a prevalidated, pinned bank. Reset both tags and zero the
  * cache when replacing it. Version 2 uses another page, version 3 uses
  * a separate 1792-byte region at the same pointer index.
+ * M16_SPARSE_MAIN builds a version 4 reader only. The last payload page
+ * has at least 3328 unused bytes, reserved for the main task. No IRQ calls.
  * One caller per context, no recursion. A successful pointer expires on the
  * next successful read in that context. Never publish it as a full fill slot.
  */
@@ -98,7 +100,8 @@ static const byte *lookup(byte *const *pages, unsigned key, unsigned context)
     return data + (population(mask & (bit-1)) << 6);
 }
 
-/* Four or eight sets per context. The main task has four ways, IRQ has two.
+/* Four or eight sets per context. Versions 2 and 3 give the main task
+ * four ways and the IRQ two. Version 4 gives the main task six ways.
  * Only complete, individually indexed 64-byte units get a slot. */
 static const byte *cached(byte *const *pages, unsigned k, unsigned context)
 {
@@ -109,10 +112,17 @@ static const byte *cached(byte *const *pages, unsigned k, unsigned context)
     count = get16(pages[0]+6);
     if (!count || count > 30) return 0;
     cache = pages[count+1];
+#ifdef M16_SPARSE_MAIN
+    sets = 8;
+    ways = 6;
+    set = (k ^ (k >> 5) ^ (k >> 10)) & (sets-1);
+    base = set*ways;
+#else
     sets = pages[0][3] == 3 ? 4 : 8;
     set = (k ^ (k >> 5) ^ (k >> 10)) & (sets-1);
     ways = context ? 2 : 4;
     base = context*4*sets + set*ways;
+#endif
     tags = cache + 384*sets + 4*base;
     for (i = 0; i < ways; ++i) {
         if (tags[4*i+2] && get16(tags+4*i) == k)
@@ -121,8 +131,14 @@ static const byte *cached(byte *const *pages, unsigned k, unsigned context)
     data = lookup(pages, k, context);
     if (!data) return 0;
     hand = cache + 408*sets + sets*context + set;
+#ifdef M16_SPARSE_MAIN
+    way = *hand;
+    if (way >= ways) return 0;
+    *hand = way+1 == ways ? 0 : (byte)(way+1);
+#else
     way = *hand & (ways-1);
     *hand = (byte)(way+1);
+#endif
     dst = cache + ((base+way) << 6);
     for (i = 0; i < 64; ++i) dst[i] = data[i];
     tags[4*way] = (byte)(k >> 8);
@@ -137,7 +153,12 @@ const byte *sparse_read(byte *const *pages, unsigned address, unsigned n, unsign
     const byte *p;
     unsigned offset = address & 63, k = address >> 6, i, first = 64-offset;
     if (!n || n > 64 || address > 0x400000u-n || context > 1 ||
-        get16(head) != 0x5347 || get16(head+2) < 1 || get16(head+2) > 3 ||
+        get16(head) != 0x5347 ||
+#ifdef M16_SPARSE_MAIN
+        context != 0 || get16(head+2) != 4 ||
+#else
+        get16(head+2) < 1 || get16(head+2) > 3 ||
+#endif
         k == 0x5500 || (n > first && k+1 == 0x5500)) return 0;
     p = cached(pages, k, context);
     if (!p) return 0;

@@ -197,6 +197,52 @@ With split reads there were no remaining small misses with both halves covered a
 
 **Keep all variants experimental.** Game state, opening RAM, 41 fighter RAM samples, program request order and missed tile fetch counts by key matched the control. Upload sets differed. All lacked the same first starts of effects 422 and 611. No run establishes visual or audio equivalence, report-screen behavior or physical Saturn performance. The helper trial was fastest overall but increased hitches and late starts. The split trial cut long-hold time by 45.6% yet used 7.2% more fields after update 1500 than the control. Before testing more inputs, hold the installation point fixed and measure repeated lookup costs separately from avoided drive reads.
 
+### Matching the start and measuring short hitches
+
+Repeat the split test with the extra offset-62 helper admitted only **after** installation. This keeps the original helper eligibility rule for the first call. Compare the complete step rows through update 279 and the first two sparse85.tsv records against the helper run. Both entered at field 7639, one-based step 280, with the same stack and first request. Moving the installation from update 160 to 279 changed elapsed fields from 9063 to 9067, with 82 data reads on both. The later slowdown persisted.
+
+The live meter in `maker/link12/src/speed/tele/meter.h` counts gaps of at least three fields when a new picture is sampled. The long-hold threshold in compare.py is 30. The cadence counts below use adjacent changes within the visible recording. They need not match the meter exactly because sampling and interval boundaries differ.
+
+#### Reuse space at the end of the last payload page
+
+Keep the same 1682 training keys and the same 19 reserved pages. This profile ends at byte offset 744 in the last payload page. Mode `main` in sparse_replay.bank requires all payloads on that page to end by offset 768. When that check fails, the layout does not fit. Set header version 4 and point table entry 18 at page 16 plus 768, with pages numbered from zero. Zero those 3328 spare bytes on installation. The six-way decoded cache uses 3072 bytes for 48 units, 192 for tags and 8 for replacement indices. Use page 17 for scratch. The code page holds the 1460-byte module, 32 tags at offset 1792 and 32 direct slots at 2048. Recheck all addresses and code length on every build. The version 4 reader rejects interrupt contexts. Interrupts still use the original game path.
+
+Compile sparse_read.c with `-DM16_SPARSE_MAIN` for this version and assemble sparse_front.s with both `--defsym CROSS=1` and `--defsym WIDE=1`. Keep the delayed eligibility rule above. Verify every direct return at code offset 2048 plus the low 11 bits of the address. Split returns still use the separate buffer. The earlier version uses the same 19 pages but 8 direct and 16 main-task decoded slots.
+
+Build counted host libraries for both variants with M16_SPARSE_COUNT, adding M16_SPARSE_MAIN only for the second. Set M16_SPARSE_LIB and M16_MAIN_LIB respectively for the test suite. Run `python sparse_front_replay.py IMAGE.iso TRIAL LIBRARY --train DIR1 4000 --train DIR2 4000 --train DIR3 4100 --verify-front` with the original three training histories. Add `--wide` for the main-only library. Supply sparse85.tsv, full86.tsv and split88.tsv in TRIAL. Use `--verify-front` only for the matching variant. Replay tests all 65536 keys then starts cold and checks the recorded hit or miss at each call. It does not model CPU time.
+
+Replaying the fixed-start split stream on the two libraries reduced whole-unit fills from 39542 to 15000 and group expansions from 11124 to 3135. The original had 970 expansions before update 1500, the wider cache 288. The unchanged request stream includes 3553 split hits and 2782 split misses.
+
+#### Matched slow 3948 results
+
+| Metric | Trial 4 | Helpers | Split at 279 | Wider cache at 279 |
+| --- | ---: | ---: | ---: | ---: |
+| Game data reads | 193 | 119 | 82 | 82 |
+| Total drive commands | 416 | 332 | 302 | 283 |
+| Fields from update 5 | 9287 | 8513 | 9067 | 7679 |
+| Fields after update 1500 | 5896 | 5620 | 6331 | 5036 |
+| Picture changes after 1500 | 995 | 1004 | 1062 | 979 |
+| Gaps of 1 or 2 fields | 426 | 349 | 253 | 329 |
+| Gaps of 3 fields | 345 | 349 | 334 | 376 |
+| Gaps of 4 or 5 fields | 334 | 374 | 391 | 374 |
+| Gaps of 6 to 9 fields | 83 | 142 | 294 | 127 |
+| Gaps of 10 to 29 fields | 109 | 103 | 117 | 84 |
+| Gaps of 30 or more fields | 67 | 50 | 39 | 42 |
+| Fields in long holds | 3350 | 2184 | 1824 | 1884 |
+| Worst closed gap | 172 | 133 | 119 | 151 |
+| Live meter hitch increments | 943 | 1021 | 1161 | 993 |
+| First music key-on from update zero | 1071 | 1077 | 1059 | 1048 |
+| Late effects | 47 | 51 | 50 | 49 |
+| Total late ticks | 857 | 988 | 1146 | 1127 |
+
+The two split recordings agreed on 369764 dispatched calls through one-based step 4000, including step, hit or miss, interrupt state, address and width. The wider run reproduced the predicted 15000 fills, 348246 direct hits and 183 whole-unit misses. Its replay counted 3135 expansions. The SH-2 timing includes the reader and fallback, with the same free host installation and caller filtering as before. Wider code also specializes the reader for the main task, so this comparison cannot isolate associativity alone.
+
+The wider run used 82 data, 95 music, 64 effect, 33 program and 9 graphics commands. A shorter fight segment also changes the duration of streaming music. It recorded 1333 picture changes versus 1365 on Trial 4. The game columns, 41 sampled fighter RAM regions, program request order, 305 effect requests and missed tile counts by key matched. Upload sets differed. The four recordings in the table had zero measured music underruns. In all four, every late effect had its first check on time with its sample unavailable.
+
+**Reject the wider version for integration.** It still recorded more hitches and lost the first start of effect 623 in addition to the two existing misses. Run `python effect_wait.py DIR 623 1` with phase.tsv, voices.tsv and step.tsv, then inspect ldchk.tsv. At update 1648 the control started it after 14 audio ticks and the fixed-start split run after 12. The wider run first checked at field 10268. The request occupied slot zero with no lower slot ahead at the service entry at 10290. Cancellation came at 10299, age 31. The two-sector SND12.BIN read at offset zero completed at 10301. All 14 later requests for 623 had data ready on the first check. This is a first-use delay, far from the recording boundary. Keep the existing expiry rule. Check retention or earlier loading of the first sound sectors separately from any further data-cache changes.
+
+The three training traces used effect 623 three, ten and five times respectively. The two other slow histories at 23000 and 30200 did not request it. Test both demand and no-demand cases before reserving space for it. No other input has been qualified with the wider reader, and it still needs one more pool page than the tightest history.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.

@@ -39,12 +39,15 @@ def bank(blocks, cache=False):
         pages[page][offset:offset+len(data)] = data
         records[group] = mask, (page*PAGE+offset)//4, len(data)
         cursor[page] += length
-    version = 3 if cache == "tail" else 2 if cache else 1
+    version = 4 if cache == "main" else 3 if cache == "tail" else 2 if cache else 1
     struct.pack_into(">4H", pages[0], 0, 0x5347, version, len(records), len(pages))
     for i, group in enumerate(sorted(records)):
         ENTRY.pack_into(pages[0], PREFIX+i*ENTRY.size, group, *records[group])
     pages.append(bytearray(PAGE))
-    if cache:
+    if version == 4:
+        require(cursor[-1] <= 768, "Last payload page has no room for the main cache")
+        pages.append(memoryview(pages[-2])[768:])
+    elif cache:
         pages.append(bytearray(1792 if version == 3 else PAGE))
     return pages, sum(cursor)
 
@@ -53,7 +56,8 @@ class Reader:
     def __init__(self, library, pages):
         version = pages[0][3]
         require(2 <= len(pages) <= 32 and all(len(p) == PAGE for p in pages[:-1])
-                and version in (1, 2, 3) and len(pages[-1]) == (1792 if version == 3 else PAGE)
+                and version in (1, 2, 3, 4)
+                and len(pages[-1]) == {3: 1792, 4: 3328}.get(version, PAGE)
                 and int.from_bytes(pages[0][6:8], "big") == len(pages)-(1 if version == 1 else 2),
                 "Wrong page count")
         self.buffers = [(ct.c_ubyte*len(p)).from_buffer(p) for p in pages]

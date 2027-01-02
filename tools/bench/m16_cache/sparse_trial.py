@@ -6,7 +6,7 @@ from pathlib import Path
 import struct
 
 from compare import GAME, measure, picture_changes, require, step_records
-from effect_delays import effects
+from effect_delays import changes as effect_changes, effects
 from park_check import music
 from preload_tiles import compare_tiles
 
@@ -112,6 +112,28 @@ def front_stats(data, calls, last):
     return dict(fills=fills, misses=misses, direct=whole-fills)
 
 
+def cadence(changes, begin):
+    """Closed intervals only. Ignore a gap straddling the opening boundary."""
+    thresholds = (1, 3, 4, 6, 10, 30)
+    counts = [0]*len(thresholds)
+    for left, right in zip(changes, changes[1:]):
+        require(right > left, "Unordered picture changes")
+        if left >= begin:
+            counts[sum(right-left >= t for t in thresholds)-1] += 1
+    return dict(zip(("1-2", "3", "4-5", "6-9", "10-29", "30+"), counts))
+
+
+def underruns(data, begin, end):
+    lines = data.splitlines()
+    col = lines[0].split().index(b"s6")
+    values = [(int(row[0]), int(row[col])) for line in lines[1:]
+              if begin <= int((row := line.split())[0]) <= end]
+    require(len(values) == end-begin+1 and values and
+            all(field == begin+i and n >= 0 and (not i or n >= values[i-1][1])
+                for i, (field, n) in enumerate(values)), "Invalid music counter")
+    return values[-1][1]-values[0][1]
+
+
 def music_start(data, begin, key):
     """Trial 4 stage 3. Return loader completion fields, not drive service times."""
     batches = []
@@ -151,16 +173,24 @@ def report(before, after, last, *, front=False, helpers=False, split=False):
         result["consumers"] = consumers(read("consumer84.bin"), last)
         result["after_1500"] = fields[4000]-fields[1500]
         result["first_music"] = music(read, fields[0])-fields[0]
+        result["music_underruns"] = underruns(read("snd.tsv"), fields[0], fields[4000])
         result["music_lead"] = music_start(read("ldchk.tsv"), fields[0], fields[0]+result["first_music"])
         changes = picture_changes(read("visible.bin"), fields[5], fields[4000])
         result["changes"] = len(changes)
         result["changes_after_1500"] = sum(f > fields[1500] for f in changes)
+        result["cadence"] = cadence(changes, fields[5])
+        result["cadence_after_1500"] = cadence(changes, fields[1500]+1)
         result["meter"] = counters(read("visible.bin"), fields[5], fields[4000])
-        result["missing_effects"] = [(e["clip"], e["occurrence"]) for e in effects(read, last)
+        sounds = effects(read, last)
+        late = [e for e in sounds if e["delay"] is not None and e["delay"] > 1]
+        result["late_ready_at_first_check"] = sum(e["ready"] for e in late)
+        result["late_before_first_check"] = sum(e["first_check"] for e in late)
+        result["missing_effects"] = [(e["clip"], e["occurrence"]) for e in sounds
                                      if e["delay"] is None]
-        return rows, programs, result
-    rows_a, programs_a, control = run(before)
-    rows_b, programs_b, trial = run(after)
+        return rows, programs, sounds, result
+    rows_a, programs_a, sounds_a, control = run(before)
+    rows_b, programs_b, sounds_b, trial = run(after)
+    effect_changes(sounds_a, sounds_b)  # Reject a changed request sequence.
     require(all(a[i] == b[i] for a, b in zip(rows_a, rows_b, strict=True) for i in GAME),
             "Fight diverged")
     require([p[0] for p in programs_a] == [p[0] for p in programs_b], "Program requests changed")
