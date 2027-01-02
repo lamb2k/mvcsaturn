@@ -4,10 +4,10 @@ import unittest
 
 from clusters import PACKED_PUT, RAW_PUT
 from compare import LOAD, PUT, RECORD, STEP
-from lookahead import recording, opportunities
+from lookahead import exposure, recording, opportunities
 
 
-def read_trace(actions):
+def trace_files(actions):
     rows = [" ".join(STEP)] + [f"{i} {i + 1}" + " 0" * 16 for i in range(4001)]
     data = bytearray()
     writes = 0
@@ -27,7 +27,11 @@ def read_trace(actions):
             struct.pack_into(">I", row, 1324, writes)
             data.extend(row)
     files = {"step.tsv": ("\n".join(rows) + "\n").encode(), "ranks.bin": bytes(data)}
-    return recording(files.__getitem__)
+    return files.__getitem__
+
+
+def read_trace(actions):
+    return recording(trace_files(actions))
 
 
 def source(step, action="refresh"):
@@ -41,6 +45,25 @@ def burst(keys=(10, 11, 12)):
 
 
 class Lookahead(unittest.TestCase):
+    def test_source_repeated_before_multi_sector_demand(self):
+        read = trace_files(source(6) + source(8) + [(8, "multi", 28)])
+        a, b = exposure(read, 20)
+        self.assertEqual([a["step"], b["step"]], [6, 8])
+        for row in (a, b):
+            self.assertEqual(row["neighbours"][30],
+                             dict(event="request", step=8, source=None))
+            self.assertIsNone(row["neighbours"][31])
+        self.assertEqual(exposure(read, 0), [])
+
+    def test_independent_offer_and_request_order_in_same_step(self):
+        offer = [(6, "miss", 9), (6, "refresh", 30), (6, "insert", 9)]
+        for before in (True, False):
+            request = [(6, "hit", 30)]
+            actions = source(6) + (request + offer if before else offer + request)
+            row, = exposure(trace_files(actions), 20)
+            self.assertEqual(row["neighbours"][30], dict(
+                step=6, event="request" if before else "offer", source=None if before else 9))
+
     def test_recurring_bursts_count_recordings_and_keep_all_exposures(self):
         once = source(82) + burst()
         again = source(182) + [(j + 100, op, k) for j, op, k in burst((12, 10, 11))]

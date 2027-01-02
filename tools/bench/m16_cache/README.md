@@ -89,6 +89,8 @@ By default the search looks up to 120 updates ahead from the preceding packed re
 * `always_refreshed` lists neighbours that already had a copy and moved to the front without a write at every exposure. `retain` lists the other neighbours in disc order.
 * Removing a refresh can still cause an earlier eviction. Check the maker's encoded size and rounded final allocation, then replay the whole fight on both drive models. The search cannot predict whether the data will survive or whether a saved read will move a delay elsewhere.
 
+Before removing neighbours, run `python -B tools/bench/m16_cache/lookahead.py DIR1 DIR2 --source 870` with the source sector of interest. For each recording in input order, each read of that packed row lists the next request covering each neighbour or the next time a different packed row offers it, whichever comes first. This includes hits, requests spanning sectors and warm-up. A repeat of the same row cannot replenish a removed neighbour. A null result means neither event was recorded. An offer can fail to install or merely refresh the current copy. Test the changed layout in a matched replay.
+
 Run `python -B tools/bench/m16_cache/test_lookahead.py` for the synthetic checks.
 
 For a reproducible experiment, use the original Trial 4 program and change only the line starting with 816 in a test copy of `maker/data/lists/romd_blocks.txt`. Leave every other line and the program map unchanged. Each row below is a separate run. The last column gives the end of the rounded cache copy in bytes from the start of the 8,192-byte block.
@@ -99,6 +101,12 @@ For a reproducible experiment, use the original Trial 4 program and change only 
 | Five early sectors | `816 2062 1393 1071 2583 870 2640` | 7,100 |
 
 Check both reads of the block in the B recording. Compare the original, six and five separately through step 4,000. Inspect the first requests after step 620, including those for 1066 and 2119. Skipping a subsequent read can remove the only early copy of another sector. Check sound starts around steps 728 to 756 even if every requested clip played.
+
+### Sharing a read across matchups
+
+`pair870.patch` changes row 247 at relative sector 4828 to `870 16 2119 741 469 1155 2640`. The packed block uses 7,988 bytes and its last rounded copy ends at 8,068 bytes. Run the source audit above on the original recordings for A, B and T. Inspect the first demands for 2119, 741 and 469 before removing any of them. Check later requests for 702 and 2683 even if the audit finds an earlier offer.
+
+Use a separate maker copy. Check the patch with `git apply --check tools/bench/m16_cache/pair870.patch`. Compare the original against the single patch. For a second pair, start both from `lead829.patch` and add `pair870.patch` only to the trial. Verify the same prefix through the read at step 1250 in A. Check for a hit on 1155 at 1261, then check whether skipping its read costs any hits on 16, 400, 564 or 63. In B inspect 2640 on the same update as 870 and 1155 about 35 updates later. Compare the full fight in each pair.
 
 ### Repeated bursts
 
