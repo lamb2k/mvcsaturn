@@ -31,4 +31,8 @@ Each directory supplies `step.tsv`, `visible.bin`, `ranks.bin`, `keep.tsv` and `
 
 Elapsed time covers steps 5 to 4000 in refreshes. The second time window starts at step 600. The tool counts closed intervals of at least 30 refreshes between changes of the displayed picture. Cache misses and sound events use the first window, excluding its end. Late sounds started more than one tick after their due time. The output reports clip order and full sound schedule separately. Whole-memory hashes can differ even when the fighter hashes match. A successful comparison does not certify identical graphics or audio.
 
+For each cache, `misses_after_request` counts misses on a key requested before, including earlier hits. The subset `misses_after_miss` counts keys that already missed at least once. Both include warm-up in the history. A data key is the exact starting sector, offset and length. A program key is the section number. Overlapping ranges can have different keys. These are cache outcomes, not counts of physical disc commands.
+
+The change counts compare outcomes at the same request index. The first changed hit or miss uses a zero-based index in the full stream. Requests inside only one timing window count as `window_shifts` and do not contribute to hits gained or lost.
+
 Run `python -B tools/bench/m16_cache/test_compare.py` for synthetic regression tests.

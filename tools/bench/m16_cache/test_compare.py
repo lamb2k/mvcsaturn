@@ -30,7 +30,27 @@ class Comparison(unittest.TestCase):
         self.assertEqual(base["longest_hold"], 40)
         self.assertEqual(base["closed_holds_30"], 1)
         self.assertEqual(base["program_misses"], 1)
+        self.assertEqual(result["data_changes"]["hits_gained"], 1)
+        self.assertEqual(result["data_changes"]["first_change"]["key"], (50, 0, 16))
+        self.assertIsNone(result["program_changes"]["first_change"])
         self.assertEqual(base["sound"], dict(requests=1, missing=0, late=1, late_sum=3))
+
+    def test_repeat_history(self):
+        a, b, c = (9, 0, 20), (9, 2, 20), (9, 0, 24)
+        calls = [(a, False, False), (b, True, True), (b, False, True), (a, False, True),
+                 (c, False, True), (c, False, True), (c, False, False)]
+        self.assertEqual(compare.miss_counts(calls), (4, 3, 2))
+
+    def test_trade_and_boundary(self):
+        before = [(6, False, False), (7, True, True), (6, False, True)]
+        after = [(6, True, True), (7, False, True), (6, True, True)]
+        self.assertEqual(compare.changes(before, after, "program"), dict(
+            hits_gained=1, hits_lost=1, window_shifts=1,
+            first_change=dict(index=1, key=7, trial_hit=False)))
+        with self.assertRaises(ValueError):
+            compare.changes(before, after[:-1], "program")
+        with self.assertRaises(ValueError):
+            compare.changes(before, [(8, False, False)] + after[1:], "program")
 
     def test_incomplete_logs(self):
         for key in ("step.tsv", "keep.tsv", "visible.bin", "ranks.bin"):

@@ -50,7 +50,7 @@ def picture_gaps(data, begin, end):
 
 def requests(data, begin, end):
     require(data and len(data) % (2 * RECORD) == 0, "Incomplete cache calls")
-    order, misses = [], 0
+    calls = []
     for i, offset in enumerate(range(0, len(data), 2 * RECORD), 1):
         left = struct.unpack_from(">10I", data, offset)
         right = struct.unpack_from(">10I", data, offset + RECORD)
@@ -59,15 +59,13 @@ def requests(data, begin, end):
                 "Invalid cache call pair")
         if left[3] == LOAD:
             require(right[8] in (0, 1) and left[6] > 0, "Invalid load result")
-            order.append(left[4:7])
-            if begin <= left[1] < end and not right[8]:
-                misses += 1
-    require(order, "No data requests")
-    return order, misses
+            calls.append((left[4:7], bool(right[8]), begin <= left[1] < end))
+    require(calls, "No data requests")
+    return calls
 
 
 def program_requests(data, begin, end):
-    order, misses = [], 0
+    calls = []
     pending = None
     for line in data.splitlines():
         fields = line.split()
@@ -82,12 +80,41 @@ def program_requests(data, begin, end):
         else:
             require(returning == 1 and pending is not None and pending[1] == section
                     and field >= pending[0] and hit in (0, 1), "Invalid program return")
-            order.append(section)
-            if begin <= pending[0] < end and not hit:
-                misses += 1
+            calls.append((section, bool(hit), begin <= pending[0] < end))
             pending = None
-    require(order and pending is None, "Incomplete program requests")
-    return order, misses
+    require(calls and pending is None, "Incomplete program requests")
+    return calls
+
+
+def miss_counts(calls):
+    # Include warm-up in the history, but never charge it to the timed window.
+    seen, missed = set(), set()
+    total = repeat = repeat_miss = 0
+    for key, hit, timed in calls:
+        if not hit:
+            if timed:
+                total += 1
+                repeat += key in seen
+                repeat_miss += key in missed
+            missed.add(key)
+        seen.add(key)
+    return total, repeat, repeat_miss
+
+
+def changes(before, after, kind):
+    require(len(before) == len(after), f"Different {kind} request counts")
+    gained = lost = shifted = 0
+    first = None
+    for index, ((key, hit, timed), (other, new_hit, new_timed)) in enumerate(zip(before, after)):
+        require(key == other, f"Different {kind} request at index {index}")
+        if timed != new_timed:
+            shifted += 1
+        elif timed and hit != new_hit:
+            gained += new_hit
+            lost += hit
+            if first is None:
+                first = dict(index=index, key=key, trial_hit=new_hit)
+    return dict(hits_gained=gained, hits_lost=lost, window_shifts=shifted, first_change=first)
 
 
 def voices(data, begin, end):
@@ -120,8 +147,10 @@ def measure(read, last):
     begin, end = fields[5], fields[4000]
     gaps = picture_gaps(read("visible.bin"), begin, end)
     long = [gap for gap in gaps if gap >= 30]
-    order, misses = requests(read("ranks.bin"), begin, end)
-    programs, program_misses = program_requests(read("keep.tsv"), begin, end)
+    order = requests(read("ranks.bin"), begin, end)
+    programs = program_requests(read("keep.tsv"), begin, end)
+    misses, repeats, rereads = miss_counts(order)
+    program_misses, program_repeats, program_rereads = miss_counts(programs)
     sounds, audio = voices(read("voices.tsv"), begin, end)
     metrics = {
         "elapsed_fields": end - begin,
@@ -131,8 +160,12 @@ def measure(read, last):
         "longest_hold": max(gaps),
         "data_requests_full_trace": len(order),
         "data_misses": misses,
+        "data_misses_after_request": repeats,
+        "data_misses_after_miss": rereads,
         "program_requests_full_trace": len(programs),
         "program_misses": program_misses,
+        "program_misses_after_request": program_repeats,
+        "program_misses_after_miss": program_rereads,
         "sound": audio,
     }
     return rows, order, programs, sounds, metrics
@@ -144,10 +177,10 @@ def compare(before, after, last=4000):
     for step, (x, y) in enumerate(zip(a, b)):
         for i in GAME:
             require(x[i] == y[i], f"Different {STEP[i]} at step {step}")
-    require(loads_a == loads_b, "Different data request sequences")
-    require(programs_a == programs_b, "Different program request sequences")
     return {
         "checked_steps": len(a),
+        "data_changes": changes(loads_a, loads_b, "data"),
+        "program_changes": changes(programs_a, programs_b, "program"),
         "same_clip_order": [x[0] for x in audio_a] == [x[0] for x in audio_b],
         "same_sound_schedule": audio_a == audio_b,
         "whole_ram_hash_differences": sum(x[15] != y[15] for x, y in zip(a, b)),
