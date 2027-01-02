@@ -60,3 +60,16 @@ The profiler uses steps 5 through 4000. It matches handoff, VDP1 start, worker c
 The recorder uses the trial 4 address map. On each slave instruction callback in the half-open range `[0x06023edc, 0x060260a0)`, subtract the base and increment the counters at offset divided by 256 and offset divided by 2, rounding down. Write `draw31.bin` as little-endian unsigned 32-bit integers in binary mode. Each refresh writes its one-based number followed by all 34 coarse counts, then clears them. Every 128th refresh also writes and clears all 4322 instruction counts. The profiler verifies each refresh against `scope.bin` and reconciles every full batch with its coarse counts. Detailed rankings use only whole batches within the window.
 
 Callbacks measure how often code ran. Instruction counts alone cannot establish CPU time or a physical Saturn speed gain. Compare an instrumented recording against its uninstrumented reference before interpreting differences.
+
+## Which displaced sectors were requested again?
+
+Run `python -B tools/bench/m16_cache/evictions.py DIR` on a Trial 4 diagnostic directory with `step.tsv`, `ranks.bin`, `rk.bin` and `rkpg.bin`. Supply `--last 3600` for the shorter A recording or `--last 4100` for an extended run. The window starts at step 5 and ends before step 4000 or the earlier final step. Synthetic checks run with `python -B tools/bench/m16_cache/test_evictions.py`.
+
+The audit counts successful writes separately for requested packed sectors, speculative neighbours and raw sectors. The 2 KiB subset includes all eight-unit allocations. The median excludes writes that removed no entries. A removed tag can already have stale data. The counter `owned_checks` counts successful ownership checks in the eviction loop, which does not check for saved program copies or validate the bytes.
+
+* `outside` counts removals outside the final write span. `extra` also allows for one compulsory replacement if the directory was full and no overwritten entry could supply the tag.
+* `asked_again` counts displaced outside keys touched before reinsertion. A multi-sector miss counts once in `distinct_later_misses`. Source groups may share a miss.
+* `no_recorded_conflict` keeps only single-sector misses with room for one more tag and no intervening recorded sector write over that span. Each possibility is tested independently.
+* `clear_samples` also requires a recorded installation and at least one ownership sample between installation and the miss. Any observed program copy, pool owner or arena claim on that space rejects the candidate. `candidates` gives the writer and the later miss in game steps and refreshes.
+
+The observations are intermittent. A surviving candidate still needs byte verification and a matched run to establish whether changing the allocator saves a read or shortens a hold.

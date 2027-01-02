@@ -17,10 +17,15 @@ def require(test, message):
 
 
 def steps(data, last):
+    require(last >= 4000, "Unexpected step count")
+    return step_records(data, last)
+
+
+def step_records(data, last):
     lines = data.decode("ascii").splitlines()
     require(lines and lines[0].split() == STEP, "Unexpected step columns")
     rows = [line.split() for line in lines[1:]]
-    require(last >= 4000 and len(rows) == last + 1, "Unexpected step count")
+    require(len(rows) == last + 1, "Unexpected step count")
     require(all(len(row) == len(STEP) and int(row[0]) == i for i, row in enumerate(rows)),
             "Incomplete step sequence")
     fields = [int(row[1]) for row in rows]
