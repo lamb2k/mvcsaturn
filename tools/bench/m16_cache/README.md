@@ -1300,6 +1300,16 @@ Extending every load of 33 would waste space at update 3120 on stage 3 and at 17
 
 The host decoder recovered every padded sector. The original group was still in a separate slot in all the observed pairs, with 33 active at each lookup of 40. These samples cannot prove uninterrupted ownership. A runtime implementation needs a generation check, bounds and integrity checks, normal relocation and a disc fallback. No combined read has been timed or shipped.
 
+### Predicting data from the move
+
+Run `python action_window.py IMAGE.iso T35000 T8240 T3948 CHECK39600` on the expanded slow Ymir recordings through update 4000. The first three directories use stage 3 with 18/36/38/40. The last uses stage 0 with 18/36/38/2. Use the passive target first, then the 210-key target with the same input.
+
+Look for a disc load of 14 immediately after 207 on the same update, followed by a disc load of 209. Start at the return of 14. Count exact 1024-byte cache misses before the field of update +8, requiring a matching verified answer by that boundary. Reject other program lookups in the source slot during that interval. Select ranges seen on at least two distinct training inputs. The trigger and window were chosen after inspecting the traces. This is a retrospective fit check, with no independent timing claim.
+
+The three triggers at updates 516, 987 and 1259 agree on sectors 748 and 856 at offset 0 and sectors 310, 864, 2127 and 2793 at offset 1024. Two also include sector 714 at offset 1024. All seven occur at the stage 0 burst starting at 845. The 210-key layout changes demand. Only three predictions match its four misses, and it needs sector 2644 instead.
+
+Group 14 takes six sectors and 209 takes nine. The seven ranges plus a proposed 1024 bytes for metadata take another four sectors. **19 sectors fit with 4080 bytes left in the smallest observed slot.** The passive target used nine distinct reads for those two programs and seven ranges. One combined command is a design estimate. It would still be a fight read unless staged earlier. Verify the lifetime of the first slot, the checksums and relocations, and the effect of losing the other sectors of the original packed blocks before judging a runtime trial. No gameplay code changes here.
+
 ## Fighter program placement
 
 `small_fighter.patch` tests a single program group in the standard 4 MiB layout. Apply in a disposable LF maker tree using `git -c core.autocrlf=false apply`. Fighter ID 36 maps to group 14. Its 11,700 bytes transfer in six sectors and the linker allows 12,048 bytes. The test gives it access to the eight 16 KiB cartridge slots instead of the four large low RAM slots. There is no additional memory or pinned slot. Cartridge execution can cost more and the smaller slots can evict other groups.
