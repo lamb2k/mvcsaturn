@@ -102,6 +102,13 @@ def shared_reads(histories):
     return result
 
 
+def data_read_fields(intervals, lo, hi):
+    """Count refresh boundaries crossed by complete 8 KiB game-data reads."""
+    return Counter(stop - start for start, stop, label, (_, sectors) in intervals
+                   if lo <= start <= stop < hi and sectors == 4
+                   and label in ("first_data", "repeat_data"))
+
+
 def report(read, lines, files, last, updates=False, history=None):
     require(last in (3000, 3600, 4000, 4100), "Unexpected trace length")
     fields, _ = step_records(read("step.tsv"), last)
@@ -126,6 +133,7 @@ def report(read, lines, files, last, updates=False, history=None):
         a, b, counts = max(holds, key=lambda h: h[1] - h[0])
         peak = dict(update=bisect_right(fields, a) - 1, fields=b - a, overlap=counts)
     return dict(metric="update" if updates else "picture", intervals_30=len(holds),
+                data_8k_fields=data_read_fields(intervals, fields[5], fields[end]),
                 fields_30=sum(totals.values()), overlap=totals, peak=peak)
 
 

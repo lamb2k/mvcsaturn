@@ -3,7 +3,7 @@ import io
 import unittest
 
 from compare import STEP
-from drive_overlap import commands, directory, overlap, report, shared_reads
+from drive_overlap import commands, data_read_fields, directory, overlap, report, shared_reads
 
 FILES = [(200, 210, "ROMD.BIN"), (220, 250, "OVL.BIN")]
 
@@ -13,6 +13,12 @@ def row(start, end, fad=200, length=4, state="done"):
 
 
 class TestDriveOverlap(unittest.TestCase):
+    def test_data_read_fields(self):
+        rows = [row(1, 10), row(10, 10), row(11, 23, 204), row(23, 35, 204),
+                row(36, 37, state="cut"), row(37, 38, 220), row(38, 39, length=3),
+                row(39, 40)]
+        self.assertEqual(data_read_fields(commands(rows, FILES, 0), 10, 40), {0: 1, 12: 2})
+
     def test_history_and_boundaries(self):
         rows = [row(1, 10), row(99, 107), row(107, 122, 220, state="cut"),
                 row(125, 145, 220), row(150, 155, 200, 3)]

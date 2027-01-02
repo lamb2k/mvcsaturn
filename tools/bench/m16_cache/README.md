@@ -2,6 +2,19 @@
 
 Development branch only. The release build does not import these tools.
 
+## Fast and slow drive references
+
+Both Ymir profiles use the standard cartridge timings. Fast approximates SAROO with a data rate of 1,275 sectors per second (`DSK_FACTOR=17`) and no added seek delay. Slow requests a 150 ms delay for both seeks and adjacent restarts (`DSK_SEEK=150 DSK_NEXT=150`) at 150 sectors per second. The delay applies once per command. The emulator rounds delays to drive ticks. Neither profile identifies a drive by brand.
+
+For a reference from public Trial 4, use stage 3 at controller origin 8240. Run the command below separately with `--last 4100` for fast and `--last 4000` for slow. Read `runs[0].data_8k_fields`. It counts completed four-sector ROMD.BIN commands starting at or after step 5 and finishing before step 4000, including repeats. Each key is the number of 60 Hz refresh boundaries crossed.
+
+| Profile | Reads | Refresh boundaries crossed (reads) |
+| --- | ---: | --- |
+| Fast | 105 | 0 (62), 1 (43) |
+| Slow | 111 | 11 (6), 12 (89), 13 (16) |
+
+A zero means the read finished within one refresh interval. The slow median spans about 200 ms. Some work runs concurrently with a read. Measure picture holds and sound separately before crediting a saved read with that much time. These recordings share an input origin but differ in fight hashes across drive models. Use a separate matched control within each model for performance comparisons.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
