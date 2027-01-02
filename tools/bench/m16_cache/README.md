@@ -10,6 +10,10 @@ These SH-2 experiments study the competition between cached program sections and
 * **cost** runs the same address and age checks but always evicts. Compare it with the original first, then compare **guard** with **cost** on the same inputs. Both variants assemble from `turn.s` and differ by one immediate operand.
 * **bands** changes where the data cache first looks for space. After the 67 arena pages, it tries the second group of 32 pool pages before the first. This leaves the highest pages available for program copies longer when the pool has spare space. The original checks for ownership, contiguous free space and integrity still apply. Pools with fewer than 64 pages keep their original order.
 * **linear** uses the same instructions as **bands** with the original page order. Compare both with the original to separate search overhead from changes in which data survives. Both use the last 20 bytes reserved for the support section.
+* **span** changes eviction only after the normal search fails. It temporarily sets bit 15 in eligible unit addresses to hide entries from the page search. Once the destination is known it restores those addresses and discards only entries that overlap the new allocation. It still drops tags that fail the ownership check. A full directory may have already given up a tag before this search.
+* **discard** uses the same search and removes every candidate it tried. This controls for the cost of the extra pass. Compare each variant with the original and with each other. Both rely on the single writer and the original address range below 0x8000. Neither adds an allocation or changes the ordinary hit path.
+
+Run `python -B tools/bench/m16_cache/test_span.py COMPILER` with the M16 compiler root. This executes the assembled search and restoration instructions on synthetic directories, simulates the original ownership and page checks at the call boundaries and compares the result with an independent interval search. It checks the chosen address, every final directory entry and the removal counter. These tests do not measure gameplay.
 
 ## Check the source
 

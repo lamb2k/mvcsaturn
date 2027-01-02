@@ -9,6 +9,8 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 # Build address, entry symbol and SHA-256 of the assembled .text including padding.
 TRIALS = {
+    "discard": (0x06010A00, "entry", "fb8f2ec69f1b40633711236721f4d902f46a956fb44033724c311c4cbe0aff84"),
+    "span": (0x06010A00, "entry", "ad3ac9b325c220f13808194a42c7585cfdcfab01fafbd2167ef4182c5e1db4ea"),
     "epoch": (0x0603E310, "entry", "3d36a59660a7198b2e118032179363fc13f1b43afd1176ade6ed374ae670096f"),
     "save": (0x0600F1C0, "redirect", "3236761540fb6ee52309c889b5a145c7d43e4d79541b96614b15fa1b6f14efdc"),
     "cost": (0x06026B84, "entry", "3a0cfc7d02d22e1eab631491bbbe403000527edeaca56e3f20ff3b0a7458a87b"),
@@ -32,17 +34,24 @@ def assemble(name, compiler):
     with TemporaryDirectory() as tmp:
         def run(tool, *args):
             subprocess.run([tools / (tool + ".exe"), *args], cwd=tmp, env=env, check=True)
-        source, flags = name, []
-        if name in ("cost", "guard"):
+        source, flags, link = name, [], []
+        if name in ("discard", "span"):
+            source = "span"
+            flags = ["--defsym", "KEEP=" + str(int(name == "span"))]
+            link = ["--section-start=.trial=0x06026b84"]
+        elif name in ("cost", "guard"):
             source = "turn"
             flags = ["--defsym", "ENABLE=" + str(int(name == "guard"))]
         elif name in ("linear", "bands"):
             source = "bands"
             flags = ["--defsym", "MASK=" + ("32" if name == "bands" else "0")]
         run("as", "-big", "--isa=sh2", *flags, "-o", "trial.o", HERE / (source + ".s"))
-        run("ld", "-Ttext=" + hex(address), "-e", entry, "-o", "trial.elf", "trial.o")
+        run("ld", "-Ttext=" + hex(address), *link, "-e", entry, "-o", "trial.elf", "trial.o")
         run("objcopy", "-j", ".text", "-O", "binary", "trial.elf", "text.bin")
         code = (Path(tmp) / "text.bin").read_bytes()
+        if source == "span":
+            run("objcopy", "-j", ".trial", "-O", "binary", "trial.elf", "helper.bin")
+            code += (Path(tmp) / "helper.bin").read_bytes()
     if sha256(code).hexdigest() != digest:
         raise ValueError("Unexpected assembly output for " + name)
     return code
@@ -70,7 +79,23 @@ def experiment(sections, symbols, name, compiler):
         raise ValueError("Expected the unmodified M16 support section")
     code = assemble(name, compiler)
     result = sections.copy()
-    if name in ("linear", "bands"):
+    if name in ("discard", "span"):
+        if tuple(symbols.get(k) for k in ("_rk", "_rk_mine", "_rk_in", "_rk_put")) != (
+            0x002D4834, 0x0601067C, 0x060107A0, 0x0601091C
+        ):
+            raise ValueError("Unexpected eviction layout")
+        stub, helper = code[:220], code[220:]
+        start = TRIALS[name][0] - support
+        pos = 0x06026B84 - origin
+        if runtime[pos:pos + 148] != bytes(148) or len(helper) != 104:
+            raise ValueError("No room for eviction helper")
+        buf = bytearray(data)
+        # Only the failed search and its private literal change.
+        buf[start + 2:start + 62] = stub[2:62]
+        buf[start + 204:start + 208] = stub[204:208]
+        result[".sup"] = support, bytes(buf)
+        result[".hw"] = origin, runtime[:pos] + helper + runtime[pos + len(helper):]
+    elif name in ("linear", "bands"):
         # The loader reserves 0xa00 bytes. Only the last 20 are unused.
         # Preserve all instructions between the cursor logic and the helper.
         if (symbols.get("_rk_place"), symbols.get("_rk_in"), symbols.get("_pool_n")) != (
