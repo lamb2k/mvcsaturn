@@ -48,14 +48,14 @@ def matched(before, after, a, b, *, spans=False, slots=False, fighter=False):
         require(ra[i:i + 4096] == rb[i:i + 4096], "Different fight RAM sample")
 
 
-def check_reads(data, keys, original, last, *, fighter=False):
+def check_reads(data, keys, original, last, *, fighter=False, stage_head=1024):
     added = set(keys) - set(original)
     hits = 0
     distinct = set()
     prior = (0, 0)
     for line in data.splitlines():
         field, count, address, size, ptr = map(int, line.split())
-        offset = ptr - (0x027BF400 + 5568 if fighter else 0x027EBC00 + 1024)
+        offset = ptr - (0x027BF400 + 5568 if fighter else 0x027EBC00 + stage_head)
         require(field >= prior[0] and 1 <= count <= last + 1 and count >= prior[1]
                 and 1 <= size <= 64 and 0 <= offset <= 64 * len(keys) - size
                 and offset % 64 == address % 64, "Invalid stage read")

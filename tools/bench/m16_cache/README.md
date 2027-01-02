@@ -473,6 +473,43 @@ python match_reads.py IMAGE.iso --roster 18 36 38 40 --stage 3 --check DIR3948 4
 
 Only nine observed stage keys in each recording have no fighter label. To test attribution, keep 3948 fixed and change just the last partner from 40 to 2. Both lineups retain the same four cold tables. Separately change the original lineup's stage to 0. Predict the combined change before inspecting its recording, and count whole requests, including both halves of crossing reads. These are proposed controls. The four histories above all use the original team.
 
+#### Predicting one unseen partner and stage combination
+
+The four passive Ymir recordings below use the same controller input at origin 3948 and helpers 16/56. Confirm the opening roster and stage in RAM. Changing one selector can change the fight, so compare performance only within the same lineup, stage and input.
+
+| Role | Fighters in RAM order | Stage | Distinct keys | Eligible fills | Small misses |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Original | 18 36 38 40 | 3 | 2491 | 1901 | 160 |
+| Partner change | 18 36 38 2 | 3 | 2555 | 1848 | 240 |
+| Stage change | 18 36 38 40 | 0 | 2101 | 1072 | 124 |
+| Combined, held out | 18 36 38 2 | 0 | 2142 | 772 | 59 |
+
+For each complete range of 64-byte keys, take the count from the partner change and add any increase between the original and the stage change. Rank by predicted misses per key, using fill frequency to break ties. Leave original entries intact and require the entire additional range to fit. This estimates demand for a specific replay. For the combined fight, **11 of 59** small misses were unseen in all three controls, 20 appeared in all three and 12 appeared only in the stage change. The 59 exclude another 35 whole-piece misses of 4160 bytes.
+
+Run from this directory against expanded traces and the unmodified Trial 4 image. Omit `--score` to predict without reading a combined recording. The output digest covers sorted extra keys as big-endian unsigned 16-bit values. The overlap code has one bit per control in argument order. For example, 001 means only the stage change included this key or request range.
+
+```
+python match_transfer.py IMAGE.iso ORIGINAL PARTNER STAGE --extra-stage-step --limit 320
+python match_transfer.py IMAGE.iso ORIGINAL PARTNER STAGE --extra-stage-step --limit 320 --score COMBINED
+python match_transfer.py IMAGE.iso ORIGINAL PARTNER STAGE --extra-stage-step --score COMBINED --verify TRIAL --budget 24
+```
+
+The stage-only capture had one extra update at the final field. Its strict length check failed. Use `--extra-stage-step` only for this diagnostic prefix. It requires the two final fields to match, all 41 samples, no store errors and no game-data events beyond step 4000. The partner-only capture ended on entry to a cache store at the excluded final field. The fill check accepts this single trailing store only after checking its number and timestamp. All load pairs are required. This capture also has an open picture interval of at least 30 fields at a boundary. Do not use it for a hold comparison.
+
+The first two plans were fixed before inspecting the combined recording. The last row was selected afterwards to test the effect of leaving room for demand loads.
+
+| Extra keys | Cold table limit | Predicted fill coverage | Predicted small miss coverage | SHA-256 prefix |
+| ---: | ---: | ---: | ---: | --- |
+| 24 | 320 | 67/772 | 9/59 | 50c01af240e77135 |
+| 210 | 320 | 270/772 | 32/59 | eb3606735436a779 |
+| 210 | 305 | 316/772 | 32/59 | 6b04555b7071a6aa |
+
+**The cold page limit missed a live allocation.** Page 551 was indexed by a fill during loading. Both full-limit 210-key runs reached the 320-table ceiling and registered only 4074 of 4077 keys. Reject those layouts. The default limit of 305 keeps 15 tables free before counting early fills. The verifier also counts live allocations and rejects any missing or incorrect mapping.
+
+For this private experiment only, at the first common-table registration point after selection, supply an in-memory view of stage 0 at ROMG sector 835. Update its directory size in the model and let the native loader read and register the whole table. Preserve all 534 original keys. The 24 additions fit in 18 sectors with a 1152-byte header. The 210 additions require 24 sectors with a 1536-byte header. The six extra sectors temporarily overlap the next entry in the test image. A disc implementation would need separate storage and a real directory change. No selection, rematch or other-stage use of that temporary view is qualified.
+
+With 24 additions, all 3891 entries registered using 306 tables. The checked stage reader returned data starting in 13 new keys on 7365 calls. Only two game-data commands disappeared overall (94 to 92). Seven small misses went away and five appeared. Whole-piece misses stayed at 35. Fight time fell from 6570 to 6552 fields, with 30 long holds in both and the longest increasing from 124 to 125. Four additional tile fetches went without upload on keys that already missed, all through update 125. Programs, gameplay, fighter samples and effect order matched. Effects 422 and 611 still failed to start. This is a slow-drive model with a 150 ms seek and 150 sectors/s, standard cartridge timing and no sound preload. No physical Saturn, pixel, listening or report-screen acceptance.
+
 #### How much does the matchup predict?
 
 Run `python match_reads.py IMAGE.iso --roster 18 36 38 40 --stage 3 --train DIR35000 DIR8240 DIR17100 --check DIR3948 4000 --check DIR23000 4000 --check DIR30200 4000`. Use the passive 3948 recording and the two earlier stage-slot recordings. Without training the tool can inspect other four-fighter lineups. Supply the recorded stage. The tool checks the roster against opening RAM and uses the cold model for placement. It counts distinct observed 64-byte keys through the field before update 4000. Each key is assigned once in order of precedence, even if several tables contain it.

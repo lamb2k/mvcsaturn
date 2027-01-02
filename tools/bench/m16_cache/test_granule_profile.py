@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from compare import STEP
+from compare import LOAD, PUT, RECORD, STEP
 from granule_profile import checked_tables, requests, table
 
 
@@ -23,6 +23,21 @@ class ProfileTest(unittest.TestCase):
         rows, skipped = requests(self.data.__getitem__, 6)
         self.assertEqual(rows, [(6152, 2, 1)])
         self.assertEqual(skipped, {"opening": 1})
+
+    def test_filter_hits_and_allow_only_a_terminal_store(self):
+        def row(index, field, op, sector, size, hit=0):
+            return struct.pack(">10I", index, field, 0, op, sector, 0, size, 0, hit, 0).ljust(RECORD, b"\0")
+        pair = (row(1, 12, LOAD, 3, 2048) + row(1, 12, 0, 3, 0, 1) +
+                row(2, 15, LOAD, 4, 1024) + row(2, 16, 0, 4, 0))
+        for tail in (b"", row(3, 16, PUT, 4, 0)):
+            self.data["ranks.bin"] = pair + tail
+            rows, skipped = requests(self.data.__getitem__, 6, misses_only=True)
+            self.assertEqual(rows, [(6152, 2, 1)])
+            self.assertEqual(skipped, {"cache_hit": 1})
+        for tail in (row(3, 16, LOAD, 4, 0), row(3, 15, PUT, 4, 0), row(4, 16, PUT, 4, 0), b"x"):
+            self.data["ranks.bin"] = pair + tail
+            with self.assertRaises(ValueError):
+                requests(self.data.__getitem__, 6, misses_only=True)
 
     def test_field_cutoff(self):
         rows, skipped = requests(self.data.__getitem__, 6, before=15)

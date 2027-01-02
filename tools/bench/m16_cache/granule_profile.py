@@ -35,7 +35,20 @@ def checked_tables(romg, sectors):
     return tables
 
 
-def requests(read, last, *, before=None):
+def fill_ranks(raw, first, stop):
+    from compare import PUT, RECORD, requests as cache_calls
+    count, tail = divmod(len(raw), 2*RECORD)
+    if tail == RECORD:
+        # A capture can end on entry to the next store. It cannot supply a
+        # load result. Never discard a partial load or an in-window store.
+        index, field, _, op = struct.unpack_from(">4I", raw, len(raw)-RECORD)
+        require(index == count+1 and field == stop and op == PUT, "Unpaired cache operation")
+        raw = raw[:-RECORD]
+    return [(key, hit) for key, hit, active in cache_calls(raw, first, 2**32)
+            if active and key[2] != 4160]
+
+
+def requests(read, last, *, before=None, misses_only=False):
     fields, _ = step_records(read("step.tsv"), last)
     answers = []
     for line in read("answers.tsv").splitlines():
@@ -51,6 +64,9 @@ def requests(read, last, *, before=None):
             require(len(row) == 20, "Short call")
             calls.append(tuple(map(int, row[:2] + row[3:])))
     require(calls and len(calls) == len(answers), "Unpaired fills")
+    if misses_only:
+        ranks = fill_ranks(read("ranks.bin"), fields[0], fields[-1])
+        require(len(ranks) == len(calls), "Incomplete cache history")
     eligible = []
     rejected = Counter()
     for i, (call, answer) in enumerate(zip(calls, answers), 1):
@@ -61,6 +77,12 @@ def requests(read, last, *, before=None):
                 and (3 * page + unit // 32, unit % 32 * 64, length) == (sector, offset, count),
                 "Call and loader answer disagree")
         origin = page * 4096 + unit * 64
+        if misses_only:
+            key, hit = ranks[i-1]
+            require(key == (sector, offset, count), "Different cache request")
+            if hit:
+                rejected["cache_hit"] += 1
+                continue
         if before is not None and field >= before:
             rejected["after_window"] += 1
         elif step - 1 < 5:
