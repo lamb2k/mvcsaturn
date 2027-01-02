@@ -14,3 +14,9 @@ Run `python -B tools/bench/m16_cache/cache_trial.py PATH_TO_COMPILER` on Windows
 For a local benchmark, `cache_trial.experiment(sections, symbols, name, compiler)` takes the original section map and symbol address dictionary from the M16 linker. It returns a separate section map for one experiment. The code checks the original layout, assembled bytes and relevant symbol addresses. The two experiments are mutually exclusive. The assembler fill between routines has no meaning in the linked program and must never replace existing code.
 
 Compare identical inputs, fighter state and read requests before comparing elapsed refreshes. Check the longest holds, their count, sound starts, late sounds, graphics and the fight report separately. Emulator results do not establish physical Saturn performance.
+
+## Reclaimable preload pages
+
+`preload.c` contains the independent reader experiment. Its directory and packed slices share a 35-page budget. A caller must verify the complete immutable block, serialize lookups with changes of ownership and revoke each page before reusing it. A lost directory invalidates the entire block. A partial answer is scratch data. On failure, discard it and use the ordinary reader. The runtime still needs its own ownership and integrity checks.
+
+Run the host test in a temporary directory using a C compiler. For example, in a Visual Studio developer prompt, run `cl /W4 /WX /O2 PATH_TO_TEST_PRELOAD_C` and then `test_preload.exe`. The test constructs its input in memory. It checks slice bounds, compressed references, multi-sector reads, damaged data and page reuse. It does not require a disc or measure gameplay speed.
