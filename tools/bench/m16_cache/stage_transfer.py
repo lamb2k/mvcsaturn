@@ -136,7 +136,7 @@ def opening_transfer(read, records, close, fields, extended=False, unused=False,
 
 
 def report(read, drive, *, opening=False, extended=False, unused=False, layout="base", later=False,
-           six=None, pin_pair=False):
+           six=None, pin_pair=False, carry=False):
     require(not pin_pair or (six is not None and layout == "combined"), "Different pin experiment")
     require(not unused or extended, "Unused effect check requires extended plan")
     require(not later or (extended and not unused), "Later check requires extended plan")
@@ -167,6 +167,17 @@ def report(read, drive, *, opening=False, extended=False, unused=False, layout="
                 "Conflicting opening plans")
         sound = transfer(read, records, stop, fields, six, pin_pair=pin_pair)
     snapshot = sound["returned"] if sound else stop
+    if carry:
+        # The prefix and a program now run before the next ROMD call.
+        # The adjacent snapshots still have to prove exact tag retirement.
+        require(pin_pair and six is not None, "Carry requires protected sound")
+        raw = read("ranks.bin")
+        snapshot = next((struct.unpack_from(">I", raw, i+4)[0] for i in range(0, len(raw), RECORD)
+                         if struct.unpack_from(">I", raw, i+4)[0] > start), None)
+        require(snapshot is not None and sound["returned"] < snapshot <= fields[5] and
+                not any(a[3] == b"ROMD.BIN" and start < int(a[0]) <= snapshot
+                        for a in map(bytes.split, read("ldchk.tsv").splitlines())),
+                "Missing or interrupted carry snapshot")
     result = dict(start=start, seek=int(cmd[0]), reads=times, returned=stop,
                   drive_end=int(cmd[14]), extra_sectors=advanced-58,
                   retired=retired(read("ranks.bin"), start, snapshot),
@@ -174,6 +185,8 @@ def report(read, drive, *, opening=False, extended=False, unused=False, layout="
                   through_step_one=fields[1]-fields[0])
     if sound:
         result["opening"] = sound
+    if carry:
+        result["retirement_observed"] = snapshot
     return result
 
 

@@ -93,7 +93,7 @@ def check_reservation(programs, owners, top):
             and programs.isdisjoint(range(620, 638)), "Lost two-partner reservation")
 
 
-def verify_ownership(read, last):
+def verify_ownership(read, last, *, carry=False):
     """Check the field-change stream and independent program cache samples."""
     from compare import step_records
     from evictions import ownership
@@ -116,7 +116,9 @@ def verify_ownership(read, last):
         require(stop < start, "Reader ran before delivery")
         # The adapter enters one field before its first d_read. The first
         # snapshot shows the ordinary stage claim, then the full reservation.
-        start = first+1
+        # In the MX09 experiment the last ordinary claim is one field
+        # before entry and the full reservation appears one field after.
+        start = first-1 if carry else first+1
     mapping = read("rkpg.bin")
     require(len(mapping) == 2052 and struct.unpack_from(">I691H", mapping) == (691, *pool_map),
             "Wrong pool mapping")
@@ -129,7 +131,7 @@ def verify_ownership(read, last):
                     and programs.isdisjoint(range(620, 638)), "Busy before stage claim")
             observed_before = True
         if start < field <= end:
-            require(changes or field == start+1, "No first reservation snapshot")
+            require(changes or field == start+(2 if carry else 1), "No first reservation snapshot")
             check_reservation(*ownership(row, mapping)[0][1:])
             changes += 1
     samples = 0

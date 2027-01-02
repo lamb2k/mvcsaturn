@@ -9,9 +9,10 @@ from sound_plan import metadata, plan
 
 COMMON = ((72, 2), (74, 2), (76, 2))
 FIGHTER = ((0, 8), (8, 8), (16, 7))
+CARRY = ((0, 2), (2, 8), (10, 8), (18, 5))
 
 
-def sources(get):
+def sources(get, *, carry=False):
     """Recreate the unchanged prefixes and sound RAM addresses from the input disc."""
     meta = metadata(get("SNDTAB.BIN"))
     chosen, layout = plan(meta, [18, 36, 38, 40])
@@ -20,7 +21,7 @@ def sources(get):
     expected = []
     addresses = {}
     base = 32
-    for bank, spans in ((0, COMMON), (9, FIGHTER)):
+    for bank, spans in ((0, COMMON), (9, CARRY if carry else FIGHTER)):
         name = f"SND{2*bank:02}.BIN"
         data = get(name)
         for pos, count in spans:
@@ -37,17 +38,22 @@ def sources(get):
     return expected, addresses
 
 
-def service(raw, loader, first, key_on, expected):
+def service(raw, loader, first, key_on, expected, *, carry=False):
     calls = [tuple(map(int, line.split())) for line in raw.splitlines()]
-    require(len(calls) == len(expected)+1 == 7 and all(len(c) == 5 for c in calls),
+    require(len(calls) == len(expected)+1 == (8 if carry else 7) and all(len(c) == 5 for c in calls),
             "Missing plan calls")
-    require(calls[0][1] == 0 and calls[0][0] < first < calls[1][0] and
-            calls[-1][0] <= key_on, "Wrong plan window")
+    if carry:
+        require(calls[3][0] == first and [c[1] for c in calls] == [0]*4+[1]*4,
+                "Wrong early prefix timing")
+    else:
+        require(calls[0][1] == 0 and calls[0][0] < first < calls[1][0], "Wrong plan window")
+    require(calls[-1][0] <= key_on, "Wrong plan window")
     for i, (field, step, index, old, new) in enumerate(calls):
-        require((old, new) == (2, 8 if 3 <= i < 6 else 2) and
-                index == (0 if i < 3 else 1 if i < 6 else 2), "Wrong plan limit")
+        require((old, new) == (2, 8 if 3+int(carry) <= i < len(expected) else 2) and
+                index == (0 if i < 3 else 1 if i < len(expected) else 2), "Wrong plan limit")
         if i:
-            require(field > calls[i-1][0] and step >= max(1, calls[i-1][1]), "Plan call order")
+            require(field > calls[i-1][0] and step >= max(0 if carry else 1, calls[i-1][1]),
+                    "Plan call order")
     rows = []
     for line in loader.splitlines():
         row = line.split()
@@ -67,18 +73,27 @@ def service(raw, loader, first, key_on, expected):
     return dict(begin=calls[3][0], delivered=[r[0] for r in rows], acknowledged=calls[-1][0])
 
 
-def check(read, source, drive):
+def check(read, source, drive, *, carry=False):
     fields, _ = step_records(read("step.tsv"), 4000)
     key_on = music(read, fields[0])
     expected, addresses = source
-    result = service(read("plan217.tsv"), read("ldchk.tsv"), fields[0], key_on, expected)
+    result = service(read("plan217.tsv"), read("ldchk.tsv"), fields[0], key_on, expected, carry=carry)
     commands = [row for line in drive
                 if result["begin"] <= int((row := line.split())[0]) <= result["acknowledged"]]
-    require(len(commands) == 1 and len(commands[0]) == 17, "Unexpected prefix commands")
-    cmd = commands[0]
-    require(int(cmd[0]) == result["begin"] and cmd[3] == "seek" and
-            tuple(map(int, cmd[5:7])) == (14069, 86) and cmd[15] == "cut" and
-            result["acknowledged"] <= int(cmd[14]) < key_on, "Different fighter read-ahead")
+    if carry:
+        cmds = [row for row in commands if 14069 <= int(row[5]) < 14155]
+        require([(int(c[5]), int(c[6]), c[15]) for c in cmds] ==
+                [(14069, 2, "done"), (14071, 84, "cut"), (14079, 76, "cut"), (14087, 5, "done")],
+                "Different interrupted prefix")
+        for cmd, field in zip(cmds, result["delivered"][3:], strict=True):
+            require(int(cmd[0]) <= field <= int(cmd[14])+1, "Unmatched sound delivery")
+        result["prefix_commands"] = len(cmds)
+    else:
+        require(len(commands) == 1 and len(commands[0]) == 17, "Unexpected prefix commands")
+        cmd = commands[0]
+        require(int(cmd[0]) == result["begin"] and cmd[3] == "seek" and
+                tuple(map(int, cmd[5:7])) == (14069, 86) and cmd[15] == "cut" and
+                result["acknowledged"] <= int(cmd[14]) < key_on, "Different fighter read-ahead")
     starts = 0
     for line in read("voices.tsv").splitlines():
         row = line.split()
@@ -86,5 +101,6 @@ def check(read, source, drive):
             require(int(row[8]) == addresses[int(row[4])], "Displaced planned sound")
             starts += 1
     require(starts, "No planned starts")
-    return dict(**result, drive_cut=int(cmd[14]), planned_starts=starts, music_field=key_on,
+    timing = dict(last_drive_end=int(cmd[14])) if carry else dict(drive_cut=int(cmd[14]))
+    return dict(**result, **timing, planned_starts=starts, music_field=key_on,
                 music_update=bisect_right(fields, key_on)-1)

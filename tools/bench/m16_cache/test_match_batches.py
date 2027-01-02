@@ -1,6 +1,6 @@
 import unittest
 
-from match_batches import COMMON, FIGHTER, service
+from match_batches import CARRY, COMMON, FIGHTER, service
 
 
 class MatchBatchesTest(unittest.TestCase):
@@ -22,6 +22,24 @@ class MatchBatchesTest(unittest.TestCase):
     def test_complete(self):
         self.assertEqual(self.run_service(), dict(begin=31, delivered=[8, 18, 28, 38, 48, 58],
                                                   acknowledged=61))
+
+    def test_early_prefix_in_carry_trial_only(self):
+        calls = [b"1 0 0 2 2", b"3 0 0 2 2", b"5 0 0 2 2", b"7 0 1 2 2",
+                 b"9 1 1 2 8", b"11 1 1 2 8", b"13 1 1 2 8", b"15 1 2 2 2"]
+        rows, expected = [], []
+        for i, (start, count) in enumerate(COMMON+CARRY):
+            name = "SND00.BIN" if i < 3 else "SND18.BIN"
+            expected.append((name.encode(), start, count, b"abc"))
+            rows.append(f"{2*i+2} S read {name} {start} {count} {count*2048} same abc")
+
+        def check(carry):
+            return service(b"\n".join(calls), "\n".join(rows).encode(), 7, 16, expected, carry=carry)
+        self.assertEqual(check(True)["delivered"], [2, 4, 6, 8, 10, 12, 14])
+        with self.assertRaises(ValueError):
+            check(False)
+        calls[3] = b"7 0 1 2 8"
+        with self.assertRaises(ValueError):
+            check(True)
 
     def test_rejects(self):
         for rows, i, old, new in [
