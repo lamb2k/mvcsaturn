@@ -2,6 +2,24 @@
 
 Development branch only. The release build does not import these tools.
 
+## Fighter program placement
+
+`small_fighter.patch` tests a single program group in the standard 4 MiB layout. Apply in a disposable LF maker tree using `git -c core.autocrlf=false apply`. Fighter ID 36 maps to group 14. Its 11,700 bytes transfer in six sectors and the linker allows 12,048 bytes. The test gives it access to the eight 16 KiB cartridge slots instead of the four large low RAM slots. There is no additional memory or pinned slot. Cartridge execution can cost more and the smaller slots can evict other groups.
+
+The private Ymir experiment changed the group kind in the existing linked table, recomputed the normal boot sums and kept the other groups, data, music and report unchanged. The source patch was applied separately and the decision checked against all 240 table entries. A full maker rebuild with the patch has not been qualified.
+
+Run `python compare.py BASELINE TRIAL --placement --last 4000` on expanded traces. Require identical initial RAM and controller history separately. This mode checks the same gameplay fields and data requests as the default. An execution slot hit skips the saved program lookup, so the mode reports differences in lookup order and counts instead of assuming paired lookups. Read counts use successful OVL.BIN payload completions in ldchk.tsv from step 5 up to but excluding 4000. They exclude the directory. Check every payload against the disc separately. The default comparison still rejects mismatched program requests.
+
+Stage 3, fighters 18/38/36/40, helpers 16/56, cartridge setting 58. At controller origin 35000, updates 2663 through 2673 took 534 refreshes on public M16 and 295 in the experiment. Program transfers there fell from nine to four. Group 5 went from three reads to none. Across the measured fight, program reads fell from 49 to 39, data misses from 220 to 204, elapsed refreshes from 10615 to 9925 and elapsed after step 600 from 9429 to 8739. The longest closed hold moved from 228 at update 2666 to 226 at update 516. Late effects increased from 53 to 57. Both runs missed one request for clip 422. Two adjacent clip requests changed order. At origin 30200 the fighter program was never loaded, yet the longest hold rose from 142 to 160 and the first recorded music start moved from field 7835 to 7846. Keep this experiment out of releases.
+
+At origin 8240 we recorded 4100 updates and measured the same 5 to 4000 interval. The slow-drive runs matched all 4101 gameplay records and all 978 data requests in that interval. Elapsed refreshes fell from 8077 to 7602, longest hold from 137 to 115 and program reads from 31 to 27. This is diagnostic only. A cache write was unfinished at update 4100, and the final picture gap at that boundary was open. The fast-drive pair matched gameplay but data requests differed, including two half-sector reads replaced by full-sector reads. The strict comparison rejected it. Do not attribute a timing gain to that pair.
+
+## Full program slots
+
+Run `python test_full_slots.py COMPILER_ROOT` with the SH-2 toolchain. This independent experiment checks the assembled `full_slots.s` against all 4096 patterns of vacant slots for four group IDs. The asynchronous selector can only preload into an empty slot in the fixed M16 build. For group 10 the intro code can choose an occupied slot, so the filter always calls the original selector. The normal demand path is unchanged. This assumes no eviction preload, region allocation or other special admission rules.
+
+The 40-byte filter is assembled for 0x06026b84. It shares space with other experiments. Use it alone on an unmodified runtime. Before testing, verify 148 bytes of unused padding there, the twelve 16-bit slot IDs at 0x06019b04 and the sole caller at 0x06016d40 of the pointer at 0x06016e5c to 0x060227b4. Host checks cover return values, delegation and bounds. Runtime speed is unmeasured.
+
 ## Data reads during music playback
 
 Apply `three_matchups.patch` and then `loop_read.patch` in a disposable copy of the maker tree. Use `git -c core.autocrlf=false apply` with LF inputs. The final block list should have SHA-256 `fdf9cc81f34c16c5081e1b11a943aae8d1cc5d2df7090f8db4150b6205941101`. Rebuild and verify all 1,333 blocks. The second patch changes just one neighbour of sector 1392 from 2685 to 2589. The packed block uses 7,916 bytes. The requested sector, payload contents and music settings stay unchanged.

@@ -1,5 +1,6 @@
 """Compare two complete M16 cache traces without packaging any capture data."""
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import struct
@@ -191,7 +192,55 @@ def measure(read, last, starts=None):
     return rows, order, programs, sounds, metrics
 
 
-def compare(before, after, last=4000):
+def placement_changes(before, after, rows_a, rows_b, programs_a, programs_b):
+    """An execution slot hit bypasses keep_load. No per-call pairing here."""
+    def profile(read, rows, programs):
+        begin, end = int(rows[5][1]), int(rows[min(4000, len(rows)-1)][1])
+        groups = Counter(key for key, _, timed in programs if timed)
+        sectors = Counter()
+        previous = 0
+        sizes = {}
+        directory = False
+        for line in read("ldchk.tsv").splitlines():
+            f = line.split()
+            require(len(f) >= 4, "Short loader record")
+            if f[3] != b"OVL.BIN":
+                continue
+            require(len(f) == 9 and f[2] == b"read" and f[7] == b"same",
+                    "Unverified program read")
+            field, offset, count, length = (int(f[i]) for i in (0, 4, 5, 6))
+            require(field >= previous and offset >= 0 and count > 0 and length == count * 2048,
+                    "Invalid program read")
+            previous = field
+            if offset == 0:
+                require(count == 2 and not directory, "Invalid program directory")
+                directory = True
+            else:
+                require(directory and offset >= 2, "Missing program directory")
+            identity = (count, int(f[8], 16))
+            require(sizes.setdefault(offset, identity) == identity, "Changed program bytes")
+            if offset and begin <= field < end:
+                sectors[offset] += 1
+        require(directory and len(sizes) > 1, "Missing program reads")
+        return groups, sectors, sizes
+
+    a, x, ids = profile(before, rows_a, programs_a)
+    b, y, other = profile(after, rows_b, programs_b)
+    require(all(ids[k] == other[k] for k in ids.keys() & other.keys()),
+            "Different program payloads")
+
+    def differences(left, right):
+        return {k: [left[k], right[k]] for k in sorted(left.keys() | right.keys())
+                if left[k] != right[k]}
+
+    return dict(same_request_order=[key for key, _, _ in programs_a] ==
+                                   [key for key, _, _ in programs_b],
+                lookups_by_group=differences(a, b),
+                completed_reads=[sum(x.values()), sum(y.values())],
+                reads_by_start_sector=differences(x, y))
+
+
+def compare(before, after, last=4000, *, placement=False):
     starts_a, starts_b = [], []
     a, loads_a, programs_a, audio_a, baseline = measure(before, last, starts_a)
     b, loads_b, programs_b, audio_b, trial = measure(after, last, starts_b)
@@ -203,7 +252,8 @@ def compare(before, after, last=4000):
     return {
         "checked_steps": len(a),
         "data_changes": changes(loads_a, loads_b, "data"),
-        "program_changes": changes(programs_a, programs_b, "program"),
+        "program_changes": (placement_changes(before, after, a, b, programs_a, programs_b)
+                            if placement else changes(programs_a, programs_b, "program")),
         "same_clip_order": same_clips,
         "lost_starts": sorted(played_a - played_b) if same_clips else None,
         "restored_starts": sorted(played_b - played_a) if same_clips else None,
@@ -222,7 +272,9 @@ if __name__ == "__main__":
     parser.add_argument("baseline", type=Path)
     parser.add_argument("trial", type=Path)
     parser.add_argument("--last", type=int, default=4000, help="Expected final step of both captures")
+    parser.add_argument("--placement", action="store_true",
+                        help="Compare program slots using loader completions when lookup order may change")
     args = parser.parse_args()
     result = compare(lambda name: (args.baseline / name).read_bytes(),
-                     lambda name: (args.trial / name).read_bytes(), args.last)
+                     lambda name: (args.trial / name).read_bytes(), args.last, placement=args.placement)
     print(json.dumps(result, indent=2))

@@ -23,6 +23,28 @@ def capture(hit=0):
 
 
 class Comparison(unittest.TestCase):
+    def test_placement_counts_transfers_separately(self):
+        a, b = capture(), capture()
+        directory = b"1 S read OVL.BIN 0 2 4096 same 01\n"
+        read = b"72 S read OVL.BIN 246 6 12288 same 02\n"
+        a["ldchk.tsv"] = directory + read + read.replace(b"72 ", b"100 ")
+        b["ldchk.tsv"] = directory + read
+        a["keep.tsv"] += b"98 1 load 0 14 0 0 0\n100 1 load 1 14 0 0 0\n"
+        with self.assertRaisesRegex(ValueError, "program request counts"):
+            compare.compare(a.__getitem__, b.__getitem__)
+        result = compare.compare(a.__getitem__, b.__getitem__, placement=True)
+        change = result["program_changes"]
+        self.assertFalse(change["same_request_order"])
+        self.assertEqual(change["lookups_by_group"], {14: [1, 0]})
+        self.assertEqual(change["reads_by_start_sector"], {246: [2, 1]})
+        self.assertEqual(change["completed_reads"], [2, 1])
+        for bad in (read, directory, directory + read.replace(b"02", b"03"),
+                    directory + read.replace(b"same", b"bad"),
+                    directory + read.replace(b"12288", b"2048")):
+            b["ldchk.tsv"] = bad
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                compare.compare(a.__getitem__, b.__getitem__, placement=True)
+
     def test_queue_and_start_order(self):
         a, b = capture(), capture()
         queued = b"Q 50 1 0 14 0 0 0\nQ 51 1 0 14 0 0 1\nQ 52 2 0 14 1 1 2\n"
@@ -117,6 +139,12 @@ class Comparison(unittest.TestCase):
                 bad["ranks.bin"] = bytes(record)
             with self.subTest(change=change), self.assertRaises(ValueError):
                 compare.compare(capture().__getitem__, bad.__getitem__)
+            if change != "program":
+                a = capture()
+                a["ldchk.tsv"] = bad["ldchk.tsv"] = (
+                    b"1 S read OVL.BIN 0 2 4096 same 01\n72 S read OVL.BIN 2 1 2048 same 02\n")
+                with self.subTest(placement=change), self.assertRaises(ValueError):
+                    compare.compare(a.__getitem__, bad.__getitem__, placement=True)
 
 
 if __name__ == "__main__":

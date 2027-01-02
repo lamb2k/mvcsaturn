@@ -1,0 +1,13 @@
+diff --git a/maker/prog/src/tools/build/ovl.py b/maker/prog/src/tools/build/ovl.py
+--- a/maker/prog/src/tools/build/ovl.py
++++ b/maker/prog/src/tools/build/ovl.py
+@@ -124,4 +124,9 @@
+         e.update(meta[n])
++        if n == 14:
++            if (e["type"], e["char"], e["kind"], need, a.win_kb) != ("char", 36, 0, 12048, 16):
++                sys.exit("Unexpected M16 group 14 layout")
++            # One 16 KiB cartridge slot, leaving a large low RAM slot free.
++            e["kind"] = 1
+         if a.win_kb and e.get("kind") == 1 and need > a.win_kb * 1024:
+             e["kind"] = 0
+         G.append(e)
