@@ -50,8 +50,43 @@ fail:
 }
 
 #ifdef TRIAL4_EXPECTED
+#ifdef MVC_M17
+/* The fixture offers only the opening bank, at the original stage sector.
+   The disc view observes this word on entry to d_seek. A zero leaves it alone.
+   Use the first 1 KiB of the final arena page. Data storage ends before it
+   and the 24 tail tables grow down from the top of the remaining 3 KiB. */
+extern unsigned m17_bank(const volatile B *ram);
+#define M17_VIEW (*(volatile U *)0x227f93fcu)
+#define M17_RAM ((const volatile B *)0x260bf180u)
+#define M17_OPENING 2u
+
+long m17_seek(long sector)
+{
+    long rc;
+    const volatile B *done = (const volatile B *)0x260dfd08u;
+    U id = m17_bank(M17_RAM);
+    M17_VIEW = 0;
+    if (sector == 880 && id == M17_OPENING && M17_RAM[0x4105] == 8 &&
+        done[63] == 1 && done[18] == 1 && done[38] == 1 &&
+        *(volatile U *)0x260dfd48 == 51 && *(volatile U *)0x260dfd4c == 220160 &&
+        *(volatile U *)0x260dfd5c == 1 && *(volatile U *)0x260dfd60 == 252160 &&
+        *(volatile U *)0x260dfd64 == 271)
+        M17_VIEW = id;
+    rc = ((long (*)(long))0x0601e3c0)(sector);
+    if (rc < 0) M17_VIEW = 0;
+    return rc;
+}
+#endif
+
 int stage_read(volatile U *stage, int count)
 {
+#ifdef MVC_M17
+    U view = M17_VIEW;
+    M17_VIEW = 0;
+    if (!view) return ((Read)0x024d293c)(stage, count);
+    /* A changed roster after seek cannot consume a substituted stage as stock. */
+    if (view != M17_OPENING || m17_bank(M17_RAM) != view) return -1;
+#endif
     if ((U)stage != 0x227ebc00 || *(volatile U *)0x260e72e8 != 691 ||
         *(volatile U *)0x260dfd48 != 51 || *(volatile U *)0x260dfd4c != 220160 ||
         *(volatile U *)0x260dfd5c != 1) return -1;

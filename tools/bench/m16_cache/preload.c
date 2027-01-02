@@ -35,27 +35,7 @@ API U verify25(const U8 *p,U size) {
     }
     return end==size?n:0;
 }
-static U unpack25(const U8 *p,U n,U8 *d,U bytes) {
-    U a=0,b=0;
-    if(n==bytes){ while(a<n){d[a]=p[a];a++;}return 1; }
-    while(a<n) {
-        U op=p[a++],len;
-        if(op<128) {
-            len=op+1;
-            if(len>n-a || len>bytes-b) return 0;
-            do { d[b++]=p[a++]; }while(--len);
-        } else {
-            U dist;
-            if(a>=n) return 0;
-            dist=((op&7)<<8)+p[a++]+1;
-            len=((op>>3)&15)+3;
-            if(len==18){ if(a>=n)return 0;len+=p[a++]; }
-            if(dist>b || len>bytes-b) return 0;
-            do {d[b]=d[b-dist];b++;}while(--len);
-        }
-    }
-    return b==bytes;
-}
+#include "unpack25.h"
 /* count returned by verify25. Zero revokes. live has 35 byte flags. buf[2048], staging[len]. */
 API U fetchbank(const U8 *p,U size,U count,const U8 *live,U key,U off,U len,U8 *staging,U8 *buf) {
     if(!live || !live[0] || !count || count>340 || size>35u*4096u || size<16+12*count || key>=3840 || off>=2048 ||

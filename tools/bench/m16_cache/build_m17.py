@@ -44,9 +44,27 @@ def build(compiler, out):
     label = b"M16 S#  # HZ"
     require(before.count(label) == 1 and after == before.replace(label, b"M17 S#  # HZ"),
             "Unexpected telemetry change")
-    subprocess.run([compiler, "-mb", "-m2", "-Os", "-ffreestanding", "-fno-builtin",
-                    "-fomit-frame-pointer", "-DMVC_M17", "-c", here/"m17_bank.c",
-                    "-o", "m17_bank.o"], cwd=out, check=True)
+    for name in ("m17_bank", "stage_read", "m17_restore", "m17_program"):
+        args = ["-DTRIAL4_EXPECTED=0xeacc6a99u"] if name == "stage_read" else []
+        if name == "m17_program":
+            args = ["-DTRIAL4_PROGRAM"]
+        subprocess.run([compiler, "-mb", "-m2", "-Os", "-ffreestanding", "-fno-builtin",
+                        "-fomit-frame-pointer", "-DMVC_M17", *args, "-c", here/(name+".c"),
+                        "-o", name+".o"], cwd=out, check=True)
+    tools = compiler.parents[1]/"sh-elf/bin"
+    suffix = compiler.suffix
+    subprocess.run([tools/("ld"+suffix), "-Ttext=0x027f9000", "-e", "_stage_read",
+                    "-o", "stage17.elf", "stage_read.o", "m17_bank.o"], cwd=out, check=True)
+    subprocess.run([tools/("objcopy"+suffix), "-O", "binary", "-j", ".text",
+                    "stage17.elf", "stage17.bin"], cwd=out, check=True)
+    require(0 < (out/"stage17.bin").stat().st_size <= 1020, "Stage adapter exceeds reservation")
+    subprocess.run([tools/("nm"+suffix), "-n", "stage17.elf"], cwd=out, check=True)
+    subprocess.run([tools/("ld"+suffix), "-Ttext=0x202384e4", "-e", "_m17_program",
+                    "-o", "program17.elf", "m17_program.o", "m17_restore.o"], cwd=out, check=True)
+    subprocess.run([tools/("objcopy"+suffix), "-O", "binary", "-j", ".text",
+                    "program17.elf", "program17.bin"], cwd=out, check=True)
+    require(0 < (out/"program17.bin").stat().st_size <= 1276, "Program adapter exceeds packet")
+    subprocess.run([tools/("nm"+suffix), "-n", "program17.elf"], cwd=out, check=True)
 
 
 if __name__ == "__main__":
