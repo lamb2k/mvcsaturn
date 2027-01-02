@@ -41,6 +41,25 @@ class MatchBatchesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             check(True)
 
+    def test_eight_at_update_zero_requires_explicit_carry_variant(self):
+        calls = [f"{i*10+1} {int(i >= 4)} " + line.split(" ", 2)[2]
+                 for i, line in enumerate(self.calls)]
+
+        def check(carry=True, early_eight=True):
+            return service("\n".join(calls).encode(), "\n".join(self.rows).encode(),
+                           31, 70, self.expected, carry=carry, early_eight=early_eight)
+
+        self.assertEqual(check()["delivered"], [8, 18, 28, 38, 48, 58])
+        with self.assertRaises(ValueError):
+            check(carry=False)
+        with self.assertRaises(ValueError):
+            check(early_eight=False)
+        for i, wrong in [(3, "31 0 1 2 2"), (4, "41 0 1 2 8"), (3, "32 0 1 2 8")]:
+            saved, calls[i] = calls[i], wrong
+            with self.assertRaises(ValueError):
+                check()
+            calls[i] = saved
+
     def test_rejects(self):
         for rows, i, old, new in [
             (self.calls, 1, "2 2", "2 8"),

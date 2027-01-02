@@ -1188,6 +1188,15 @@ Of 6607 distinct address and size pairs from sample and fill logs, 3000 mapped d
 
 This is a retrospective fit. All nine inputs now inform placement. Match-start selection, executable delivery and performance are untested for this layout. The outgoing keys accounted for 1774 recorded request starts versus 554 incoming, counting both sample and fill logs. That can increase reader work. The unused space in the six-input plan is spent here and cannot also hold a program.
 
+The same command counts how many histories touched each of the 2283 selected keys and how many actually needed its packed copy under this direct layout. A read crossing two keys needs both packed unless the last direct mappings place them consecutively in the same table. Count repeated samples and fills once per key per history.
+
+| Histories | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Keys touched | 0 | 786 | 228 | 325 | 335 | 350 | 153 | 22 | 28 | 56 |
+| Packed copy needed | 1 | 794 | 226 | 324 | 338 | 350 | 152 | 22 | 24 | 52 |
+
+Keep key 45628 for now. It alone had no range requiring a packed copy, but the 17100 history includes a two-byte fill at 2920230 served by the direct map in this model. These observations explain why discarding rare keys is risky even with the lineup fixed. They cannot establish coverage of unplayed moves. For a transfer test, freeze the prediction before trying 18/36/38/2 with helpers 16/56 on stage 3 at origin 39600. This changes one partner from the stage 3 training case while retaining the same controller input. Keep unknown lineups on their ordinary load path.
+
 ##### Gameplay with the nine-input preload
 
 Use the smaller bank command with both `--working STOCK3948 STOCK23000 STOCK30200` and `--combine STOCK39600 STOCK45000 STOCK55000`. Keep `--six --batches`, the original three training inputs and the standard version 5 reader without borrowing. This rebuilds both key sets. The checker requires all three changed transfers (16, 35 and 7 sectors), the unchanged selection load and exact stage contents. The stage sum is `25941c9d`. The runs use the private slow-drive Ymir model with standard cartridge timings. They do not qualify hardware performance.
@@ -1279,6 +1288,22 @@ Run `python carry_trial.py IMAGE.iso ORIGIN CONTROL TRIAL --logs CONTROL.dsk TRI
 | 3948 | 6315 → 6307 | 4002 → 4006 | 11 → 10 | 527 → 436 | 78 → 81 | 986 → 1002 | 813 → 832 | 1052 → 946 | 18 |
 
 Update 5 came 26 fields later on all inputs. Measured fight commands fell from 464 to 447. Game-data reads remained at 12, and program reads at 78. The seven MX09 drive commands per run counted from the save include four outside the fight interval. All 923 effects started with no music underruns. The changed timing moved SND18 into setup, where the plan read 2, 8, 8 and 5 sectors with four separate drive commands. The control used 8, 8 and 7 sectors in one command. The three extra commands and the cost of copying are separate targets. This comparison cannot attribute the slower music or additional hitches to either one alone.
+
+##### Starting SND18 eight sectors at a time
+
+**Rejected.** In the same slow Ymir setup, keep both MX09 copies and change only the SND18 limit at the first eligible service. At slave PC 0x0249a7d8 use R12 = 8 for plan index 1 even before the first update. Retain the roster and instruction checks. The ten-sector buffer cannot take all 23 sectors at once. The three replies at fields 6960, 7035 and 7123 match the original 8/8/7 sectors. Other files interrupt the first two drive commands. The reservation changes from free at stage entry (7164) to fully claimed at 7165.
+
+Run the preceding comparison against the original protected pair with `--early-eight`. The previous carry experiment remains a separate control. Its opening RAM and copy records matched the new experiment byte for byte. The original protected pair still has the four opening RAM differences described above.
+
+| Input | Commands for SND18 prefix | Finish field | Fields after 1500 | Long holds | Held fields | Longest | Meter hitches | First music | Late ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 45000 | 4 → 3 | 13682 → 13615 | 4120 → 4069 | 20 → 16 | 732 → 637 | 72 → 71 | 919 → 918 | 814 → 799 | 1026 → 1135 |
+| 65000 | 4 → 3 | 12306 → 12285 | 3202 → 3200 | 4 → 4 | 151 → 150 | 43 → 43 | 773 → 781 | 795 → 773 | 447 → 429 |
+| 3948 | 4 → 3 | 13642 → 13631 | 4006 → 3991 | 10 → 14 | 436 → 599 | 81 → 96 | 1002 → 1001 | 832 → 791 | 986 → 1032 |
+
+These columns compare the previous carry with the earlier eight-sector limit. Update 5 moved from 7335 to 7311 on each input. Against the original protected pair the finishes were still 11, 8 and 7 fields later. Hitches totaled 2700 against 2644. The fights still issued 78 program and 12 game-data commands combined. All 923 effects started and no stream underruns were logged.
+
+Two checks prevent acceptance. On 45000 the runner rejected an extra update 4001 in the same final field. The diagnostic window ends at 4000 with no excluded program rows. On 3948 the strict comparison stops at the effect order check. To reproduce the last row separately, use `carry_trial.metrics` on each scoped recording and compare `effect_delays.effects` in sequence. At zero-based positions 7 and 8 the first checks changed from 201 then 18 to 18 then 201. Clip 18 still started first. Clip 201 waited 26 game ticks against 17. Keep the strict check. These runs do not establish visual equivalence or physical Saturn performance.
 
 ##### Removing one full-line copy
 

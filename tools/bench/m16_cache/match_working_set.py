@@ -267,6 +267,33 @@ def combined_layout(romg, romd, profile, stock, pack):
     return new_stage, selected, histories, dict(initial_missing=missing, **report)
 
 
+def packed_support(tables, selected, histories):
+    """Count histories that need each packed key under this particular direct map."""
+    locations = {k: (i, j) for i, table in enumerate(tables) for j, k in enumerate(table)}
+    ranges, fallback, counts, observed = set(), set(), Counter(), Counter()
+    for _, samples, fills, _ in histories:
+        needed, touched = set(), set()
+        for address, size in set(samples).union(fills):
+            require(0 < size <= 64 and 0 <= address <= 4194304-size, "Bad match read")
+            ranges.add((address, size))
+            left, right = address//64, (address+size-1)//64
+            touched.update((left, right))
+            if left in locations:
+                i, j = locations[left]
+                if locations.get(right) == (i, j+right-left):
+                    continue
+            fallback.add((address, size))
+            needed.update((left, right))
+        require(needed <= selected, "Uncovered packed range")
+        counts.update(needed)
+        observed.update(touched & selected)
+    histogram = Counter(counts[k] for k in selected)
+    return fallback, dict(ranges=len(ranges), packed_ranges=len(fallback),
+                          keys_by_history_count=dict(sorted(histogram.items())),
+                          touched_by_history_count=dict(sorted(Counter(observed[k] for k in selected).items())),
+                          no_packed_range=sorted(selected-counts.keys()))
+
+
 def combined(romg, romd, profile, stock, pack, library):
     """Retrospective fit only. All nine histories influence selection."""
     new_stage, selected, histories, report = combined_layout(romg, romd, profile, stock, pack)
@@ -278,18 +305,10 @@ def combined(romg, romd, profile, stock, pack, library):
     updated = checked_tables(romg, (991, 194, 458)) + [new_stage]
     mapped = set().union(*updated)
     require(all(h[0] <= mapped | selected for h in histories), "Missing observed key")
-    locations = {k: (i, j) for i, table in enumerate(updated) for j, k in enumerate(table)}
-    ranges = {pair for _, samples, fills, _ in histories for stream in (samples, fills) for pair in stream}
-    fallback = 0
-    for address, size in sorted(ranges):
-        left, right = address//64, (address+size-1)//64
-        if left in locations:
-            i, j = locations[left]
-            if locations.get(right) == (i, j+right-left):
-                continue
+    fallback, support = packed_support(updated, selected, histories)
+    for address, size in sorted(fallback):
         require(check(reader, romd, selected, address, size, 0), "Missing range in packed bank")
-        fallback += 1
-    return dict(ranges=len(ranges), packed_ranges=fallback, **report)
+    return dict(**support, **report)
 
 
 def main():

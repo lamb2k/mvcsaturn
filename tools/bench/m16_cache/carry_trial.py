@@ -103,14 +103,14 @@ def count_commands(log, files, since):
     return sum(lo <= fad < hi for _, _, _, (fad, _) in commands(log, files, since))
 
 
-def check(before, after, origin, logs, files, table, source):
-    a, b = (scope(read, origin)[0] for read in (before, after))
+def check(before, after, origin, logs, files, table, source, *, early_eight=False):
+    (a, control_scope), (b, trial_scope) = (scope(read, origin) for read in (before, after))
     times = transfer(b("carry227.tsv"))
     load = verify_loads(a("ldchk.tsv"), b("ldchk.tsv"), times)
     load["commands"] = [count_commands(log, files, times[0]) for log in logs]
     require(load["commands"][0] > 0 and not load["commands"][1], "Unexpected second drive request")
     profiles = []
-    for read, log, plan, carry in zip((a, b), logs, source, (False, True), strict=True):
+    for read, log, carry in zip((a, b), logs, (False, True), strict=True):
         check_lineup(read)
         fields, rows = step_records(read("step.tsv"), 4000)
         pre, checksum = opening(read, fields[0])
@@ -119,8 +119,12 @@ def check(before, after, origin, logs, files, table, source):
         result, requests = metrics(read, fields)
         result["stage"] = delivery(read, log, layout="combined", six=sound_mode(ev), pin_pair=True,
                                    carry=carry)
-        result["batches"] = match_batches.check(read, plan, log, carry=carry)
-        result["bank"] = verify_ownership(read, 4000, carry=carry)
+        # The early eight-sector trial uses the original 8/8/7 byte ranges
+        # while keeping the earlier opening and page ownership of the carry.
+        plan = source[int(carry and not early_eight)]
+        result["batches"] = match_batches.check(read, plan, log, carry=carry,
+                                                early_eight=carry and early_eight)
+        result["bank"] = verify_ownership(read, 4000, carry=carry, early_eight=carry and early_eight)
         disk = drive_report(read, log, files, table)
         result["commands"] = disk["commands"]
         result["by_file"] = disk["by_file"]
@@ -148,6 +152,7 @@ def check(before, after, origin, logs, files, table, source):
     require(programs == other, "Different program sequence")
     changes(sound, voices)
     return dict(control=left, trial=right, carry=load, starts=starts(sound, voices),
+                recording_windows=[control_scope, trial_scope],
                 diagnostic_only=True, opening_ram_changes=delta,
                 extra_tiles=sum((current-missed).values()), fewer_tiles=sum((missed-current).values()),
                 claims=verify_pages(b, times, right["finish"]))
@@ -160,6 +165,7 @@ if __name__ == "__main__":
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("--logs", type=Path, required=True, nargs=2)
+    parser.add_argument("--early-eight", action="store_true", help="require 8/8/7 sectors on early SND18")
     args = parser.parse_args()
     with args.image.open("rb") as image:
         files = directory(image)
@@ -169,4 +175,4 @@ if __name__ == "__main__":
         source = sources(image, files)
     logs = [p.read_text(encoding="ascii").splitlines() for p in args.logs]
     print(json.dumps(check(lambda n: (args.before/n).read_bytes(), lambda n: (args.after/n).read_bytes(),
-                           args.origin, logs, files, table, source), indent=2))
+                           args.origin, logs, files, table, source, early_eight=args.early_eight), indent=2))

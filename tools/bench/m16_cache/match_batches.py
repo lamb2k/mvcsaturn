@@ -38,18 +38,20 @@ def sources(get, *, carry=False):
     return expected, addresses
 
 
-def service(raw, loader, first, key_on, expected, *, carry=False):
+def service(raw, loader, first, key_on, expected, *, carry=False, early_eight=False):
+    require(not early_eight or carry, "Early service needs the carry setup")
+    short_first = carry and not early_eight
     calls = [tuple(map(int, line.split())) for line in raw.splitlines()]
-    require(len(calls) == len(expected)+1 == (8 if carry else 7) and all(len(c) == 5 for c in calls),
+    require(len(calls) == len(expected)+1 == (8 if short_first else 7) and all(len(c) == 5 for c in calls),
             "Missing plan calls")
     if carry:
-        require(calls[3][0] == first and [c[1] for c in calls] == [0]*4+[1]*4,
+        require(calls[3][0] == first and [c[1] for c in calls] == [0]*4+[1]*(len(calls)-4),
                 "Wrong early prefix timing")
     else:
         require(calls[0][1] == 0 and calls[0][0] < first < calls[1][0], "Wrong plan window")
     require(calls[-1][0] <= key_on, "Wrong plan window")
     for i, (field, step, index, old, new) in enumerate(calls):
-        require((old, new) == (2, 8 if 3+int(carry) <= i < len(expected) else 2) and
+        require((old, new) == (2, 8 if 3+int(short_first) <= i < len(expected) else 2) and
                 index == (0 if i < 3 else 1 if i < len(expected) else 2), "Wrong plan limit")
         if i:
             require(field > calls[i-1][0] and step >= max(0 if carry else 1, calls[i-1][1]),
@@ -73,17 +75,19 @@ def service(raw, loader, first, key_on, expected, *, carry=False):
     return dict(begin=calls[3][0], delivered=[r[0] for r in rows], acknowledged=calls[-1][0])
 
 
-def check(read, source, drive, *, carry=False):
+def check(read, source, drive, *, carry=False, early_eight=False):
     fields, _ = step_records(read("step.tsv"), 4000)
     key_on = music(read, fields[0])
     expected, addresses = source
-    result = service(read("plan217.tsv"), read("ldchk.tsv"), fields[0], key_on, expected, carry=carry)
+    result = service(read("plan217.tsv"), read("ldchk.tsv"), fields[0], key_on, expected,
+                     carry=carry, early_eight=early_eight)
     commands = [row for line in drive
                 if result["begin"] <= int((row := line.split())[0]) <= result["acknowledged"]]
     if carry:
         cmds = [row for row in commands if 14069 <= int(row[5]) < 14155]
-        require([(int(c[5]), int(c[6]), c[15]) for c in cmds] ==
-                [(14069, 2, "done"), (14071, 84, "cut"), (14079, 76, "cut"), (14087, 5, "done")],
+        sequence = ([(14069, 86, "cut"), (14077, 78, "cut"), (14085, 7, "done")] if early_eight else
+                    [(14069, 2, "done"), (14071, 84, "cut"), (14079, 76, "cut"), (14087, 5, "done")])
+        require([(int(c[5]), int(c[6]), c[15]) for c in cmds] == sequence,
                 "Different interrupted prefix")
         for cmd, field in zip(cmds, result["delivered"][3:], strict=True):
             require(int(cmd[0]) <= field <= int(cmd[14])+1, "Unmatched sound delivery")

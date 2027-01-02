@@ -1,11 +1,25 @@
 import unittest
 
-from match_working_set import rebalance, restore_groups, working_set
+from match_working_set import packed_support, rebalance, restore_groups, working_set
 from sparse_replay import bank
 from stage_transfer import COMBINED, WORKING_SET, results
 
 
 class WorkingSetTest(unittest.TestCase):
+    def test_support_counts_inputs_and_both_sides_of_indirect_crossings(self):
+        tables = [[1, 2], [3]]
+        # Repeated samples and fills still count only once per history.
+        histories = [({}, [(127, 2), (191, 2)], [(191, 2), (256, 1)], {}),
+                     ({}, [(256, 1)], [], {})]
+        fallback, stats = packed_support(tables, {1, 2, 3, 4}, histories)
+        self.assertEqual(fallback, {(191, 2), (256, 1)})
+        self.assertEqual(stats, dict(ranges=3, packed_ranges=2, keys_by_history_count={0: 1, 1: 2, 2: 1},
+                                     touched_by_history_count={1: 3, 2: 1}, no_packed_range=[1]))
+        with self.assertRaisesRegex(ValueError, "Uncovered"):
+            packed_support(tables, {3, 4}, histories)
+        with self.assertRaisesRegex(ValueError, "Bad match read"):
+            packed_support(tables, {2, 3, 4}, [({}, [], [(191, 65)], {})])
+
     def test_exchange_preserves_original_and_crossing_keys(self):
         data = bytes([1])*2048+bytes(2048)
         def pack(raw):

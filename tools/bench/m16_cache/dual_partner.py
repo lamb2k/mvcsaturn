@@ -93,22 +93,24 @@ def check_reservation(programs, owners, top):
             and programs.isdisjoint(range(620, 638)), "Lost two-partner reservation")
 
 
-def verify_ownership(read, last, *, carry=False):
+def verify_ownership(read, last, *, carry=False, early_eight=False):
     """Check the field-change stream and independent program cache samples."""
     from compare import step_records
     from evictions import ownership
     from preload_replay import POOL as pool_map, residency
+    require(not early_eight or carry, "Wrong early sound experiment")
     fields, _ = step_records(read("step.tsv"), last)
     init = read("sparse85.tsv").splitlines()[0].split()
     require(len(init) == 4 and init[2] == b"init" and 161 <= int(init[1]) <= 4000,
             "Missing installation record")
     start, end = int(init[0]), fields[4000]
+    first_reserved = start+1
     update = int(init[1])-1
     require(fields[update] <= start <= fields[update+1], "Installation outside recorded update")
     try:
         read("delivery110.tsv")
     except (FileNotFoundError, KeyError):
-        pass
+        require(not carry, "Carry requires stage delivery evidence")
     else:
         from stage_transfer import window
         # All verified layouts own exactly the same pages and arena.
@@ -118,7 +120,13 @@ def verify_ownership(read, last, *, carry=False):
         # snapshot shows the ordinary stage claim, then the full reservation.
         # In the MX09 experiment the last ordinary claim is one field
         # before entry and the full reservation appears one field after.
-        start = first-1 if carry else first+1
+        # With early eight-sector service the last ordinary claim is
+        # sampled at entry itself. The full claim is still at first+1.
+        if carry:
+            start = first if early_eight else first-1
+            first_reserved = first+1
+        else:
+            start, first_reserved = first+1, first+2
     mapping = read("rkpg.bin")
     require(len(mapping) == 2052 and struct.unpack_from(">I691H", mapping) == (691, *pool_map),
             "Wrong pool mapping")
@@ -131,7 +139,7 @@ def verify_ownership(read, last, *, carry=False):
                     and programs.isdisjoint(range(620, 638)), "Busy before stage claim")
             observed_before = True
         if start < field <= end:
-            require(changes or field == start+(2 if carry else 1), "No first reservation snapshot")
+            require(changes or field == first_reserved, "No first reservation snapshot")
             check_reservation(*ownership(row, mapping)[0][1:])
             changes += 1
     samples = 0
