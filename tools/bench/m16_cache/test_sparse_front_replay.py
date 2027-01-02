@@ -2,7 +2,17 @@ import os
 from pathlib import Path
 import unittest
 
-from sparse_front_replay import replay
+from sparse_front_replay import interval_counts, replay
+
+
+class IntervalTest(unittest.TestCase):
+    def test_one_based_lookup_and_empty_ranges(self):
+        calls = {161: 1, 164: 8, 165: 12}
+        results = interval_counts(calls, [(0, 160), (160, 161), (161, 163), (163, 165), (165, 4000)])
+        self.assertEqual([r["expansions"] for r in results], [0, 1, 0, 11, 0])
+        for pair in [(-1, 1), (9, 9), (0, 4001)]:
+            with self.assertRaises(ValueError):
+                interval_counts(calls, [pair])
 
 
 @unittest.skipUnless(os.environ.get("M16_MAIN_LIB"), "Set M16_MAIN_LIB to the counted main reader")

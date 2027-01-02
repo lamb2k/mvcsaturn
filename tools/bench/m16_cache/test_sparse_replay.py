@@ -64,6 +64,48 @@ class MainCacheTest(unittest.TestCase):
         self.assertIsNone(Reader(path, old).get(2048, 1))
 
 
+@unittest.skipUnless(os.environ.get("M16_PAIR_LIB"), "Set M16_PAIR_LIB to the counted paired reader")
+class PairedCacheTest(unittest.TestCase):
+    def reader(self, blocks):
+        pages, _ = bank(blocks, "main")
+        self.head = pages[0]
+        return Reader(Path(os.environ["M16_PAIR_LIB"]).resolve(), pages)
+
+    def expansions(self):
+        return int.from_bytes(self.head[12:16], "big")
+
+    def test_alternation_then_replace_least_recent_group(self):
+        # Six distinct units per group. Access fresh units to bypass the line cache.
+        blocks = [(i, 63, bytes([0, i+10, 248, 0, 255, 248, 0, 92])) for i in range(3)]
+        r = self.reader(blocks)
+        for group, offset, expected in [(0, 0, 1), (1, 0, 2), (0, 1, 2), (2, 0, 3),
+                                        (0, 2, 3), (1, 1, 4)]:
+            self.assertEqual(r.get(2048*group+64*offset, 64), bytes([group+10])*64)
+            self.assertEqual(self.expansions(), expected)
+        self.assertIsNone(r.get(0, 1, 1))
+        self.assertEqual(self.expansions(), 4)
+
+    def test_failed_decode_invalidates_victim_and_preserves_prior_output(self):
+        r = self.reader([(0, 3, bytes([0, 11, 248, 0, 109])),
+                         (1, 3, bytes([0, 22, 248, 0, 109])),
+                         (2, 1, bytes([0, 33, 248]))])
+        self.assertEqual(r.get(0, 1), bytes([11]))
+        self.assertEqual(r.get(2048, 1), bytes([22]))
+        self.assertIsNone(r.get(4096, 1))
+        self.assertEqual(ct.string_at(r.base+144, 1), bytes([22]))
+        self.assertEqual(r.get(64, 1), bytes([11]))
+        self.assertEqual(self.expansions(), 3)
+
+    def test_crossing_full_groups(self):
+        blocks = [(i, 0xffffffff, bytes([0, i+6]+[248, 0, 255]*7+[248, 0, 118]))
+                  for i in range(2)]
+        r = self.reader(blocks)
+        self.assertEqual(r.get(2046, 4), bytes([6, 6, 7, 7]))
+        self.assertEqual(r.get(0, 64), bytes([6])*64)
+        self.assertEqual(r.get(4032, 64), bytes([7])*64)
+        self.assertEqual(self.expansions(), 2)
+
+
 @unittest.skipUnless(os.environ.get("M16_SPARSE_LIB"), "Set M16_SPARSE_LIB to the host reader")
 class NativeReadTest(unittest.TestCase):
     def reader(self, blocks, cache=False):

@@ -1,5 +1,6 @@
 """Replay a recorded split-reader dispatch stream with a counted native reader."""
 import argparse
+from bisect import bisect_right
 from collections import Counter
 import json
 from pathlib import Path
@@ -13,7 +14,20 @@ from sparse_replay import Reader, bank, check, select, trace
 from sparse_trial import front_stats, returns
 
 
-def replay(read, last, data, chosen, blocks, library, wide=False, verify_front=False):
+def interval_counts(expansions, ranges):
+    """Map one-based reader calls to half-open zero-based game update ranges."""
+    steps = sorted(expansions)
+    def before(step):
+        i = bisect_right(steps, step)
+        return expansions[steps[i-1]] if i else 0
+    result = []
+    for lo, hi in ranges:
+        require(0 <= lo < hi <= 4000, "Invalid expansion window")
+        result.append(dict(start=lo, stop=hi, expansions=before(hi)-before(lo)))
+    return result
+
+
+def replay(read, last, data, chosen, blocks, library, wide=False, verify_front=False, ranges=()):
     raw = read("sparse85.tsv")
     calls = returns(raw, last, helpers=True, split=read("split88.tsv"))
     original = front_stats(read("full86.tsv"), calls, last)
@@ -57,6 +71,7 @@ def replay(read, last, data, chosen, blocks, library, wide=False, verify_front=F
         require(all(stats[k] == n for k, n in original.items()), "Different front-cache behavior")
     return dict(packed=used, payload_pages=len(pages)-2, slots=len(tags),
                 counts=dict(stats), expansions=max(expansions.values()),
+                intervals=interval_counts(expansions, ranges),
                 expansions_before_1500=max((v for k, v in expansions.items() if k <= 1500), default=0))
 
 
@@ -69,6 +84,8 @@ if __name__ == "__main__":
     parser.add_argument("--last", type=int, default=4000)
     parser.add_argument("--wide", action="store_true")
     parser.add_argument("--verify-front", action="store_true")
+    parser.add_argument("--window", type=int, nargs=2, action="append", default=[],
+                        metavar=("START", "STOP"), help="count expansions from START up to but excluding STOP")
     args = parser.parse_args()
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "maker" / "data"))
     from romd_blk import pack
@@ -83,5 +100,5 @@ if __name__ == "__main__":
     chosen = select(tables, training)
     result = replay(lambda f: (args.trial/f).read_bytes(), args.last, data, chosen,
                     packed_groups(data, chosen, pack), args.library.resolve(),
-                    args.wide, args.verify_front)
+                    args.wide, args.verify_front, args.window)
     print(json.dumps(result, indent=2))

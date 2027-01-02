@@ -10,6 +10,10 @@
  */
 typedef unsigned char byte;
 
+#if defined(M16_SPARSE_PAIR) && !defined(M16_SPARSE_MAIN)
+#error The second scratch half belongs to IRQ readers outside main-only mode
+#endif
+
 static unsigned get16(const byte *p)
 {
     return ((unsigned)p[0] << 8) | p[1];
@@ -84,7 +88,17 @@ static const byte *lookup(byte *const *pages, unsigned key, unsigned context)
         (!page && off < DIRECTORY+10*count)) return 0;
     data = pages[page] + off;
     if (len < size) {
+#ifdef M16_SPARSE_PAIR
+        /* Main-only banks have no interrupt caller. Reuse that scratch half
+         * and its tag. Byte 212 is in the unused second output buffer. */
+        unsigned slot = head[212] & 1;
+        if (get16(head+8+2*slot) != group+1) slot ^= 1;
+        tag = head+8+2*slot;
+        scratch = pages[banks] + slot*2048;
+        head[212] = (byte)slot;
+#else
         scratch = pages[banks] + context*2048;
+#endif
         if (get16(tag) != group+1) {
             tag[0] = tag[1] = 0;
             if (!expand(data, len, scratch, size)) return 0;

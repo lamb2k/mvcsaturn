@@ -341,6 +341,51 @@ For each recording take consecutive picture changes from `compare.picture_change
 
 The matched wider reader produced 36 more gaps in this range, of which the count without an overlapping command grew by 23. A shorter gap could also be a longer freeze that improved. These are distributions, not a one-to-one pairing of frames or hitch counter events. Compare CPU work and drawing on matched game updates in the no-command group before attributing the extra gaps to the drive.
 
+#### Matching elapsed time on the same game updates
+
+Use `python update_windows.py IMAGE.iso WIDER CONTROL` with each recording directory beside its original .dsk file. The reference here is the wider reader on slow 3948 and the comparison is public Trial 4 with the passive recorder. Supply step.tsv and visible.bin. Verify opening RAM, sampled fighter RAM and gameplay in the standard comparison first. The window tool checks the gameplay columns again.
+
+For the 46 gaps with no overlapping command above, take the last logged game update at or before each picture boundary. Compare elapsed fields between those two update numbers in both runs. Include all updates in a field when choosing the boundary. Drop an empty range and report it separately. Check drive activity again over the resulting update spans on **both** runs. Each update range is fixed using the wider recording. Neither the pixels nor the picture boundaries in the other recording are assumed to match.
+
+| Overlap on either update span | Ranges | Wider fields | Trial 4 fields | Trial 4 shorter / equal / longer |
+| --- | ---: | ---: | ---: | ---: |
+| None | 27 | 181 | 142 | 22 / 3 / 2 |
+| Some | 19 | 136 | 257 | 6 / 4 / 9 |
+
+No range was empty. The wider reader removed time in the second group and added time in the first. This selection targets a symptom specific to the wider recording. Use the full run to assess overall speed.
+
+#### Retain two expanded groups
+
+Compile `sparse_read.c` with both `M16_SPARSE_MAIN` and `M16_SPARSE_PAIR` for an optional two-entry cache of expanded groups. Keep the same version 4 bank, helpers, split reads, wide assembly and activation at update 279. Each half of the existing scratch page stores one expanded group of up to 2048 bytes. The second uses the tag at offset 10 and the last-used index at offset 212 in the unused interrupt output buffer. Both tags start clear. The previous group remains available when the reader switches back after accessing a second one. Failed expansion invalidates the victim before writing. IRQ callers are still excluded. No extra pool pages are allocated. The SH-2 module is 1568 bytes and ends before the direct tags at offset 1792.
+
+Use `M16_SPARSE_COUNT` for the host build and point `M16_PAIR_LIB` at that library for the tests. Run the wide host replay above on the original wider trace with each library. Append one `--window START STOP` per clear range from the comparison, for example `--window 2656 2658`. Calls use one-based update numbers. Each window counts calls for zero-based updates from START up to but excluding STOP. The 27 ranges had 236 expansions with one group and 162 with two. The full replay went from 3135 to 2566, with 288 and 251 before update 1500. Both returned the same requested bytes in the host checks, with the same direct hits and fallback decisions. Counts alone do not establish a timing improvement.
+
+#### Matched slow 3948 with two expanded groups
+
+Run `sparse_trial.py` with `--front --helpers --split` against Trial 4 and against the wider reader. Repeat `update_windows.py` with the same WIDER reference and the two-group recording as comparison. Of the 27 ranges above, two now overlap a drive command. On the other 25 the combined elapsed fields were 135 for Trial 4, 171 for the wider reader and 160 with two groups. That local saving did not carry through to the full comparison.
+
+| Metric | Trial 4 | Wider | Two groups |
+| --- | ---: | ---: | ---: |
+| Fields from update 5 to 4000 | 9287 | 7679 | 7686 |
+| Fields after update 1500 | 5896 | 5036 | 5042 |
+| Drive commands | 416 | 283 | 283 |
+| Game data commands | 193 | 82 | 82 |
+| Picture changes | 1365 | 1333 | 1337 |
+| Holds of at least 30 fields | 67 | 42 | 38 |
+| Total fields in those holds | 3350 | 1884 | 1803 |
+| Worst hold | 172 | 151 | 179 |
+| Hitch increments | 943 | 993 | 994 |
+| First music from update zero | 1071 | 1048 | 1048 |
+| Missing effects | 2 | 3 | 3 |
+| Late effects | 47 | 49 | 49 |
+| Late effect delay in ticks | 857 | 1127 | 1083 |
+
+The 4001 gameplay records matched in the game columns, along with opening RAM, 41 fighter samples, program order, 305 effect requests and counts by key of the 293 tile fetches without uploads. Upload sets differed. The two wide variants agreed on update, result, interrupt state, address and width for 369764 reader calls. Both lost the first start of 623 in addition to 422 and 611. Neither recorded a music underrun.
+
+Use `--detail 1398 1414` with the two wide variants. Both had 13 overlapping drive commands with identical types, positions and lengths including nine game data commands. The first music read moved ahead of the second data read. The update interval shrank from 195 to 192 fields. But the three picture changes occurred at 9542, 9577 and 9728 in the original wide run, and at 9541, 9548 and 9727 with two groups. The middle change came 29 fields earlier while the last barely moved. This accounts for the longer visible freeze without an extra read. The observation does not isolate the cause of that presentation timing.
+
+**Reject for integration.** On this input the longer maximum hold, existing missing sound and lack of a sustained speed gain outweigh the reduction in expansions. These are private Ymir timing results with free installation and caller filtering. No physical Saturn, full performance screen or audio and pixel fidelity acceptance is implied.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
