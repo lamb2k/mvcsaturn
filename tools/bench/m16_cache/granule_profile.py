@@ -35,7 +35,7 @@ def checked_tables(romg, sectors):
     return tables
 
 
-def requests(read, last):
+def requests(read, last, *, before=None):
     fields, _ = step_records(read("step.tsv"), last)
     answers = []
     for line in read("answers.tsv").splitlines():
@@ -61,7 +61,9 @@ def requests(read, last):
                 and (3 * page + unit // 32, unit % 32 * 64, length) == (sector, offset, count),
                 "Call and loader answer disagree")
         origin = page * 4096 + unit * 64
-        if step - 1 < 5:
+        if before is not None and field >= before:
+            rejected["after_window"] += 1
+        elif step - 1 < 5:
             rejected["opening"] += 1
         elif not (0 < begin <= field and 0 < size <= 64 and 0 <= address < address + size <= 4194304
                   and (origin <= address < origin + length

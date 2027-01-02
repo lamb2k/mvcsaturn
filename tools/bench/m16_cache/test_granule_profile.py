@@ -24,6 +24,11 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(rows, [(6152, 2, 1)])
         self.assertEqual(skipped, {"opening": 1})
 
+    def test_field_cutoff(self):
+        rows, skipped = requests(self.data.__getitem__, 6, before=15)
+        self.assertEqual(rows, [])
+        self.assertEqual(skipped, {"opening": 1, "after_window": 1})
+
     def test_unattributed(self):
         self.data["gran67.tsv"] = self.data["gran67.tsv"].replace(b"6152", b"6142")
         rows, skipped = requests(self.data.__getitem__, 6)

@@ -46,17 +46,23 @@ def unit(data, key):
     return data[start:start+64]
 
 
-def room(sources):
-    """Whole cache pages surviving every observed field and program transition."""
+def shared_masks(sources):
+    """Intersect available 256-byte units across fields and program transitions."""
     shared = None
     for read, last in sources:
         require(last in (4000, 4100), "Unexpected recording length")
         fields, _ = step_records(read("step.tsv"), last)
         for _, mask in history(read, fields[0], fields[4000]-1):
-            pages = {p for p, bits in mask.items() if bits == FULL}
-            shared = pages if shared is None else shared & pages
+            if shared is None:
+                shared = mask.copy()
+            else:
+                shared = {p: bits & mask[p] for p, bits in shared.items() if p in mask}
     require(shared is not None, "Missing occupancy records")
-    return sorted(shared)
+    return {p: bits for p, bits in shared.items() if bits}
+
+
+def room(sources):
+    return sorted(p for p, bits in shared_masks(sources).items() if bits == FULL)
 
 
 def preloaded(romg, romd, sectors=(991, 194, 458, 880)):
@@ -71,8 +77,7 @@ def preloaded(romg, romd, sectors=(991, 194, 458, 880)):
     return result
 
 
-def supplement(data, keys, pack):
-    """Measure scattered pages. Keep the entire index and all payloads in memory only."""
+def packed_groups(data, keys, pack):
     groups = {}
     for k in keys:
         group, bit = divmod(k, 32)
@@ -83,6 +88,13 @@ def supplement(data, keys, pack):
         encoded = pack(raw)
         payload = encoded if len(encoded) < len(raw) else raw
         blocks.append((group, mask, payload))
+    return blocks
+
+
+def supplement(data, keys, pack):
+    """Measure scattered pages. Keep the entire index and all payloads in memory only."""
+    blocks = packed_groups(data, keys, pack)
+    groups = {group: mask for group, mask, _ in blocks}
 
     # A flat virtual directory spans pages, with no split records.
     per_page = PAGE // ENTRY.size
@@ -174,7 +186,9 @@ def report(romd, romg, histories, pack, controls=None):
     result = dict(original_keys=len(resident), observed_keys=len(all_keys),
                   exclusive_keys=exclusive, supplement=supplement(romd, all_keys-resident, pack))
     if controls:
-        result["shared_pages"] = room(controls)
+        masks = shared_masks(controls)
+        result["shared_pages"] = sorted(p for p, bits in masks.items() if bits == FULL)
+        result["partial_pages"] = {p: hex(bits) for p, bits in masks.items() if bits != FULL}
         result["whole_loads"] = whole_loads(control_loads(controls), all_keys | resident, romd)
     return result
 

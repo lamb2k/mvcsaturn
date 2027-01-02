@@ -89,6 +89,49 @@ The seven original controls share 23 whole pages (831–848 in the pool and logi
 
 **Host sizing only.** A runtime trial needs a separate lookup on the slow path ahead of `gl_fill`, protection against eviction, safe pointer lifetimes across interrupts, and ordinary fallback for unknown data and other entry points. Check decompression work, fallback reads, sound starts, image delivery, transitions and the in-game report on held-out inputs. Music, effects, graphics and program reads remain separate costs.
 
+### Native sparse reader and decoded cache
+
+`sparse_read.c` is a freestanding C candidate. It has been cross-compiled for big-endian SH-2 and executed as a Windows library. It is **not linked into a game build**. The Windows tests exercise the same source with an optional decompression counter. No audio or graphics changes.
+
+The reader takes the original address and size before expansion to a fill. It returns a short, aligned view only when every needed 64-byte unit is present. A zero return requires the ordinary slow path. Do not register these bytes as complete 1024-byte runs in `fl_own` or use them for `fl_held`. The two contexts each have a 2048-byte decode buffer, an aligned output and a staging buffer for boundary crossings. A miss preserves the previous output. A successful read replaces that context's output. The caller must guarantee that the previous pointer is dead and that no nested call reuses the same context.
+
+Keep both sides of crossing reads unless the last original ROMG mappings place them side by side. Also retain keys observed at attributed fills even if they appear in an original table. This added 49 keys to the six-history estimate. The new directory entry uses ten bytes, with page and offset represented by a single four-byte-unit index. The 408-byte prefix includes 32 SH-2 page addresses. The full profile has 2238 keys in 269 groups and occupies 85968 bytes before scratch and decoded cache. Only 48 bytes remain in its 21 payload pages. Include any future changes to the directory or payload before allocating pages.
+
+The original controls above share mask `0xfe00` on logical arena page 1011, seven contiguous 256-byte units. Use `granule_budget.py` with all seven controls to reproduce this. The smaller cache uses this 1792-byte tail. Each of four sets keeps four main-task units and two interrupt units with separate FIFO replacement. The larger cache doubles the sets and reserves another page. Total modeled data with the tail cache is 91904 bytes, leaving 4096 bytes of the sampled 96000. This would replace most of the existing data cache. Code, stack and installation costs are separate. The SH-2 object built with `-m2 -mb -Os -ffreestanding -fno-builtin -fstack-usage` contains 1344 bytes of text and no unresolved symbols. The largest static call chain from sparse_read through cached and lookup totals 132 stack bytes before caller and interrupt costs.
+
+#### Reproduce the host replay
+
+Build the reader as a native shared library in a fresh scratch directory. For example, use `cc -O2 -shared -fPIC -DM16_SPARSE_COUNT sparse_read.c -o reader.so` on Linux. On Windows use MSVC x64 with `/O2 /DM16_SPARSE_COUNT /LD` and `/link /EXPORT:sparse_read`. Use a trusted local library. Set `M16_SPARSE_LIB` to its absolute path for the native unit tests. From this directory run `python -B -m unittest discover`.
+
+Run `python sparse_replay.py IMAGE.iso LIBRARY --cache tail --train DIR LAST --check DIR LAST`. Repeat the training and check pairs as needed. Supply step.tsv, gran67.tsv and answers.tsv. Use the same last steps and probe histories as above. Every replay checks presence and absence for all 65536 keys and compares the bytes of every returned request with the original. An eligible fill has a validated matching answer and an attributable small request from step 5 up to the field of step 4000. The opening, ambiguous events and later fields are reported separately. The 4160-byte fallback path has no fill answer.
+
+Training on the original slow 35000, 8240 and 17100 recordings produced 1682 keys. On the three different input histories with the earlier stage-slot change, this served 849/1064, 699/910 and 419/452 eligible fills respectively at 3948, 23000 and 30200. That leaves 459 uncovered. The six-input profile served all 5931 eligible training fills. Those histories excluded 54 opening, 69 ambiguous and 31 later events. The following check trains six times, omitting exactly the indicated slow history from each profile. Keep fast and additional variants out of training.
+
+| Omitted input | Served | Eligible |
+| --- | ---: | ---: |
+| 35000 | 1551 | 1692 |
+| 8240 | 934 | 961 |
+| 17100 | 796 | 852 |
+| 3948 | 980 | 1064 |
+| 23000 | 881 | 910 |
+| 30200 | 439 | 452 |
+
+These are recorded fill calls including cache hits. Coverage does not predict the number of drive commands saved. A different reader will also change later requests.
+
+#### Repeated reads
+
+Train on all six slow histories. Append `--sequence DIR LAST` for each earlier stage-slot experiment with reads68.tsv and step.tsv. These files contain only the returns into the stage table. Skip requests whose units are all in the original four tables. Start each recording cold and submit the remaining reads in order as a single context. Compare the same calls with only the last decoded group, with the additional 4096-byte cache and with the smaller tail cache. Use the counted host build. All three served the same 332967 requests and returned matching bytes.
+
+| Stage-slot recording | Calls | Group expansions alone | With full page | With tail | Peak expansions per step, alone / full / tail |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Slow 3948 | 94304 | 13771 | 573 | 921 | 142 / 8 / 9 |
+| Slow 23000 | 32559 | 6044 | 136 | 219 | 62 / 5 / 5 |
+| Slow 30200 | 34145 | 7076 | 160 | 232 | 36 / 5 / 5 |
+| Fast 8240 | 88220 | 14734 | 746 | 1058 | 65 / 11 / 12 |
+| Slow 17100 | 83739 | 12802 | 676 | 927 | 66 / 8 / 8 |
+
+The tail cache brings expansions from 54427 to 3357 on this subset while preserving a page for fallback. This omits intervening accesses outside the stage table and cannot establish the actual replacement order, instruction cost or frame rate. Before enabling a runtime trial, prove the pointer lifetime at each caller, reserve the pages through transitions, verify loaded bank identity and reset tags on changes. Test the ordinary fallback with the reduced space. Compare the resulting game against a matched control including audio starts, report and all drive traffic.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
