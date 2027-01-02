@@ -26,6 +26,48 @@ Append `--also DIR2 LOG2 --also DIR3 LOG3 --also DIR4 LOG4` for four different i
 
 For the public stage 3 fight below, use the default controller origin, then 23000, 30200 and 35000. The four recordings had 217 distinct first data and program commands overlapping long holds. Of these, 21 appeared in long holds across all four recordings. They transferred 166 KiB per recording and overlapped 1002 refreshes across the four fights. Including commands in at least three recordings brings the totals to 46 commands, 390 KiB and 1853 refreshes. These sizes describe the original disc transfers. Measure the cost of retaining the needed slices separately.
 
+## Waiting for packed game data
+
+The master waits in `fl_iox` in `src/runtime/rt.c` while the other processor handles `fill_poll` in `maker/link12/src/art/sat_gfx.c`. To isolate one part of this wait, run `python fill_waits.py IMAGE.iso --train DIR1 LOG1 --train DIR2 LOG2 --train DIR3 LOG3 --train DIR4 LOG4 --check DIR5 LOG5`. Add more check pairs as needed. Use the same public image and full drive traces as above, with step.tsv, visible.bin, ranks.bin, ldchk.tsv and answers.tsv in each directory. Match each fill answer to its lookup, including hits. The separate 4160-byte piece path has no fill answer. Multi-sector fills are checked for order and excluded from packed misses.
+
+A counted command must fit between the missed lookup and verified loader completion, inside a single fill request. `wait` measures from entry to the recorder's answer, `drive` counts the command interval inside that window and `held` counts its intersection with long picture holds. These overlap. The first count excludes any wait before the slave sees the request. None of the three predicts time saved. The test uses the first completed read of the same address and length since boot to distinguish first commands.
+
+In six stage 3 histories on the slow model, first packed commands during those waits accounted for 4326 of the 5175 refreshes where first data commands overlapped long holds. The count includes the default input and origins 23000, 30200, 35000, 8240 and 17100. Train on the first four only. Give each block one point per drive refresh plus one per refresh in a long hold. Keep up to 32 blocks seen in at least three training histories, breaking ties by lowest sector. Repeated reads count for time but each recording gets one vote per block.
+
+| History | Packed reads | In selected set | Drive refreshes for selected reads | Of those in long holds |
+| --- | ---: | ---: | ---: | ---: |
+| Default | 149 | 40 | 480 | 392 |
+| 23000 | 84 | 35 | 418 | 310 |
+| 30200 | 68 | 32 | 384 | 310 |
+| 35000 | 170 | 47 | 570 | 469 |
+| 8240 | 111 | 20 | 241 | 143 |
+| 17100 | 106 | 20 | 244 | 146 |
+| 8240 fast | 105 | 18 | 9 | 0 |
+| A slow | 134 | 5 | 60 | 36 |
+| B slow | 130 | 7 | 85 | 59 |
+
+The same list covers few reads outside this team. A shipping loader would need a team-specific plan, a way to tell whether the drive benefits, and normal reads when the plan is absent or the drive cannot support it.
+
+### CD controller experiment
+
+Private Ymir test only. Assemble `park_read.s` big endian for SH-2 at 0x06026b84. Require 144 bytes and SHA-256 `f690fca5c76f6fe68a05520f7d3268d20680f3af67cbbb52d150b6a5e8f518de`. Use a fresh recorder process for each run. Insert the bytes as a comma-separated list at ADAPTER60 in `park_probe.inc` and include it before the slave instruction trace dispatch. Verify the original public M16 image SHA-256 `61b36d981d8927eb544aeab83c2601c9fdb87321fa966acfe03725e31b539748` and ROMD.BIN start at logical sector 46220. Set PRE60 to off for a control and on to test the list.
+
+At the first recorded lookup the host places 32 complete blocks into partition 1, using 128 of the model's 200 sector buffers. Regular streaming continues on partition 0. After a cache miss and the normal disc suspension, the host dispatches selected reads. The SH-2 requests four sectors without deleting them (0x61), transfers 4096 words, ends the transfer and checks the returned count. The recorder checks every transferred byte against the original block. The existing verifier, decoder and cache writes still run. A failed transfer stops this diagnostic. No extra host copies are supplied to the game during play.
+
+This measures guest transfers with a prepared partition and free host lookup. It omits preparation and recovery. A contiguous copy would take 256 KiB on disc per list. For scale, the existing boot log at 8240 has three 128-sector seeks taking 61 to 62 refreshes on the slow model and two taking six refreshes on the fast model. Those are separate reads. The proposed preload has not been timed.
+
+The disabled control at origin 17100 reproduced 4101 step records, 478 drive records and 10418 voice records. The first version used the partition immediately, including warm-up. To reproduce that case in the probe, set `ready` to true. The first substitution was block 4528 at update 0. All three trials changed the data request count and lost the start of effect 481 at tick 47.
+
+| Origin | Public requests | Immediate use | Missing effects on public | Missing with immediate use |
+| --- | ---: | ---: | --- | --- |
+| 17100 | 909 | 914 | 422, 612 twice | 422, 481 |
+| 8240 | 987 | 992 | 422 | 422, 481 |
+| 35000 | 1756 | 1760 | 422 | 422, 481 |
+
+At 17100, sector 1879 changed from a miss to a hit. Two extra sectors, 1872 and 1881, then entered the fill ring before update 1. Later requests began using different slots and lengths. Reject immediate use even where the total time fell.
+
+The checked-in probe defers substitution until the first music key-on, using word 21 of `mvc_audio_sstat`. Run `python park_check.py PUBLIC TRIAL SECTORS --last 4000` with the comma-separated sectors in ascending order from `fill_waits.py`. Use 4100 at 17100. Supply the usual comparator files plus ram0.bin, ldchk.tsv, answers.tsv, snd.tsv and the trial's park60.tsv. The check verifies the opening through the first music start, then compares ordered disc completions, partition reads and gameplay. Check music continuity, tile placement and the performance report separately.
+
 ## Preloading the common sectors
 
 Three of the 21 commands above read program groups 43, 58 and 95. The other 18 transferred 138 KiB in total per recording and overlapped 856 refreshes across all four recordings. They comprised one raw sector (1107) and 17 packed blocks. Pair the relative sector numbers with the first requested keys in `holds.py` for packed blocks.
