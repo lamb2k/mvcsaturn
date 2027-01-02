@@ -2,6 +2,24 @@
 
 Development branch only. The release build does not import these tools.
 
+## Data reads during music playback
+
+Apply `three_matchups.patch` and then `loop_read.patch` in a disposable copy of the maker tree. Use `git -c core.autocrlf=false apply` with LF inputs. The final block list should have SHA-256 `fdf9cc81f34c16c5081e1b11a943aae8d1cc5d2df7090f8db4150b6205941101`. Rebuild and verify all 1,333 blocks. The second patch changes just one neighbour of sector 1392 from 2685 to 2589. The packed block uses 7,916 bytes. The requested sector, payload contents and music settings stay unchanged.
+
+In a private Ymir slow-drive comparison, keep the same program fallback, standard cartridge timing, stage 3, team order 18/38/36/40, helpers 16/56, controller origin 30200 and 4,000 updates. Check initial RAM, all 4,001 step records, the order of program and data requests, tile placements and sound starts. The timing window starts at update 5. From the combined layout to the single-neighbour change, the load at update 3346 became a hit. Music refill delivery moved from field 12617 to 12603. Recorded underruns fell from one to zero and minimum sample lead went from -3090 to +1006. All previous effect starts survived. Elapsed refreshes fell from 6216 to 6198 and the longest closed hold remained 142.
+
+This result covers one input history. Public M16 already had zero underruns on this route. All three runs still had three missing effect starts. The total time in closed holds of at least 30 refreshes rose from 1400 to 1404 against the combined layout. Other inputs showed worse peak freezes with the combined layout. Test them separately before adopting any change. No Saturn timing or listening result is implied.
+
+A separate experiment replaced the whole row with `1392 2784 741 469 2589 1068 700`. At controller origin 35000 the longest hold dropped from 297 to 246 refreshes against the combined layout, still above the public build's 228. The same fight took 10623 refreshes against 10538 combined and 10615 public. At origin 23000 it took 6791 against 6797 combined and 6877 public. Leave the wider change out.
+
+## Graphics directory cache
+
+`mx_index.h` is a single-reader host experiment. The caller must reset the cache at initialization, on removal, remount and I/O failure. Use a unique nonzero generation for each mounted image or leave reuse disabled. Open the file normally before lookup to preserve audio arbitration. On a miss use the ordinary header read and only remember a complete validated MX79 directory. Preserve all normal seek, entry and payload checks. Discard a failed cache lookup and use the original path.
+
+Compile `test_mx_index.c` with assertions enabled. The default test uses a generated directory. The optional `--header` mode reads exactly one 2048-byte sector from standard input to check an existing M16 directory. Empty entries remain unavailable. The array and generation occupy 212 bytes on the tested 32-bit integer layout. Runtime integration still needs verified storage, media invalidation and paired gameplay measurements.
+
+The M16 directory has 52 entries, including five empty ones. In the four slow-drive runs above, three or four header reads during the fight occupied 32 to 44 refreshes. These are observed read durations. Cache hits could change the ordering and cost of later reads.
+
 ## Effect timing
 
 Run `python effect_delays.py BASELINE TRIAL --last 4000` in this directory with the same paired recordings as `compare.py`. Use the full voice recorder including the pointer and resolved address. The comparison requires matching gameplay and clip request order. It pairs repeated clips by occurrence and lists missing or restored starts separately.
