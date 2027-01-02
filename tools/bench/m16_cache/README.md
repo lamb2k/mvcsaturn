@@ -71,6 +71,18 @@ The recorder uses the trial 4 address map. On each slave instruction callback in
 
 Callbacks measure how often code ran. Instruction counts alone cannot establish CPU time or a physical Saturn speed gain. Compare an instrumented recording against its uninstrumented reference before interpreting differences.
 
+## Can an earlier disc read carry data for the next burst?
+
+Run `python -B tools/bench/m16_cache/lookahead.py DIR1 DIR2 ...` with distinct baseline recordings. Each directory needs `step.tsv` and `ranks.bin`. The tool accepts 3,600, 4,000 and 4,100 updates and stops counting candidates at 4,000 or the earlier endpoint. Use `--last 4000` to enforce a common length.
+
+By default the search looks up to 120 updates ahead from the preceding packed read. It requires at least three first requests that missed and led to packed reads within four updates, in the same order in two recordings. Adjust those thresholds with `--lead`, `--count`, `--width` and `--minimum`. Earlier requests include warm-up, hits and multi-sector reads. An input number in `matches` is the zero-based position of its directory on the command line.
+
+* `exposures` counts **all** recorded reads of the source block, including other matchups and warm-up.
+* `always_refreshed` lists neighbours that already had a copy and moved to the front without a write at every exposure. `retain` lists the other neighbours in disc order.
+* Removing a refresh can still cause an earlier eviction. Check the maker's encoded size and rounded final allocation, then replay the whole fight on both drive models. The search cannot predict whether the data will survive or whether a saved read will move a delay elsewhere.
+
+Run `python -B tools/bench/m16_cache/test_lookahead.py` for the synthetic checks.
+
 ## Which displaced sectors were requested again?
 
 Run `python -B tools/bench/m16_cache/evictions.py DIR` on a Trial 4 diagnostic directory with `step.tsv`, `ranks.bin`, `rk.bin` and `rkpg.bin`. Supply `--last 3600` for the shorter A recording or `--last 4100` for an extended run. The window starts at step 5 and ends before step 4000 or the earlier final step. Synthetic checks run with `python -B tools/bench/m16_cache/test_evictions.py`.

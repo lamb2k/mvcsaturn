@@ -1,0 +1,139 @@
+"""Find existing packed reads that precede bursts of first requests.
+
+This screens recorded calls. An existing copy can still benefit from promotion.
+Only a paired replay tests the cost of changing the order or content.
+"""
+import argparse
+from collections import defaultdict
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import struct
+
+from clusters import PACKED_PUT, RAW_PUT
+from compare import LOAD, RECORD, requests, require, step_records
+
+
+@dataclass(frozen=True)
+class Block:
+    step: int
+    key: int
+    timed: bool
+    first_request: bool
+    neighbours: tuple
+    refreshed: frozenset
+
+
+def recording(read, last=None):
+    data = read("step.tsv")
+    if last is None:
+        last = len(data.splitlines()) - 2
+    require(last in (3600, 4000, 4100), "Unexpected recording length")
+    fields, _ = step_records(data, last)
+    start, stop = fields[5], fields[min(4000, last)]
+    raw = read("ranks.bin")
+    requests(raw, start, stop)
+    seen = set()
+    pending, neighbours = None, []
+    result = []
+    for off in range(0, len(raw), 2 * RECORD):
+        _, field, step, op, arg, x, n, _, _, caller = struct.unpack_from(">10I", raw, off)
+        end = off + RECORD
+        if op == LOAD:
+            require(not neighbours, "Incomplete packed block")
+            require(arg < 3840 and x < 2048 and arg * 2048 + x + n <= 3840 * 2048,
+                    "Invalid request")
+            hit = struct.unpack_from(">I", raw, end + 32)[0]
+            pending = None if hit else (step - 1, arg, start <= field < stop, arg not in seen)
+            seen.update(range(arg, arg + 1 + (x + n - 1) // 2048))
+            neighbours, refreshed = [], set()
+            continue
+
+        require(caller in (PACKED_PUT, RAW_PUT), "Unknown cache writer")
+        if caller == RAW_PUT:
+            require(not neighbours, "Mixed insertion sources")
+            pending = None
+            continue
+        require(pending is not None, "Packed insertion without miss")
+        key = (arg & 4095) - 1
+        require(0 <= key < 3840 and key not in neighbours, "Invalid packed key")
+        if key == pending[1]:
+            # The disc stores the requested sector first. The cache inserts it last.
+            result.append(Block(*pending, tuple(reversed(neighbours)), frozenset(refreshed)))
+            pending = None
+            neighbours = []
+            continue
+
+        neighbours.append(key)
+        old = struct.unpack_from(">I", raw, off + 1324)[0]
+        new = struct.unpack_from(">I", raw, end + 1324)[0]
+        require(((new - old) & 0xffffffff) in (0, 1), "Invalid insertion count")
+        if old == new:
+            # A failed allocation also leaves the count unchanged. Require the
+            # original entry (tag, location and sum) at the front on return.
+            front = raw[end + 40:end + 48]
+            if (int.from_bytes(front[:2], "big") & 4095) == key + 1:
+                require(any(raw[i:i + 8] == front for i in range(off + 40, off + 1320, 8)),
+                        "Promotion without an existing copy")
+                refreshed.add(key)
+    require(not neighbours, "Truncated packed block")
+    return result
+
+
+def opportunities(recordings, minimum=2, lead=120, width=4, count=3):
+    """One vote per recording per candidate. Count every exposure of its source."""
+    require(1 <= minimum <= len(recordings) and min(lead, width, count) > 0, "Invalid search")
+    sources = defaultdict(list)
+    votes = defaultdict(dict)
+    for index, blocks in enumerate(recordings):
+        previous = None
+        for i, block in enumerate(blocks):
+            sources[block.key].append(block)
+            if not block.timed:
+                continue
+            if previous is not None:
+                distance = block.step - previous.step
+                require(distance >= 0, "Updates out of order")
+                if block.first_request and 0 < distance <= lead:
+                    group = []
+                    for future in blocks[i:]:
+                        if not future.timed or future.step >= block.step + width:
+                            break
+                        if future.first_request and future.key not in previous.neighbours:
+                            group.append(future.key)
+                    if len(group) >= count:
+                        votes[previous.key, tuple(group)][index] = (previous.step, block.step)
+            previous = block
+
+    rows = []
+    for (key, group), matches in votes.items():
+        if len(matches) < minimum:
+            continue
+        uses = sources[key]
+        require(all(x.neighbours == uses[0].neighbours for x in uses),
+                "Recordings use different source layouts")
+        common = uses[0].refreshed.intersection(*(x.refreshed for x in uses[1:]))
+        if common:
+            distances = [b - a for a, b in matches.values()]
+            rows.append(dict(source=key, targets=list(group), recordings=len(matches),
+                             matches=[dict(input=i, read=a, burst=b) for i, (a, b) in matches.items()],
+                             exposures=len(uses), min_lead=min(distances),
+                             max_lead=max(distances), always_refreshed=sorted(common),
+                             retain=[k for k in uses[0].neighbours if k not in common]))
+    return sorted(rows, key=lambda r: (-r["recordings"], -len(r["targets"]), r["source"]))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directories", type=Path, nargs="+")
+    parser.add_argument("--last", type=int, choices=(3600, 4000, 4100),
+                        help="Require this length for every input instead of detecting it")
+    parser.add_argument("--minimum", type=int, default=2)
+    parser.add_argument("--lead", type=int, default=120)
+    parser.add_argument("--width", type=int, default=4)
+    parser.add_argument("--count", type=int, default=3)
+    args = parser.parse_args()
+    paths = [p.resolve() for p in args.directories]
+    require(len(set(paths)) == len(paths), "Duplicate recording directory")
+    runs = [recording(lambda name: (p / name).read_bytes(), args.last) for p in paths]
+    print(json.dumps(opportunities(runs, args.minimum, args.lead, args.width, args.count), indent=2))
