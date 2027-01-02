@@ -386,6 +386,76 @@ Use `--detail 1398 1414` with the two wide variants. Both had 13 overlapping dri
 
 **Reject for integration.** On this input the longer maximum hold, existing missing sound and lack of a sustained speed gain outweigh the reduction in expansions. These are private Ymir timing results with free installation and caller filtering. No physical Saturn, full performance screen or audio and pixel fidelity acceptance is implied.
 
+### Choosing a preload from the matchup
+
+Run `python partner_preload.py IMAGE.iso --roster 18 36 38 40 --stage 3`. Arguments are P1 lead, P1 partner, P2 lead, P2 partner and the zero-based stage. The planner reads the ROMG tables in the order in `maker/data/data11.py`. It models a fresh arena with the common data first, both leads, both partners and then the stage, as in `gl_want` in `maker/link12/src/speed/rt/rt.c`. It charges 278528 bytes of capacity and up to 320 page tables. An entry too large for the remaining space falls back to demand loads. This sizing model omits retained selections, demand tables already allocated and optional loads. A real match must check the actual entries present.
+
+| Roster | Stage | Cold bytes used | Skipped | Bytes for one deduplicated table covering all six entries | Pages indexed by that table |
+| --- | ---: | ---: | --- | ---: | ---: |
+| 12 20 8 6 | 0 | 231040 | None | 230144 | 181 |
+| 6 10 12 2 | 0 | 244992 | None | 244032 | 198 |
+| 18 36 38 40 | 3 | 252160 | 36 and 40 | 527360 | 475 |
+
+A complete catalog still may lack pieces needed in gameplay. Conversely, the catalog can include pieces never used in a given fight. Fit of the two stage 0 selections is a host result, with no new gameplay run on either. For stage 3 the measured load order was entries 63, 18, 38 and 51. The two partners alone have file sizes of 154944 and 212288 bytes. The existing allocation leaves only 26368 bytes free.
+
+#### Testing a partner supplement
+
+In the wider slow 3948 recording, all nine game data misses around updates 1403 through 1405 involved keys listed for partner 36. Eight also appeared in entry 12. This motivated a targeted test. Although training the wide reader excluded 3948, this input informed the new policy and is no longer an independent test of it.
+
+Add `--train DIR35000 DIR8240 DIR17100` with the original slow training inputs for the wide reader. Exclude all keys already in the loaded tables or in the unchanged 1682-key bank. For each skipped partner in player order, intersect its key list with the corresponding base fighter list. Accept the first complete remainder that fits by replacing only entire duplicate runs in the stage table with a single earlier owner. Keep the original sorted table length and limit the combined key lists to 295 pages. If no complete remainder fits, keep the original table. The host model assumes known fighters and stages. It cannot decide when selection is final.
+
+For this match the first partner's remainder falls from 491 to 272 keys with the wide bank. This reuses 17408 bytes of stage entries with no increase in disc transfer size. The original stage contained 314 replaceable keys. The new lists cover 285 distinct page numbers. This policy predicts eight of the nine misses. Replaying eligible fill ranges from the other two slow histories at 23000 and 30200 adds zero covered ranges beyond the wide bank. The selected team alone does not predict which partner actions will occur.
+
+Use the fight-only stage substitution and registration checks described under sharing game data, with the original wider reader at update 279. Apply the computed key list only to the fight load of the 32000-byte stage table. Keep all other disc bytes and selection reads unchanged. The host supplies the decision and substitution without timing them. Add `--verify DIR` for the 3948 candidate with the normal step, RAM and loader logs plus map68.tsv and reads68.tsv. This checks the roster, loader checksum reconstructed from the plan, registration and addresses of observed stage reads. Never replace a common stage file globally.
+
+#### Which combinations exceed the budget?
+
+Run `python matchup_budget.py IMAGE.iso`. Enumerate the 7315 unordered sets of four distinct fighter entries among IDs 2 through 44 in steps of two. Include the common table and one of ten stage entries each time. This is an inventory of file sizes and page index counts. It ignores selection restrictions, ordering and mirrors. These counts cannot be used as player frequencies. Alternate IDs here are 36, 38, 40, 42 and 44 as identified in `maker/tools/gfx/artz_cover.py`.
+
+| Alternates | Sets with stages | Fit original tables | Fit only after ideal deduplication | Still exceed a limit |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 23800 | 23623 | 64 | 113 |
+| 1 | 34000 | 21 | 436 | 33543 |
+| 2 | 13600 | 0 | 0 | 13600 |
+| 3 | 1700 | 0 | 0 | 1700 |
+| 4 | 50 | 0 | 0 | 50 |
+
+Deduplication here models a single sorted table, with its header and aligned index, and still charges a page table for each distinct page number. To show the cost of dropping alternate-specific data, the second calculation includes only keys shared with each alternate's base version. That partial layout would take 171648 bytes in the tested stage 3 fight. **Do not substitute those partial tables.** The 3948 control accessed keys outside them. For example, the original table for entry 38 has 2761 keys and only 327 in common with entry 6. The experiment below retains the original mappings.
+
+#### Filling short gaps
+
+Add `--gaps` to consider intervals of one to four missing keys between adjacent additions. Remove keys already in the original tables or wide bank. Take the shortest gaps first, breaking ties by more entries in the partner list and then lower address. Skip the reserved title key and never split a gap or a retired stage run. This increases the supplement to 312 keys, or 19968 bytes. The two additional slots that could theoretically be freed are left alone. This rule was motivated by new misses in the first test, so both variants need independent validation.
+
+Run `partner_preload.py` with the stage 3 arguments above, `--verify TRIAL --against CONTROL`, and the matching gap option. Compare with the passive public control and the original wider reader separately. Both stage probes register at update zero and use the same wide bank from update 279. The analysis checks the selection reads, opening RAM, fighter samples, gameplay, program and effect request order. It reports when the first full step record changed. A change ahead of update 279 fails the unchanged opening requirement for a reader-only comparison. Use these traces to study a combined stage and reader intervention. Do not count them as isolated reader changes.
+
+#### Slow 3948 observations
+
+Use `update_windows.py` with `--detail 1398 1414` to inspect all drive commands overlapping this update range, including carry-in. Use `fight_budget.py` for all commands from the field of update 5 up to the field of update 4000. Keep the original training inputs, stock cartridge timings and unmodified public image. These are Ymir diagnostics for this particular scripted fight.
+
+| Metric | Trial 4 | Wide | Wide + partner | Wide + partner and gaps |
+| --- | ---: | ---: | ---: | ---: |
+| Game data commands around the burst | 9 | 9 | 3 | 2 |
+| Fields from update 1398 to 1414 | 200 | 195 | 87 | 65 |
+| All drive commands | 416 | 283 | 276 | 275 |
+| Game data commands | 193 | 82 | 76 | 76 |
+| Fields from update 5 to 4000 | 9287 | 7679 | 7557 | 7561 |
+| Fields after update 1500 | 5896 | 5036 | 5024 | 5057 |
+| Picture changes | 1365 | 1333 | 1336 | 1337 |
+| Holds of at least 30 fields | 67 | 42 | 32 | 40 |
+| Total fields in long holds | 3350 | 1884 | 1489 | 1742 |
+| Longest hold | 172 | 151 | 116 | 118 |
+| Hitch increments | 943 | 993 | 997 | 994 |
+| Music start from update zero | 1071 | 1048 | 1054 | 1069 |
+| Missed effect starts | 2 | 3 | 2 | 2 |
+| Late effects | 47 | 49 | 49 | 49 |
+| Total late delay in ticks | 857 | 1127 | 1132 | 1117 |
+
+Both new recordings passed checks for all 4001 gameplay rows, opening RAM, 41 fighter samples, program order, 305 effect requests and selection reads. Both verified 3817 mappings at field 7204 with 286 tables allocated. The checksums of the fight load were `b1ea264b8967a9b5` and `11960c43ac712c68`. The partner test returned 13957 requests beginning in 67 of the 272 additional keys. With gaps these figures were 14481 and 75 of 312. Each restored effect 623 but still missed the first starts of 422 and 611. Neither recorded a music underrun.
+
+**Do not promote either experiment.** Full step rows began differing at updates 46 and 45 respectively, well before the sparse reader switched on. Both changed tile uploads. The partner variant matched the original 293 missed fetches by key, while the gap variant had 221. Neither demonstrates picture or audio fidelity. Both still incremented the live hitch counter more often than Trial 4. Adding gaps improved the targeted interval but increased total time in long holds relative to the partner-only test. These measurements exclude the cost of building and choosing the new table on a Saturn.
+
+Both longest holds now surround updates 3026 to 3034. Of seven attributed data misses at update 3026 (one-based reader count 3027), three keys occur in entry 40, one in 36 and three in none of the standard ROMG lists. Membership is evidence for preload selection, not proof that a particular fighter caused the request. Test budget sharing between both partners and common data before spending more space on gaps for the first partner.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
