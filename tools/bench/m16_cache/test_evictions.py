@@ -4,7 +4,7 @@ import unittest
 
 from clusters import PACKED_PUT, RAW_PUT
 from compare import LOAD, PUT, RECORD
-from evictions import audit, entries, outside, ownership, stats, unclaimed
+from evictions import audit, entries, outside, ownership, raw_tails, stats, unclaimed
 
 
 def event(i, key, before, after=None, caller=RAW_PUT, length=2048):
@@ -24,6 +24,29 @@ def event(i, key, before, after=None, caller=RAW_PUT, length=2048):
 
 
 class Evictions(unittest.TestCase):
+    def test_tail_reuse_and_peak(self):
+        def row(i, key, before, after=None):
+            data = event(i, key, before, after)
+            for off in (0, RECORD):
+                if after is not None:
+                    struct.pack_into(">II", data, off + 16, 0x8000 | (key + 1), 0x202EF4F8)
+                tags = after if off and after is not None else before
+                for j, k in enumerate(tags):
+                    struct.pack_into(">H", data, off + 40 + j * 8, 0x8000 | (k + 1))
+            if after is None:
+                struct.pack_into(">I", data, RECORD + 32, 1)
+            return data
+
+        data = row(1, 2, {}, {2: 0}) + row(2, 5, {2: 0}, {5: 0})
+        data += row(3, 5, {5: 0}) + row(4, 8, {5: 0}, {8: 0})
+        self.assertEqual(raw_tails(data, 2, 4), dict(
+            writes=1, short_writes=1, distinct=1, removed=1, full_at_write=0,
+            peak_tags=1, peak_tails=1, peak_bytes_omitted=1792, requests=1, hits=1))
+        self.assertEqual(raw_tails(data, 1, 5)["peak_bytes_omitted"], 1792)
+        self.assertEqual(raw_tails(data, 3, 4)["hits"], 1)
+        # A raw write from an unrelated source does not qualify.
+        self.assertEqual(raw_tails(event(1, 2, {}, {2: 0}), 1, 2)["writes"], 0)
+
     def test_full_directory(self):
         old = {i: (i, i + 1) for i in range(160)}
         new = {i: span for i, span in old.items() if i != 159}

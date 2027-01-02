@@ -9,6 +9,8 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 # Build address, entry symbol and SHA-256 of the assembled .text including padding.
 TRIALS = {
+    "scan": (0x06026B84, "entry", "71eb1069487e3445b78fd902d5a27dff8efbb87e18ed2f7fdb9befe14c3a83e1"),
+    "tail": (0x06026B84, "entry", "49275e8031f56eae3413bbc711f84e3a519ea865f2cc65f8d38183a8a198975d"),
     "discard": (0x06010A00, "entry", "fb8f2ec69f1b40633711236721f4d902f46a956fb44033724c311c4cbe0aff84"),
     "span": (0x06010A00, "entry", "ad3ac9b325c220f13808194a42c7585cfdcfab01fafbd2167ef4182c5e1db4ea"),
     "epoch": (0x0603E310, "entry", "3d36a59660a7198b2e118032179363fc13f1b43afd1176ade6ed374ae670096f"),
@@ -35,7 +37,10 @@ def assemble(name, compiler):
         def run(tool, *args):
             subprocess.run([tools / (tool + ".exe"), *args], cwd=tmp, env=env, check=True)
         source, flags, link = name, [], []
-        if name in ("discard", "span"):
+        if name in ("scan", "tail"):
+            source = "tail"
+            flags = ["--defsym", "KEEP=" + str(int(name == "tail"))]
+        elif name in ("discard", "span"):
             source = "span"
             flags = ["--defsym", "KEEP=" + str(int(name == "span"))]
             link = ["--section-start=.trial=0x06026b84"]
@@ -79,7 +84,24 @@ def experiment(sections, symbols, name, compiler):
         raise ValueError("Expected the unmodified M16 support section")
     code = assemble(name, compiler)
     result = sections.copy()
-    if name in ("discard", "span"):
+    if name in ("scan", "tail"):
+        if tuple(symbols.get(k) for k in (
+            "_rk_store.isra.0", "_rk_whole", "_sp_bounce", "_rom_tl", "_rk_put"
+        )) != (0x06010BC4, 0x06010BF0, 0x002EE4F8, 0x060E3010, 0x0601091C):
+            raise ValueError("Unexpected raw sector layout")
+        address = TRIALS[name][0]
+        pos = address - origin
+        if runtime[pos:pos + 148] != bytes(148) or len(code) != 120:
+            raise ValueError("No room for raw sector helpers")
+        buf = bytearray(data)
+        # Redirect rk_store's private rk_put target. In rk_whole, branch
+        # after the packed case and reuse the old raw loop count as a pointer.
+        buf[0x5EC:0x5F0] = address.to_bytes(4, "big")
+        buf[0x5FC:0x602] = bytes.fromhex("d005402b0009")  # mov.l @(5,pc),r0 / jmp @r0 / nop
+        buf[0x614:0x618] = (address + 0x48).to_bytes(4, "big")
+        result[".sup"] = support, bytes(buf)
+        result[".hw"] = origin, runtime[:pos] + code + runtime[pos + len(code):]
+    elif name in ("discard", "span"):
         if tuple(symbols.get(k) for k in ("_rk", "_rk_mine", "_rk_in", "_rk_put")) != (
             0x002D4834, 0x0601067C, 0x060107A0, 0x0601091C
         ):

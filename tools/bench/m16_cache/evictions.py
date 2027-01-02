@@ -165,6 +165,54 @@ def stats(rows):
         worst_example={k: peak[k] for k in keys} if peak else None)
 
 
+def raw_tails(raw, start, end):
+    """Measure tagged space at cache call boundaries, including warm-up survivors."""
+    active = set()
+    keys = set()
+    writes = short = peak = peak_short = peak_tags = full = victims = calls = hits = 0
+
+    def sample(tags):
+        nonlocal peak_tags, peak, peak_short
+        peak_tags = max(peak_tags, len(tags))
+        peak = max(peak, len(active))
+        peak_short = max(peak_short, sum(tags[k][1] - tags[k][0] == 1 for k in active))
+
+    for off in range(0, len(raw), RECORD * 2):
+        _, field, _, op, arg, x, size, _, _, caller = struct.unpack_from(">10I", raw, off)
+        if field >= end:
+            break
+        timed = field >= start
+        before = entries(raw, off)
+        after = entries(raw, off + RECORD)
+        active.intersection_update(before)
+        if timed:
+            sample(before)
+            if op == LOAD and any(arg <= k <= arg + (x + size - 1) // 2048 for k in active):
+                calls += 1
+                hits += struct.unpack_from(">I", raw, off + RECORD + 32)[0]
+        active.intersection_update(after)
+        if op != LOAD:
+            old = struct.unpack_from(">I", raw, off + 1324)[0]
+            new = struct.unpack_from(">I", raw, off + RECORD + 1324)[0]
+            key = (arg & 4095) - 1
+            if old != new:
+                active.discard(key)
+                if caller == RAW_PUT and x == 0x202EF4F8 and key % 3 == 2:
+                    require(arg >> 12 in (8, 15) and key in after, "Invalid raw tail")
+                    active.add(key)
+                    if timed:
+                        writes += 1
+                        short += int(arg >> 12 == 8)
+                        keys.add(key)
+                        victims += len(before.keys() - after.keys())
+                        full += int(len(before) == 160)
+        if timed:
+            sample(after)
+    return dict(writes=writes, short_writes=short, distinct=len(keys), removed=victims,
+                full_at_write=full, peak_tags=peak_tags, peak_tails=peak,
+                peak_bytes_omitted=peak_short * 1792, requests=calls, hits=hits)
+
+
 def report(read, last=4000):
     data = read("step.tsv")
     require(last in (3600, 4000, 4100), "Unknown recording length")
@@ -181,6 +229,7 @@ def report(read, last=4000):
                                    write_step=row["step"], write_field=row["field"],
                                    requested=key, miss_step=step - 1, miss_field=field))
     return dict(by_source={k: stats(v) for k, v in rows.items()},
+                raw_tails=raw_tails(raw, fields[5], fields[min(last, 4000)]),
                 two_kib=stats([r for r in all_rows if r["units"] == 8]),
                 all_writes=stats(all_rows),
                 candidates=sorted(candidates, key=lambda r: r["miss_field"]))
