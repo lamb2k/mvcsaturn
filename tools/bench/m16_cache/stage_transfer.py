@@ -54,9 +54,10 @@ def window(read, *, layout="base"):
     return start, stop, times
 
 
-def opening_transfer(read, records, close, fields, extended=False, unused=False):
+def opening_transfer(read, records, close, fields, extended=False, unused=False, *, later=False):
     """Check opening_read.c through the first key-on of each requested effect."""
     require(not unused or extended, "Only the extended plan loads 611")
+    require(not later or (extended and not unused), "Conflicting 611 checks")
     trace = "opening117.tsv" if extended else "opening113.tsv"
     start, end, step, cursor, *addresses = map(int, read(trace).split())
     target = [207872, 212188, 217176] if extended else [207872, 212188]
@@ -84,8 +85,9 @@ def opening_transfer(read, records, close, fields, extended=False, unused=False)
     if extended:
         expected.append(b"2:611:217176:5364")
     waiting = {481: addresses[0], 422: addresses[1]}
-    if extended and not unused:
+    if extended and not (unused or later):
         waiting[611] = addresses[2]
+    first_later = None
     starts = {}
     snapshot = False
     pending = None
@@ -100,6 +102,10 @@ def opening_transfer(read, records, close, fields, extended=False, unused=False)
             continue
         f, _, ptr, clip, due, born, now, address = map(int, row[1:9])
         require(not unused or clip != 611, "Unexpected request for 611")
+        if later and clip == 611 and first_later is None:
+            require(row[0] == b"Q" and fields[600] <= f < fields[4000],
+                    "Expected 611 only after the opening")
+            first_later = f
         if clip in waiting:
             limit = 600 if clip == 611 else 120
             require(fields[5] <= f < fields[limit] and address == waiting[clip] and now == due,
@@ -115,11 +121,18 @@ def opening_transfer(read, records, close, fields, extended=False, unused=False)
                 starts[clip] = f
                 del waiting[clip]
     require(snapshot and not waiting, "Missing opening snapshot or key-on")
+    if later:
+        require(first_later is not None, "No later request for 611")
+        # A later request may miss or start from a replacement allocation.
+        # Give no credit for a preload start. Audit playback separately.
+        return dict(close=start, loaded=loaded, returned=end, starts=starts,
+                    first_later_check=first_later)
     return dict(close=start, loaded=loaded, returned=end, starts=starts)
 
 
-def report(read, drive, *, opening=False, extended=False, unused=False, layout="base"):
+def report(read, drive, *, opening=False, extended=False, unused=False, layout="base", later=False):
     require(not unused or extended, "Unused effect check requires extended plan")
+    require(not later or (extended and not unused), "Later check requires extended plan")
     require(layout in LAYOUTS and (layout == "base" or not (opening or extended)), "Different experiment")
     start, stop, times = window(read, layout=layout)
     fields, _ = step_records(read("step.tsv"), 4000)
@@ -139,7 +152,8 @@ def report(read, drive, *, opening=False, extended=False, unused=False, layout="
             and 58 <= advanced <= 150, "Unexpected final drive position")
     # The first cache snapshot after the stage call is taken when the
     # final close returns, including any opening transfer at that site.
-    sound = opening_transfer(read, records, stop, fields, extended, unused) if opening or extended else None
+    sound = (opening_transfer(read, records, stop, fields, extended, unused, later=later)
+             if opening or extended else None)
     snapshot = sound["returned"] if sound else stop
     result = dict(start=start, seek=int(cmd[0]), reads=times, returned=stop,
                   drive_end=int(cmd[14]), extra_sectors=advanced-58,

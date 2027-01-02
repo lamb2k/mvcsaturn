@@ -1,0 +1,53 @@
+import unittest
+
+from match_stalls import pressure, programs, program_window, sound_mode, starts
+
+
+class MatchTest(unittest.TestCase):
+    def test_control_determines_opening(self):
+        self.assertEqual(sound_mode([dict(clip=422, update=30)]), "unused")
+        late = dict(clip=611, update=600)
+        self.assertEqual(sound_mode([late]), "later")
+        self.assertEqual(sound_mode([late, dict(clip=611, update=599)]), "opening")
+
+    def test_missing_count_alone_cannot_qualify(self):
+        a, b = (dict(clip=611, occurrence=i) for i in (1, 2))
+        before = [dict(a, delay=2), dict(b, delay=None)]
+        after = [dict(a, delay=None), dict(b, delay=0)]
+        self.assertEqual(starts(before, after), dict(lost=[(611, 1)], restored=[(611, 2)]))
+
+    def test_keep_terminal_returns_only(self):
+        def row(field, step, flag):
+            return f"{field}\t{step}\tload\t{flag}".encode() + b"\t0"*16 + b"\n"
+        pair = row(90, 4000, 0) + row(91, 4000, 1)
+        self.assertEqual(program_window(pair + row(91, 4001, 0), 91), (pair, 1, 1))
+        for bad in (row(91, 4000, 0), row(92, 4000, 1), row(90, 4001, 0),
+                    row(91, 4001, 0) + pair):
+            with self.assertRaises(ValueError):
+                program_window(bad, 91)
+
+    def test_program_spanning_two_holds(self):
+        fields = [1, 3, 4, 5, 6, 7, 8, 100]
+        holds = [(10, 40, {"repeat_program": 10}), (45, 85, {"repeat_program": 5})]
+        drive = [(30, 50, "repeat_program", (110, 4)), (90, 95, "first_program", (114, 2))]
+        table = {10: (58, 4), 14: (99, 2)}
+        result = programs(drive, holds, fields, 100, table)
+        self.assertEqual([e["held"] for e in result], [15, 0])
+        self.assertEqual(result[0]["group"], 58)
+        self.assertTrue(result[0]["repeat"])
+        with self.assertRaises(ValueError):
+            programs(drive, holds, fields, 100, {10: (58, 3), 14: (99, 2)})
+
+    def test_longest_and_field_totals(self):
+        fields = [1, 3, 3, 40, 71, 94]
+        result = pressure(fields, [(3, 33, {"first_music": 30}),
+                                   (40, 80, {"first_music": 8, "first_data": 32})])
+        self.assertEqual(result["held"], 70)
+        self.assertEqual(result["by_type"]["first_music"], 38)
+        self.assertEqual([x["update"] for x in result["longest"]], [3, 2])
+        with self.assertRaises(ValueError):
+            pressure(fields, [(3, 33, {"first_music": 31})])
+
+
+if __name__ == "__main__":
+    unittest.main()

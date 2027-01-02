@@ -1,0 +1,190 @@
+"""Check a combined matchup preload, including the drive time left in picture holds."""
+import argparse
+from bisect import bisect_right
+from collections import Counter
+import json
+from pathlib import Path
+import sys
+
+from compare import picture_changes, require, step_records
+from drive_overlap import commands, directory, overlap
+from dual_partner import direct, verify_ownership
+from effect_delays import effects
+from fight_budget import measure
+from granule_budget import packed_groups
+from granule_profile import checked_tables
+from match_reads import matched_trace
+from partner_preload import catalog, check_origin, compare_partner, verify
+from reader_coverage import audit, consumed
+from recurring_fills import check_training
+from retain_trial import fight_window
+from slot_pressure import directory as program_table
+from sparse_front_replay import replay
+from sparse_replay import select
+from stage_transfer import report as delivery
+
+
+def program_window(raw, end):
+    # Keep the return of a request started just before the final refresh.
+    # Do not include new requests issued by the next update on that refresh.
+    lines = raw.splitlines(keepends=True)
+    cutoff = len(lines)
+    returning = 0
+    for i, line in enumerate(lines):
+        row = line.split(b"\t")
+        require(len(row) == 20, "Invalid program snapshot")
+        field, step = map(int, row[:2])
+        if step > 4000:
+            require(field == end and step == 4001, "Unexpected program tail")
+            cutoff = min(cutoff, i)
+        else:
+            require(i < cutoff and field <= end, "Disordered program trace")
+            if field == end:
+                require(step == 4000 and row[2] in (b"load", b"group") and row[3] == b"1",
+                        "New request on the terminal field")
+                returning += 1
+    return b"".join(lines[:cutoff]), len(lines)-cutoff, returning
+
+
+def scope(read, origin):
+    read, extra = fight_window(read)
+    fields, rows = step_records(read("step.tsv"), 4000)
+    check_origin(rows, origin)
+    require(not read("store_bad.txt"), "Failed program store")
+    kept, tail, returns = program_window(read("keep.tsv"), fields[-1])
+    return (lambda name: kept if name == "keep.tsv" else read(name)), dict(
+        extra_same_field=extra, excluded_program_rows=tail, terminal_returns=returns)
+
+
+def sound_mode(checks):
+    third = [e["update"] for e in checks if e["clip"] == 611]
+    return "unused" if not third else "later" if min(third) >= 600 else "opening"
+
+
+def starts(previous, trial):
+    def played(events):
+        return {(e["clip"], e["occurrence"]) for e in events if e["delay"] is not None}
+    a, b = played(previous), played(trial)
+    return dict(lost=sorted(a-b), restored=sorted(b-a))
+
+
+def pressure(fields, holds):
+    totals = Counter()
+    clusters = []
+    for a, b, parts in holds:
+        require(sum(parts.values()) == b-a and b-a >= 30, "Invalid held fields")
+        totals.update(parts)
+        clusters.append(dict(update=bisect_right(fields, a)-1, fields=b-a, overlap=parts))
+    clusters.sort(key=lambda row: -row["fields"])
+    return dict(held=sum(totals.values()), by_type=totals, longest=clusters[:5])
+
+
+def programs(intervals, holds, fields, base, table):
+    """Track complete program reads, including reads outside the long holds."""
+    history = []
+    for start, end, label, (fad, sectors) in intervals:
+        if not label.endswith("_program") or start >= fields[-1] or (
+                start < fields[5] and end <= fields[5]):
+            continue
+        require(label in ("first_program", "repeat_program") and fad-base in table,
+                "Partial or unknown program read")
+        group, expected = table[fad-base]
+        require(sectors == expected, "Different program length")
+        held = sum(max(0, min(end, b)-max(start, a)) for a, b, _ in holds)
+        history.append(dict(group=group, update=bisect_right(fields, start)-1,
+                            duration=end-start, held=held, repeat=label == "repeat_program"))
+    require(sum(e["held"] for e in history) ==
+            sum(n for _, _, parts in holds for k, n in parts.items() if k.endswith("_program")),
+            "Program coverage mismatch")
+    return history
+
+
+def drive_report(read, stream, files, table):
+    fields, _ = step_records(read("step.tsv"), 4000)
+    log = list(stream)
+    disk = measure(read, iter(log), files, 4000, 5, {})
+    frames = picture_changes(read("visible.bin"), fields[5], fields[-1])
+    intervals = list(commands(log, files, fields[0]-60))
+    base, = (a for a, _, n in files if n == "OVL.BIN")
+    holds = overlap(frames, intervals)
+    events = programs(intervals, holds, fields, base, table)
+    require(len(events) == disk["by_file_type"]["program"], "Program count mismatch")
+    return dict(total_fields=fields[-1]-fields[0], commands=disk["commands"],
+                by_file=disk["by_file_type"], repeated_data=disk["repeated_sectors"]["data"],
+                holds=pressure(fields, holds), programs=events)
+
+
+def plan(romg, romd, readers):
+    check_training(readers)
+    lineup = dict(roster=[18, 36, 38, 40], stage=3)
+    history = [matched_trace(read, n, lineup)
+               for read, n in zip(readers, (4000, 4000, 4100), strict=True)]
+    trained = select(checked_tables(romg, (991, 194, 458, 880)), history)
+    stage, keys = direct(romg, romd, trained, history)
+    return history, trained, stage, keys
+
+
+def check(before, after, logs, files, origin, romg, romd, profile, library, pack, table):
+    before, a = scope(before, origin)
+    after, b = scope(after, origin)
+    baseline, trial = (effects(r, 4000) for r in (before, after))
+    mode = sound_mode(baseline)
+    require(sound_mode(trial) == mode, "Different first use of effect 611")
+    with logs[1].open(encoding="ascii") as log:
+        transfer = delivery(after, log, extended=True, unused=mode == "unused", later=mode == "later")
+    history, trained, stage, keys = profile
+    recorded = verify(romg, romd, trained, after, 4000, direct_histories=history)
+    ownership = verify_ownership(after, 4000)
+    # The recorder opens the consumption log only on the first hit.
+    try:
+        observed = after("inline106.tsv")
+    except (FileNotFoundError, KeyError):
+        observed = b""
+    inline = consumed(after("sparse85.tsv"), observed, allow_misses_only=True)
+    bank = replay(after, 4000, romd, keys, packed_groups(romd, keys, pack), library,
+                  wide=True, shared=True, verify_front=True)
+    demand = audit(after, catalog(romg)[0], stage, keys)
+    comparison = compare_partner(before, after, recorded, direct=True, origin=origin)
+    require(ownership["installed_update"] == comparison["calls"]["first_step"], "Reader activation")
+    for label, read, log in zip(("control", "trial"), (before, after), logs, strict=True):
+        with log.open(encoding="ascii") as stream:
+            disk = drive_report(read, stream, files, table)
+        row = comparison[label]
+        require(row["held_fields_30"] == disk["holds"]["held"], "Incomplete hold attribution")
+        row["drive"] = disk
+    return dict(comparison=comparison, boundaries=[a, b], opening=transfer, effect_611=mode,
+                starts=starts(baseline, trial), stage=recorded, ownership=ownership, inline=inline,
+                bank=bank, demand=demand)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image", type=Path)
+    parser.add_argument("library", type=Path)
+    parser.add_argument("before", type=Path)
+    parser.add_argument("after", type=Path)
+    parser.add_argument("--origin", type=int, required=True, choices=(3948, 23000, 30200, 39600))
+    parser.add_argument("--logs", type=Path, nargs=2, required=True)
+    parser.add_argument("--train", type=Path, nargs=3, required=True,
+                        metavar=("DIR35000", "DIR8240", "DIR17100"))
+    args = parser.parse_args()
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"maker/data"))
+    from romd_blk import pack
+    def reader(path):
+        return lambda name: (path/name).read_bytes()
+    with args.image.open("rb") as image:
+        files = directory(image)
+        def get(name):
+            (a, b), = [(a, b) for a, b, n in files if n == name]
+            image.seek(2048*(a-150))
+            return image.read(2048*(b-a))
+        romg, romd = get("ROMG.BIN"), get("ROMD.BIN")
+        table = program_table(get("OVL.BIN"))
+    profile = plan(romg, romd, [reader(p) for p in args.train])
+    result = check(reader(args.before), reader(args.after), args.logs, files, args.origin,
+                   romg, romd, profile, args.library.resolve(), pack, table)
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()

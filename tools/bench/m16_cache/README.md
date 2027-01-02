@@ -1063,6 +1063,24 @@ All three pairs passed opening RAM, controller, gameplay, 41 fighter samples, pr
 
 The adapter gap also needs protection. Before dispatch the recorded cache contains a tag covering bytes at 0x227f3c00. The fixture writes the stub before the SH-2 checks pool eligibility. The successful path retires overlapping tags. A caller that continues after an early rejection could still have a valid tag over changed data. Keep the stub outside live cache space or retire the overlap before the first write. The current fixture aborts on failure.
 
+#### Matchup preload with the inline caller and three sounds
+
+Combine the charged stage transfer, extended opening read and inline four-byte consumer described above. The same 2157-key compressed bank and 314 extra mappings serve all four inputs. Dispatch and the stub installation guard remain external to the SH-2. These are slow Ymir recordings of Trial 4 with standard cartridge timing. Input 39600 was outside the three layout training recordings. It had already been examined in earlier experiments.
+
+Run `python match_stalls.py IMAGE.iso COUNTED_SHARED_LIBRARY STOCK TRIAL --train DIR35000 DIR8240 DIR17100 --origin 3948 --logs STOCK.dsk TRIAL.dsk`. Repeat at the other origins. The tool checks the stock timing of first use of effect 611 to distinguish early, later and absent requests. A later request gets no credit for an opening start. It requires every inline hit to have a checked consumer, including when the total is zero but misses are recorded. It also checks the packed bank, ownership, stage mapping, controller, game state, fighters, program calls, effect order and missed tile counts. A completed program call may return on the terminal field. Both returns on 39600 belong to the last group 18 call. No updates or program rows were dropped in these four recordings.
+
+| Input | Full fields | Fight fields | Fields after 1500 | Game-data reads | Repeated data sectors | Long holds | Held fields | Peak | Meter hitches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 9601 → 7395 | 9287 → 7022 | 5896 → 4546 | 193 → 58 | 129 → 5 | 67 → 31 | 3350 → 1331 | 172 → 93 | 943 → 952 |
+| 23000 | 7191 → 6009 | 6877 → 5636 | 4511 → 3761 | 108 → 32 | 29 → 1 | 37 → 21 | 1884 → 947 | 208 → 127 | 629 → 640 |
+| 39600 | 8880 → 7100 | 8566 → 6727 | 5911 → 4550 | 132 → 28 | 108 → 4 | 61 → 30 | 2984 → 1369 | 139 → 113 | 836 → 802 |
+
+Full fields include setup from update zero. The fight interval is update 5 to 4000. Inline hits and misses were 11165/138, 0/46 and 793/174 respectively. Compared with the extended opening alone, 3948 saved 14 further reads and 323 held fields. On 23000 the inline path served nothing and the altered timing lost two sounds that played in the extended version. At 39600 the longest hold overlapped 73 fields of program reads, 29 of music and one of effects. No game-data read overlapped it. Overlap does not prove causation.
+
+First music shifted from 1071 to 1095, 945 to 964 and 1199 to 1144 fields. No stream underruns were logged. All 305 requested effects started on 3948. The first 301 and 329 on 23000 and the first two 623s on 39600 failed to start. On 39600 their final checks at fields 12413 and 12429 were each 31 ticks late with no sample address. SND12 sectors 0 and 1 completed at 12430. Check `voices.tsv`, `ldchk.tsv` and `sound_plan.metadata` for these events. All three regained effect 422. The worst meter value increased from 266 to 325. Tile miss counts matched by key but uploads changed.
+
+**Reject this combination.** The fourth comparison at 30200 also fails the strict effect order check. Effects 221 and 570 reversed near updates 3346 and 3347. All 260 starts were recorded, with 22 game-data reads and 530 fields held. Treat that run as diagnostic only. These tests do not qualify visuals, listening quality, the report screen or physical performance.
+
 #### Selecting the first sound read by matchup
 
 Use `python opening_effects.py IMAGE.iso --train DIR_35000 4000 --train DIR_8240 4000 --train DIR_17100 4100 --test DIR_23000 4000 --test DIR_3948 4000 --test DIR_30200 4000`. Supply the three slow training recordings from the granule budget and the three delivered runs above. Use the expanded ram0.bin, voices.tsv and step.tsv. The tool requires identical opening RAM. Check the stage and distinct input origins independently.

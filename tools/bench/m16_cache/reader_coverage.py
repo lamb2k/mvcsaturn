@@ -14,7 +14,7 @@ def inline_site(pc, irq, size, address):
     return pc == INLINE and not irq and size == 4 and 0 <= address <= 0x3ffffc and address % 2 == 0
 
 
-def consumed(dispatches, observed):
+def consumed(dispatches, observed, *, allow_misses_only=False):
     """Join each new hit to the checked four-byte value at the SH-2 paths' merge."""
     rows = iter(observed.splitlines())
     counts = Counter()
@@ -33,7 +33,8 @@ def consumed(dispatches, observed):
             counts[r[2].decode()] += 1
             if r[2] == b"hit" and address%64 == 62:
                 counts["crossing_hits"] += 1
-    require(counts["hit"] and next(rows, None) is None, "Unmatched inline trace")
+    require((counts["hit"] or (allow_misses_only and counts["miss"])) and
+            next(rows, None) is None, "Unmatched inline trace")
     return dict(counts)
 
 

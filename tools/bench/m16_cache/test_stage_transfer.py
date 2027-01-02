@@ -81,7 +81,17 @@ class TransferTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             report(self.trace.__getitem__, self.drive, extended=True, unused=True)
         voices = self.trace["voices.tsv"]
+        with self.assertRaises(ValueError):
+            report(self.trace.__getitem__, self.drive, extended=True, later=True)
+        self.trace["voices.tsv"] = voices.replace(b" 656 ", b" 701 ")
+        with self.assertRaises(ValueError):
+            report(self.trace.__getitem__, self.drive, extended=True)
+        opening = report(self.trace.__getitem__, self.drive, extended=True, later=True)["opening"]
+        self.assertEqual(opening["first_later_check"], 701)
+        self.assertNotIn(611, opening["starts"])
         self.trace["voices.tsv"] = voices.split(b"Q 656")[0]
+        with self.assertRaises(ValueError):
+            report(self.trace.__getitem__, self.drive, extended=True, later=True)
         with self.assertRaises(ValueError):
             report(self.trace.__getitem__, self.drive, extended=True)
         result = report(self.trace.__getitem__, self.drive, extended=True, unused=True)
