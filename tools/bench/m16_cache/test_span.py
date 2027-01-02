@@ -181,6 +181,34 @@ def cases():
     yield [(i + 1, i) for i in range(160)], 8, {p: 0 for p in range(0, 160, 16)}, set(range(0, 160, 16))
 
 
+def full_directory(code, keep):
+    """Replay the full-directory layouts from the M16 memory report."""
+    rng = Random(16)
+    orders = [list(range(160)), [j % 40 * 4 + j // 40 for j in range(160)]]
+    orders.extend(rng.sample(range(160), 160) for _ in range(1000))
+    losses = []
+    for order in orders:
+        # Four 1 KiB entries per page, oldest at index 159. The common
+        # insertion code has already reclaimed one tag before this hook.
+        tags = [(0x3000 | (i + 1), slot * 4) for i, slot in enumerate(order)][::-1]
+        tags[-1] = (0, tags[-1][1])
+        dest, after, count = execute(code, tags, 8, {16 * i: 0 for i in range(40)}, set())
+        age = {slot: i for i, slot in enumerate(order, 1)}
+        cutoff = min(max(age[i], age[i + 1]) for i in range(159) if i % 4 != 3)
+        # The first adjacent pair to become available must include the cutoff
+        # slot. The page search chooses the lower pair in case of a tie.
+        candidates = [i for i in range(159) if i % 4 != 3
+                      and max(age[i], age[i + 1]) == cutoff]
+        first = min(candidates)
+        expected = {order[0], first, first + 1} if keep else set(order[:cutoff])
+        gone = {at // 4 for key, at in after if not key}
+        if dest != first * 4 or gone != expected or count + 1 != len(expected):
+            raise ValueError((dest, first, gone, expected, count))
+        losses.append(len(gone))
+    sample = sorted(losses[2:])
+    return losses[0], losses[1], sample[499], sample[949]
+
+
 def check(compiler):
     for variant in ("discard", "span"):
         code = cache_trial.assemble(variant, compiler)
@@ -190,6 +218,11 @@ def check(compiler):
             if actual != expected:
                 raise ValueError((variant, i, actual, expected))
         print(variant, "passed", i, "cases")
+        actual = full_directory(code, keep=variant == "span")
+        expected = (2, 2, 3, 3) if variant == "span" else (2, 41, 13, 24)
+        if actual != expected:
+            raise ValueError((variant, actual, expected))
+        print(variant, "grouped, striped, shuffled p50/p95", *actual)
 
 
 if __name__ == "__main__":

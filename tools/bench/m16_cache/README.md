@@ -15,6 +15,8 @@ These SH-2 experiments study the competition between cached program sections and
 
 Run `python -B tools/bench/m16_cache/test_span.py COMPILER` with the M16 compiler root. This executes the assembled search and restoration instructions on synthetic directories, simulates the original ownership and page checks at the call boundaries and compares the result with an independent interval search. It checks the chosen address, every final directory entry and the removal counter. These tests do not measure gameplay.
 
+The same command checks the 1,002 full-directory layouts in the [M16 memory report](../../../docs/notes/mvcsaturn-m16-memory-cache.md). The original insertion path releases one tag before entering either experiment. The test includes that tag in the loss count. With the report's seed, **discard** loses 13 entries at the median and 24 at the 95th percentile. **Span** loses three at both percentiles. Two entries suffice for the payload. The third loss occurs when the directory tag released before the search belongs to a different span. A version that also defers directory replacement would need to test tag exhaustion and failed searches separately.
+
 ## Check the source
 
 Run `python -B tools/bench/m16_cache/cache_trial.py PATH_TO_COMPILER` on Windows with the same compiler root as the M16 maker. This assembles and checks all variants in a temporary directory. It requires no game data.
