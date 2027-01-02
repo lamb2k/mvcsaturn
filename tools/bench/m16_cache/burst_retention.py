@@ -93,7 +93,7 @@ def hit_changes(a, b, focus):
 
 def compare(left, right, logs, files, table, groups, origin, focus, *, package_audit=None):
     require(5 <= focus < 4000, "Invalid focus")
-    training = package_audit and origin in (8240, 35000, 3948)
+    training = package_audit and origin in (8240, 35000, 3948, 23000, 30200)
     last = 4000 if training else 4100
     team, stage = ((18, 36, 38, 40), 3) if training else ((18, 36, 38, 2), 0)
     result = {"tiles": compare_tiles(left, right, last), "last": last}

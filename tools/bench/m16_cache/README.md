@@ -655,6 +655,41 @@ The timing probe changes the sector count at the first fight header read and dis
 
 From a scratch directory in a Visual Studio developer shell, compile `cl /std:c11 /O2 /TC /DMVC_STREAM_LEAD=1 path/to/test_stream_driver.c` and run `test_stream_driver.exe`. Repeat with the switch set to zero. The host test uses synthetic data to check the full initial buffer, key-on threshold, reopening after another load, short reads, invalid headers and failed rewind.
 
+#### Which sectors should stay after the first read?
+
+Use spare low RAM in two program slots as a second cache. Both regions are 10240 bytes, starting at 0x2369e0 and 0x2414f0. Keep a packed sector only when the normal loader has already read it, including as a neighbour. Each sector costs its original whole number of 256-byte units plus an eight-byte tag and checksum. The recorder watches the slot bases, residents and load destinations and disables a region on conflict. The paired analysis rejects conflicts. These addresses only apply to the Trial 4 layout.
+
+Train on the passive recordings of 18/36/38/40, stage 3, inputs 35000, 8240 and 17100. Rank a sector by the number of routes with packed misses after an earlier packed offer, then completions in long holds, total misses and sector ID. Require two routes and a consistent storage tag. Fill the two regions in order. Count only complete packed reads through update 3999. New copies can be saved as early as update 0. The ordering of the original offers can change once a read disappears.
+
+Run the following from this directory with expanded recordings. Omit all four comparison options to reproduce only the plan.
+
+```
+python retain_sector.py IMAGE.iso --train DIR35000 DIR8240 DIR17100 --control STOCK --trial TRIAL --logs STOCK.dsk TRIAL.dsk --origin 3948
+```
+
+The private adapter calls the 192-byte `retain_sector.c` SH-2 probe through 0x202ff5b0 on return from the first selected packed rk_put and subsequent matching single-sector rk_load calls. It restores the borrowed bytes on each return. The guest copies and sums each saved item. On an ordinary miss the guest verifies the copy and runs the original rk_whole and rk_out. On ordinary hits the helper returns success directly. No disc layout, preload, cartridge timing, sound plan or meter changes. Host selection, dispatch, ownership checks and verification are uncharged. A missing or corrupt expected copy aborts the trial. A real implementation would need its own dispatch, slot invalidation, cache lifecycle and safe fallback.
+
+The comparator verifies every hit in verifiedHits.bin against the original raw sectors in ROMD.BIN and checks the event sequence in retain193.tsv (save, pass or hit, then field, one-based step, cache call number, sector, tag, slot address, source or packed offset and length, destination). Save uses zero destination. It also checks opening RAM, gameplay, fighter samples, program order, game-data requests and effect order. Tile differences, unresolved voices, meter results and timing must be assessed separately.
+
+##### Retaining sectors from update zero
+
+The 18 selected sectors occupy 10056 and 9544 bytes. Inputs 3948, 23000 and 30200 were excluded from ranking. Input 8240 contributed to ranking. Each pair uses the original public Trial 4 disc in the slow Ymir model. Compare updates 5 to 4000. Count closed picture gaps of 30 fields or more. Served counts include repeated accesses that would have hit the original cache, so use the drive log to assess savings.
+
+| Input | Served | Game-data commands | All commands | Fight fields | Long holds | Held fields | Peak | Meter hitches | Late effect ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 37 | 193 → 179 | 416 → 402 | 9287 → 9241 | 67 → 80 | 3350 → 3659 | 172 → 143 | 943 → 949 | 857 → 709 |
+| 23000 | 2 | 108 → 109 | 281 → 283 | 6877 → 6950 | 37 → 36 | 1884 → 1893 | 208 → 209 | 629 → 635 | 884 → 887 |
+| 30200 | 2 | 85 → 83 | 232 → 229 | 6226 → 6129 | 31 → 28 | 1408 → 1370 | 142 → 162 | 682 → 651 | 849 → 757 |
+| 8240 | 77 | 117 → 96 | 310 → 284 | 8077 → 7720 | 42 → 43 | 1975 → 1903 | 137 → 139 | 923 → 907 | 720 → 736 |
+
+**Reject the opening intervention.** All four stock histories read block 6556 at update zero. It contained both 1419 and 477. At update 15 the original read of block 6116 supplied 1419 then 477. The saved copy served 1419, but the game immediately issued a new read of 4152 for 477. Across all four pairs the first 160 updates changed timing and tile events. Fetches without upload fell from 293 to 242, with 33 additional misses and 84 fewer by key. The first music starts relative to update zero were 1071 → 1017, 945 → 945, 893 → 896 and 934 → 934 fields in table order. The worst meter value stayed at 266. No additional effect failed to start and the music never underran. The extra time spent in long holds on 3948 and the changed graphics misses rule out promotion.
+
+##### Accounting for the other sectors in each skipped read
+
+Use `--pairs` to follow cache insertions from packed reads to later requests. Count only actual insertions using the driver's store counter. When omitting a read, exclude all its offers from later saves. Charge one exposure for each distinct sector a later cache hit used from that insertion without a saved single-sector answer. A multi-sector request is exposed even if a sector was saved. The screen assumes otherwise unchanged ownership and demand. It cannot predict the evictions and extra reads of a new gameplay run.
+
+Try adding exposed sectors seen on at least two training routes, removing a sector or swapping one. Also try pairs offered earlier and used together in the same update on all training routes. Prefer the highest minimum omissions minus exposures across training routes, then highest total, fewest exposures and smallest item count. Stop when no tested move improves the score. Fit the larger items first. Without a start restriction this selected 17 sectors including 1419 and 477, occupying 19336 bytes. This layout only ran on the host.
+
 #### Which blocks are safe bets for a matchup?
 
 Run `python match_blocks.py IMAGE.iso A B C D E F` with the passive stage 3 recordings for team 18/36/38/40 at origins 35000, 8240, 3948, 17100, 23000 and 30200. The first 4001 controller samples must be distinct between recordings. Each row leaves out one recording, chooses up to seven complete blocks using the other five, then counts opportunities in the omitted recording. The 17-sector limit includes the directory and 640 bytes for code. Reconstruct each selected block byte for byte. The probe supports up to eight entries per block.
