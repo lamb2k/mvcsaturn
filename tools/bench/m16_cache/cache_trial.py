@@ -13,6 +13,8 @@ TRIALS = {
     "save": (0x0600F1C0, "redirect", "3236761540fb6ee52309c889b5a145c7d43e4d79541b96614b15fa1b6f14efdc"),
     "cost": (0x06026B84, "entry", "3a0cfc7d02d22e1eab631491bbbe403000527edeaca56e3f20ff3b0a7458a87b"),
     "guard": (0x06026B84, "entry", "8e8ce84039cd78f30e6f3c3e19136f9aefbadbff92669b33cff4821cf8d5c5ef"),
+    "linear": (0x060108D0, "entry", "b6af59a8c4780a19d620442f39741cbc41e929fb0005202398697c33fe214203"),
+    "bands": (0x060108D0, "entry", "12aa0820b79ea0ec20ea526479a139c9946311942aee7ba0af1ac0fe3c16c5d3"),
 }
 # All trials use the original release layout, including the data counters.
 SYMBOLS = {
@@ -34,6 +36,9 @@ def assemble(name, compiler):
         if name in ("cost", "guard"):
             source = "turn"
             flags = ["--defsym", "ENABLE=" + str(int(name == "guard"))]
+        elif name in ("linear", "bands"):
+            source = "bands"
+            flags = ["--defsym", "MASK=" + ("32" if name == "bands" else "0")]
         run("as", "-big", "--isa=sh2", *flags, "-o", "trial.o", HERE / (source + ".s"))
         run("ld", "-Ttext=" + hex(address), "-e", entry, "-o", "trial.elf", "trial.o")
         run("objcopy", "-j", ".text", "-O", "binary", "trial.elf", "text.bin")
@@ -58,9 +63,25 @@ def experiment(sections, symbols, name, compiler):
         "2150d4c46bfd2e33770c9d38ce54a7a9c14914dc47234c6f5bee86af49315f42"
     ):
         raise ValueError("Expected the unmodified M16 runtime")
+    support, data = sections[".sup"]
+    if support != 0x06010600 or sha256(data).hexdigest() != (
+        "55235103b31287fb16684eafb9aab3a8105319d91ab443b532fbda712f9cdf81"
+    ):
+        raise ValueError("Expected the unmodified M16 support section")
     code = assemble(name, compiler)
     result = sections.copy()
-    if name == "epoch":
+    if name in ("linear", "bands"):
+        # The loader reserves 0xa00 bytes. Only the last 20 are unused.
+        # Preserve all instructions between the cursor logic and the helper.
+        if (symbols.get("_rk_place"), symbols.get("_rk_in"), symbols.get("_pool_n")) != (
+            0x060108B4, 0x060107A0, 0x060E72E8
+        ):
+            raise ValueError("Unexpected pool layout")
+        start = TRIALS[name][0] - support
+        if start + len(code) != 0xA00 or len(data) != 0xA00 - 20:
+            raise ValueError("Unexpected pool search size")
+        result[".sup"] = support, data[:start] + code[:24] + data[start + 24:] + code[-20:]
+    elif name == "epoch":
         # Drop the assembler alignment nop. The original literal pool stays in place.
         start = 0x0603E312 - origin
         result[".hw"] = origin, runtime[:start] + code[2:] + runtime[start + 28:]

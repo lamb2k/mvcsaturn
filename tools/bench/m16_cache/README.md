@@ -8,10 +8,14 @@ These SH-2 experiments study the competition between cached program sections and
 * **save** clears the failed placement count only when a program save succeeds and four or more failures have already accumulated. It preserves the reuse stamp and leaves ordinary data allocations alone.
 * **guard** checks the selected program section just before eviction. If the copy is in low RAM and its last use was at most two program lookups ago, it defers eviction for up to eight failed placements in that period of pressure. A change of reuse stamp resets the counter as usual.
 * **cost** runs the same address and age checks but always evicts. Compare it with the original first, then compare **guard** with **cost** on the same inputs. Both variants assemble from `turn.s` and differ by one immediate operand.
+* **bands** changes where the data cache first looks for space. After the 67 arena pages, it tries the second group of 32 pool pages before the first. This leaves the highest pages available for program copies longer when the pool has spare space. The original checks for ownership, contiguous free space and integrity still apply. Pools with fewer than 64 pages keep their original order.
+* **linear** uses the same instructions as **bands** with the original page order. Compare both with the original to separate search overhead from changes in which data survives. Both use the last 20 bytes reserved for the support section.
 
 ## Check the source
 
 Run `python -B tools/bench/m16_cache/cache_trial.py PATH_TO_COMPILER` on Windows with the same compiler root as the M16 maker. This assembles and checks all variants in a temporary directory. It requires no game data.
+
+Run `python -B tools/bench/m16_cache/test_bands.py PATH_TO_COMPILER` to exercise the assembled page selection instructions, including branch delay slots. The test checks every cursor position and two end positions for pool sizes 0 through 704. It stops at the unchanged address scaling or failure path. It does not simulate page ownership or measure timing.
 
 For a local benchmark, `cache_trial.experiment(sections, symbols, name, compiler)` takes the original section map and symbol address dictionary from the M16 linker. It returns a separate section map for one experiment. The code checks the original layout, assembled bytes and relevant symbol addresses. The variants are mutually exclusive. The assembler fill between routines has no meaning in the linked program and must never replace existing code.
 
