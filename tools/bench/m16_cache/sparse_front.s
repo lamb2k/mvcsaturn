@@ -136,8 +136,13 @@ ccr: .long 0xfffffe92
 first: .long entry
 mask: .long 0x003fffc0
     .ifdef WIDE
+    .ifdef SHARED
+tags: .long 0x02750700
+lines: .long 0x02750800
+    .else
 tags: .long 0x02751700
 lines: .long 0x02751800
+    .endif
     .else
 tags: .long 0x02751680
 lines: .long 0x02751700

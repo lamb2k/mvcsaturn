@@ -1,4 +1,5 @@
 import unittest
+from collections import Counter
 from fight_budget import compact, decode, footprint, sizes, tally
 
 
@@ -40,7 +41,9 @@ class BudgetTest(unittest.TestCase):
         log = (b"5 S read SND00.BIN 0 2 4096 same 1\n"
                b"6 S read SND00.BIN 1 2 2900 same 2\n"
                b"7 S read MUS02.BIN 0 3 6144 same 3\n")
-        self.assertEqual(sizes(footprint(log, FILES, 5, 8)), {"effects": 6, "music": 6})
+        repeats = Counter()
+        self.assertEqual(sizes(footprint(log, FILES, 5, 8, repeats)), {"effects": 6, "music": 6})
+        self.assertEqual(repeats, {"effects": 1})
         self.assertEqual(sizes(footprint(log, FILES, 6, 7)), {"effects": 4})
         for invalid in (log.replace(b"same", b"wrong"), log.replace(b"2900", b"9000"),
                         log.replace(b"1 2 2900", b"4 2 2900")):

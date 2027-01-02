@@ -456,6 +456,58 @@ Both new recordings passed checks for all 4001 gameplay rows, opening RAM, 41 fi
 
 Both longest holds now surround updates 3026 to 3034. Of seven attributed data misses at update 3026 (one-based reader count 3027), three keys occur in entry 40, one in 36 and three in none of the standard ROMG lists. Membership is evidence for preload selection, not proof that a particular fighter caused the request. Test budget sharing between both partners and common data before spending more space on gaps for the first partner.
 
+#### How much does the matchup predict?
+
+Run `python match_reads.py IMAGE.iso --roster 18 36 38 40 --stage 3 --train DIR35000 DIR8240 DIR17100 --check DIR3948 4000 --check DIR23000 4000 --check DIR30200 4000`. Use the passive 3948 recording and the two earlier stage-slot recordings. Without training the tool can inspect other four-fighter lineups. Supply the recorded stage. The tool checks the roster against opening RAM and uses the cold model for placement. It counts distinct observed 64-byte keys through the field before update 4000. Each key is assigned once in order of precedence, even if several tables contain it.
+
+| Slow history | In cold load | Only in skipped entries of this lineup | Elsewhere in ROMG | Absent from ROMG | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 1016 | 868 | 303 | 304 | 2491 |
+| 23000 | 973 | 434 | 104 | 220 | 1731 |
+| 30200 | 1167 | 271 | 84 | 274 | 1796 |
+
+For this team, use the 272-key stage change for 36 without gaps. From the intersection of 40 and 2, remove anything already loaded, in the changed stage or in the 1682-key trained bank. Keep all 517 remaining keys. Neither partner loses any previous coverage. No chosen key depends on the order of actions in the check recording. The 3948 results did inform the decision to try this policy.
+
+| History | Eligible fill requests | Outside wide supplement | Outside wide plus 36 | Outside wide plus both | Unique keys still missing with both and original tables |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 1901 | 243 | 194 | 114 | 243 |
+| 23000 | 910 | 211 | 211 | 93 | 155 |
+| 30200 | 452 | 33 | 33 | 25 | 64 |
+
+The request columns count a fill only when its entire requested byte range is present in the supplement, then subtract that count from eligible fills. No credit for joining disjoint stores, no simulated eviction and no timing estimate. The final column instead counts individual keys missing from all planned stores. Of those, 84, 80 and 48 respectively were absent even from the complete ROMG catalog. Keep demand fallback for new actions.
+
+#### Two-partner memory test
+
+Use `dual_partner.py` for this one layout. The expanded bank takes 83848 bytes for 2199 keys including its directory and alignment. Version 5 uses 21 payload pages with 2048 bytes for decode scratch in the upper half of the last page. Keep the decoded cache in a separate page. Compile sparse_read.c with `-DM16_SPARSE_MAIN -DM16_SPARSE_SHARED` and add `--defsym SHARED=1` to the wide split adapter build. Link at 0x02750000. The module takes 1484 bytes before the tags at offset 1792. Only main-task calls are eligible. Build a separate host library with both defines and `-DM16_SPARSE_COUNT`. Set M16_SHARED_LIB to its path for the unit tests. Run sparse_front_replay.py with the three original training pairs, `--both-partners --verify-front` and that library.
+
+The private Ymir probe takes pool pages 831 through 848 inclusive, 17 payload pages plus the code page. Before copying the rest to 0x027f4000 through 0x027f8fff, check the arena top at 252160 and raise it to 274432. This reserves arena pages 62 through 66 and leaves the last 4096 bytes alone. The reserve also removes space from normal disc caching through RA_FREE in romd_block.h. Check ownership and the adjusted top on dispatch and verify every returned byte. Host placement and caller filtering are free in this model. It does not model loading the bank from disc, runtime selection, transition cleanup or a second fight.
+
+Compare against the same stage substitution and original wide bank (one partner) using `sparse_trial.py ONE BOTH --front --helpers --split`. Also run the original `partner_preload.py --verify` comparison against the passive public recording. Count sectors in fight_budget.py from verified loader responses by file and logical sector, each occurrence after the first between updates 5 and 4000. Drive commands can request multiple sectors.
+
+| Slow 3948 | Public Trial 4 | One partner | Both partners |
+| --- | ---: | ---: | ---: |
+| All drive commands | 416 | 276 | 268 |
+| Game data commands | 193 | 76 | 69 |
+| Repeated game data sectors | 129 | 22 | 22 |
+| Game data commands in updates 3023 to 3037 | 4 | 7 | 5 |
+| Fields in that interval | 103 | 154 | 105 |
+| Total fields | 9287 | 7557 | 7556 |
+| Fields after update 1500 | 5896 | 5024 | 5020 |
+| Picture changes | 1365 | 1336 | 1334 |
+| Holds of at least 30 fields | 67 | 32 | 37 |
+| Fields in long holds | 3350 | 1489 | 1536 |
+| Longest hold | 172 | 116 | 74 |
+| Hitch increments | 943 | 997 | 1023 |
+| First music from update zero | 1071 | 1054 | 1056 |
+| Late effects | 47 | 49 | 50 |
+| Late delay in ticks | 857 | 1132 | 1118 |
+
+Both partner probes installed at field 7645, update 279, with the same initial stack and request. The complete step prefix matched between them. The earlier difference at update 46 relative to Trial 4 remains. Gameplay columns, opening RAM, 41 fighter samples, program order and 305 effect requests passed. All 3817 registrations checked at field 7204 and the stage checksum stayed `b1ea264b8967a9b5`. Both missed the same first starts for effects 422 and 611. Neither had music underruns. The same 293 tile fetches lacked uploads by key count but upload sets differed.
+
+Only 100 of the 517 additional keys were starting addresses of eligible calls in the new recording. Dispatches increased from 371808 to 395535. Cold host replay reproduced all 371771 direct hits, 17335 fills, 94 whole-unit misses and 3630 of 6335 successful split reads. Group expansions went from 3218 to 3623. These are different request streams, so this does not isolate the cause of the extra work. The new longest hold spans updates 1701 through 1713. The earlier burst around update 3026 lost two reads for keys shared between entries 2 and 40.
+
+**Keep this as a diagnostic.** The worst freeze got shorter, but time in long holds and hitch counts rose relative to the one-partner probe. No sustained speed gain, fidelity sign-off, report-screen test or physical Saturn result. Test which partner data needs a direct mapping before allocating a larger compressed supplement.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.

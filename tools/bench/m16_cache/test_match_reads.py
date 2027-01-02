@@ -1,0 +1,23 @@
+import unittest
+
+from match_reads import classify, matched_trace
+
+
+class MatchReadTest(unittest.TestCase):
+    def test_overlap_and_whole_request(self):
+        tables = {63: [0], 18: [0, 1], 36: [1, 2], 40: [2, 3], 22: [3, 4]}
+        plan = dict(loaded=[63, 18], skipped=[36, 40])
+        recording = (set(range(6)), [], [(127, 2), (128, 1), (255, 4), (320, 1)], {})
+        report = classify(tables, plan, recording, {"extra": {2, 4}})
+        self.assertEqual(report["loaded"], 2)
+        self.assertEqual(report["skipped_only"], 2)
+        self.assertEqual(report["other_entries"], 1)
+        self.assertEqual(report["unlisted"], 1)
+        self.assertEqual(report["outside_lineup"], 2)
+        self.assertEqual(report["extra"], dict(supplement_keys=2, outside_supplement=3,
+                         uncovered_keys=2, from_skipped=1, other_entries=0, unlisted=1))
+
+    def test_wrong_team(self):
+        for raw in (b"", bytes(65536)):
+            with self.assertRaises(ValueError):
+                matched_trace(lambda name: raw, 4000, dict(roster=[2, 4, 6, 8]))

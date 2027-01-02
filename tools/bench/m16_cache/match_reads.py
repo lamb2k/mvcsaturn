@@ -1,0 +1,74 @@
+"""Compare observed game-data requests to the selected team's preload tables."""
+import argparse
+import json
+from pathlib import Path
+import struct
+
+from compare import require
+from drive_overlap import directory
+from partner_preload import catalog, cold
+from sparse_replay import select, trace
+
+
+def classify(tables, plan, recording, supplements=None):
+    """Count unique keys and full requests independently of placement and cache order."""
+    seen, _, fills, excluded = recording
+    original = set().union(*(tables[i] for i in plan["loaded"]))
+    lineup = original.union(*(tables[i] for i in plan["skipped"]))
+    catalogued = set().union(*tables.values())
+
+    def outside(keys):
+        return sum(any(k not in keys for k in range(a//64, (a+n+63)//64)) for a, n in fills)
+
+    result = dict(observed=len(seen), eligible=len(fills), excluded=excluded,
+                  loaded=len(seen & original), skipped_only=len(seen & (lineup-original)),
+                  other_entries=len(seen & (catalogued-lineup)), unlisted=len(seen-catalogued),
+                  outside_lineup=outside(lineup))
+    for name, extra in (supplements or {}).items():
+        remaining = seen-original-extra
+        result[name] = dict(supplement_keys=len(extra), outside_supplement=outside(extra),
+                            uncovered_keys=len(remaining), from_skipped=len(remaining & lineup),
+                            other_entries=len(remaining & (catalogued-lineup)),
+                            unlisted=len(remaining-catalogued))
+    return result
+
+
+def matched_trace(read, last, plan):
+    opening = read("ram0.bin")
+    require(len(opening) == 65536 and
+            struct.unpack_from(">4H", opening, 0x40b0) == tuple(plan["roster"]),
+            "Opening roster differs")
+    return trace(read, last)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image", type=Path)
+    parser.add_argument("--roster", type=int, nargs=4, required=True)
+    parser.add_argument("--stage", type=int, required=True)
+    parser.add_argument("--check", nargs=2, action="append", required=True, metavar=("DIR", "LAST"))
+    parser.add_argument("--train", type=Path, nargs=3, help="stage 3 diagnostic only")
+    args = parser.parse_args()
+    with args.image.open("rb") as iso:
+        files = directory(iso)
+        def get(name):
+            (a, b), = [(a, b) for a, b, n in files if n == name]
+            iso.seek((a-150)*2048)
+            return iso.read((b-a)*2048)
+        romg = get("ROMG.BIN")
+        tables, lengths = catalog(romg)
+        plan = cold(tables, lengths, args.roster, args.stage)
+        extras = {}
+        if args.train:
+            from dual_partner import choose
+            require(args.roster == [18, 36, 38, 40] and args.stage == 3, "Wrong training matchup")
+            histories = [matched_trace(lambda f: (d/f).read_bytes(), n, plan)
+                         for d, n in zip(args.train, (4000, 4000, 4100), strict=True)]
+            loaded = [tables[i] for i in plan["loaded"]]
+            bank = select(loaded, histories)
+            stage, both = choose(romg, get("ROMD.BIN"), bank)
+            first = set(stage)-set().union(*loaded)
+            extras = dict(wide=bank, one=bank | first, both=both | first)
+    checks = [classify(tables, plan, matched_trace(lambda f: (Path(d)/f).read_bytes(), int(n), plan), extras)
+              for d, n in args.check]
+    print(json.dumps(dict(plan=plan, checks=checks), indent=2))

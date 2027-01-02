@@ -3,8 +3,10 @@
  * Only call on a prevalidated, pinned bank. Reset both tags and zero the
  * cache when replacing it. Version 2 uses another page, version 3 uses
  * a separate 1792-byte region at the same pointer index.
- * M16_SPARSE_MAIN builds a version 4 reader only. The last payload page
+ * M16_SPARSE_MAIN alone builds a version 4 reader. The last payload page
  * has at least 3328 unused bytes, reserved for the main task. No IRQ calls.
+ * M16_SPARSE_SHARED selects version 5 instead. The last payload page has
+ * at least 2048 unused bytes for scratch. A separate page holds the cache.
  * One caller per context, no recursion. A successful pointer expires on the
  * next successful read in that context. Never publish it as a full fill slot.
  */
@@ -12,6 +14,9 @@ typedef unsigned char byte;
 
 #if defined(M16_SPARSE_PAIR) && !defined(M16_SPARSE_MAIN)
 #error The second scratch half belongs to IRQ readers outside main-only mode
+#endif
+#if defined(M16_SPARSE_SHARED) && (!defined(M16_SPARSE_MAIN) || defined(M16_SPARSE_PAIR))
+#error Shared scratch needs a single main-task decoder
 #endif
 
 static unsigned get16(const byte *p)
@@ -86,6 +91,9 @@ static const byte *lookup(byte *const *pages, unsigned key, unsigned context)
     size = population(mask) << 6;
     if (page >= banks || !len || len > size || off+len > 4096 ||
         (!page && off < DIRECTORY+10*count)) return 0;
+#ifdef M16_SPARSE_SHARED
+    if (page+1 == banks && off+len > 2048) return 0;
+#endif
     data = pages[page] + off;
     if (len < size) {
 #ifdef M16_SPARSE_PAIR
@@ -115,7 +123,7 @@ static const byte *lookup(byte *const *pages, unsigned key, unsigned context)
 }
 
 /* Four or eight sets per context. Versions 2 and 3 give the main task
- * four ways and the IRQ two. Version 4 gives the main task six ways.
+ * four ways and the IRQ two. Versions 4 and 5 give the main task six ways.
  * Only complete, individually indexed 64-byte units get a slot. */
 static const byte *cached(byte *const *pages, unsigned k, unsigned context)
 {
@@ -168,7 +176,9 @@ const byte *sparse_read(byte *const *pages, unsigned address, unsigned n, unsign
     unsigned offset = address & 63, k = address >> 6, i, first = 64-offset;
     if (!n || n > 64 || address > 0x400000u-n || context > 1 ||
         get16(head) != 0x5347 ||
-#ifdef M16_SPARSE_MAIN
+#ifdef M16_SPARSE_SHARED
+        context != 0 || get16(head+2) != 5 ||
+#elif defined(M16_SPARSE_MAIN)
         context != 0 || get16(head+2) != 4 ||
 #else
         get16(head+2) < 1 || get16(head+2) > 3 ||

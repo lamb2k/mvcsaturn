@@ -27,11 +27,13 @@ def interval_counts(expansions, ranges):
     return result
 
 
-def replay(read, last, data, chosen, blocks, library, wide=False, verify_front=False, ranges=()):
+def replay(read, last, data, chosen, blocks, library, wide=False, verify_front=False, ranges=(),
+           shared=False):
+    require(not shared or wide, "Shared scratch requires the wide adapter")
     raw = read("sparse85.tsv")
     calls = returns(raw, last, helpers=True, split=read("split88.tsv"))
     original = front_stats(read("full86.tsv"), calls, last)
-    mode = "main" if wide else "tail"
+    mode = "shared" if shared else "main" if wide else "tail"
     pages, _ = bank(blocks, mode)
     reader = Reader(library, pages)
     for k in range(65536):
@@ -83,6 +85,8 @@ if __name__ == "__main__":
     parser.add_argument("--train", nargs=2, action="append", required=True, metavar=("DIR", "LAST"))
     parser.add_argument("--last", type=int, default=4000)
     parser.add_argument("--wide", action="store_true")
+    parser.add_argument("--both-partners", action="store_true",
+                        help="replay the stage 3 dual-partner probe with version 5")
     parser.add_argument("--verify-front", action="store_true")
     parser.add_argument("--window", type=int, nargs=2, action="append", default=[],
                         metavar=("START", "STOP"), help="count expansions from START up to but excluding STOP")
@@ -95,10 +99,14 @@ if __name__ == "__main__":
             (a, b), = [(a, b) for a, b, n in files if n == name]
             iso.seek((a-150)*2048)
             return iso.read((b-a)*2048)
-        data, tables = get("ROMD.BIN"), checked_tables(get("ROMG.BIN"), (991, 194, 458, 880))
+        data, romg = get("ROMD.BIN"), get("ROMG.BIN")
+        tables = checked_tables(romg, (991, 194, 458, 880))
     training = [trace(lambda f: (Path(p)/f).read_bytes(), int(n)) for p, n in args.train]
     chosen = select(tables, training)
+    if args.both_partners:
+        from dual_partner import choose
+        _, chosen = choose(romg, data, chosen)
     result = replay(lambda f: (args.trial/f).read_bytes(), args.last, data, chosen,
                     packed_groups(data, chosen, pack), args.library.resolve(),
-                    args.wide, args.verify_front, args.window)
+                    args.wide or args.both_partners, args.verify_front, args.window, args.both_partners)
     print(json.dumps(result, indent=2))

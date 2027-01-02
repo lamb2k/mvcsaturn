@@ -33,7 +33,7 @@ def tally(intervals, files, begin, end):
     return dict(commands=sum(counts.values()), by_file_type=counts, cuts=cuts, carry_in=carried)
 
 
-def footprint(raw, files, begin, end):
+def footprint(raw, files, begin, end, repeats=None):
     """Logical sectors returned to the loader, including repeated access only once."""
     limits = {name: b-a for a, b, name in files}
     unique = defaultdict(set)
@@ -46,7 +46,11 @@ def footprint(raw, files, begin, end):
         offset, length, size = map(int, row[4:7])
         require(name in limits and 0 <= offset < offset + length <= limits[name]
                 and 0 < size <= length * 2048, "Invalid file or sector range")
-        unique[category(name)].update((name, sector) for sector in range(offset, offset+length))
+        key = category(name)
+        for sector in range(offset, offset+length):
+            if repeats is not None and (name, sector) in unique[key]:
+                repeats[key] += 1
+            unique[key].add((name, sector))
     return unique
 
 
@@ -70,10 +74,11 @@ def measure(read, log, files, last, start, combined, loads=None):
     counts = tally(rows, files, lo, hi)
     if loads is not None:
         loads.extend(key for key, _, timed in requests(read("ranks.bin"), lo, hi) if timed)
-    incoming = footprint(read("ldchk.tsv"), files, lo, hi)
+    repeats = Counter()
+    incoming = footprint(read("ldchk.tsv"), files, lo, hi, repeats)
     for key, entries in incoming.items():
         combined.setdefault(key, set()).update(entries)
-    return dict(**counts, loader_kib=sizes(incoming))
+    return dict(**counts, loader_kib=sizes(incoming), repeated_sectors=repeats)
 
 
 def decode(data, size):
