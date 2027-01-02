@@ -1081,6 +1081,30 @@ First music shifted from 1071 to 1095, 945 to 964 and 1199 to 1144 fields. No st
 
 **Reject this combination.** The fourth comparison at 30200 also fails the strict effect order check. Effects 221 and 570 reversed near updates 3346 and 3347. All 260 starts were recorded, with 22 game-data reads and 530 fields held. Treat that run as diagnostic only. These tests do not qualify visuals, listening quality, the report screen or physical performance.
 
+##### Six effects in a single opening command
+
+Repeat the previous comparison with `--six`. This is a retrospective test on the same four inputs. It only changes the opening sound plan. The stage transfer, inline reader and training recordings stay fixed. The private harness temporarily presents 22 contiguous sectors starting at SND06 sector 2. The first eight contain 481, 422 and 611, the next seven contain 301 and 623, and the last seven contain 329. All samples use their original lengths with even alignment. The harness restores the original view before play. It checks the addresses and all 41810 transferred bytes in sound RAM. Host dispatch, installation and checks are outside the timing.
+
+The SH-2 runs `match_opening.c` in the retired stage helper space. Three reads return at fields 7237, 7240 and 7243. The first request triggers one 31-sector command, cut after 22 sectors. Opening takes 21 fields (7223 to 7244), six fewer than the three-effect version despite delivering ten more sectors. Five clips enter the ordinary ring. Reserving 2096 bytes at its upper end for 623 reduces capacity from 218112 to 216016. The comparator rebuilds the payload checksums from the image, checks every subsequent ring snapshot through update 4000 and records when each initial slot first changes.
+
+| Input | Full fields | Fight fields | Fields after 1500 | Game-data reads | Repeated data sectors | Long holds | Held fields | Peak | Meter hitches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 9601 → 7366 | 9287 → 6999 | 5896 → 4525 | 193 → 58 | 129 → 5 | 67 → 32 | 3350 → 1360 | 172 → 93 | 943 → 936 |
+| 23000 | 7191 → 6037 | 6877 → 5670 | 4511 → 3793 | 108 → 32 | 29 → 1 | 37 → 14 | 1884 → 725 | 208 → 128 | 629 → 637 |
+| 30200 | 6540 → 5540 | 6226 → 5173 | 4098 → 3359 | 85 → 22 | 4 → 0 | 31 → 15 | 1408 → 624 | 142 → 64 | 682 → 676 |
+
+On 3948 and 30200 all 305 and 260 requested effects started, respectively. First music moved from 1071 to 1084 fields and 893 to 897. Summed late ticks rose from 857 to 981 and 849 to 893. Each had 72 fewer missed tile fetches, no extra misses by key and changed upload sets. The worst meter value rose from 266 to 316 on both. These results compare the entire experiment to stock. Adding three sounds to the previous experiment alone made holds on 3948 **29 fields longer in total**.
+
+On 39600, protection restored both timed-out 623 starts at updates 3205 and 3218 with zero delay. All 314 effects started, but 18 moved ahead of 308 around updates 1890 and 1891. The strict comparator rejects that input. Its 28 data reads and 1400 held fields are diagnostic only.
+
+The preload needs a lifetime for each clip. On 39600, 329 left its slot at update 3004 and was first requested at 3015. On 3948, 301 was displaced at 1562 before use at 1702. On 30200 it was displaced at 2660 before use at 3357. All three required a fresh fetch.
+
+On 23000, 301 and 329 arrived in time for their first uses at 1664 and 1674. Both started without delay from their initial addresses. All 283 effects started. Summed late ticks fell from 884 to 808 and first music moved from 945 to 952. Tile misses and the worst meter value changed by the same amounts as on the other two matched fights. No stream underruns occurred on any of the four recordings.
+
+**Keep this as a benchmark.** The changed effect order, later music and higher worst meter reading need investigation. There is no independent validation, pixel comparison, listening test, rematch test, report screen check or physical Saturn measurement here. The setup still depends on temporary host substitutions.
+
+Program group 43 overlapped a long hold in all four controls and experiments at updates 1259, 1659, 2622 and 3000 in input order. Each overlap was 12 or 13 fields. The preceding groups varied (209, 26, 5 and 14). All four experiments read ROMD 5412 at field 7032. Consider carrying 43 there if it can replace the earlier 17-window packet, survive slot reuse and be decoded more cheaply than the avoided read. No gain from this substitution has been measured.
+
 #### Selecting the first sound read by matchup
 
 Use `python opening_effects.py IMAGE.iso --train DIR_35000 4000 --train DIR_8240 4000 --train DIR_17100 4100 --test DIR_23000 4000 --test DIR_3948 4000 --test DIR_30200 4000`. Supply the three slow training recordings from the granule budget and the three delivered runs above. Use the expanded ram0.bin, voices.tsv and step.tsv. The tool requires identical opening RAM. Check the stage and distinct input origins independently.

@@ -130,7 +130,8 @@ def opening_transfer(read, records, close, fields, extended=False, unused=False,
     return dict(close=start, loaded=loaded, returned=end, starts=starts)
 
 
-def report(read, drive, *, opening=False, extended=False, unused=False, layout="base", later=False):
+def report(read, drive, *, opening=False, extended=False, unused=False, layout="base", later=False,
+           six=None):
     require(not unused or extended, "Unused effect check requires extended plan")
     require(not later or (extended and not unused), "Later check requires extended plan")
     require(layout in LAYOUTS and (layout == "base" or not (opening or extended)), "Different experiment")
@@ -154,6 +155,10 @@ def report(read, drive, *, opening=False, extended=False, unused=False, layout="
     # final close returns, including any opening transfer at that site.
     sound = (opening_transfer(read, records, stop, fields, extended, unused, later=later)
              if opening or extended else None)
+    if six is not None:
+        from match_sound import transfer
+        require(sound is None and layout == "base", "Conflicting opening plans")
+        sound = transfer(read, records, stop, fields, six)
     snapshot = sound["returned"] if sound else stop
     result = dict(start=start, seek=int(cmd[0]), reads=times, returned=stop,
                   drive_end=int(cmd[14]), extra_sectors=advanced-58,

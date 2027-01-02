@@ -124,14 +124,17 @@ def plan(romg, romd, readers):
     return history, trained, stage, keys
 
 
-def check(before, after, logs, files, origin, romg, romd, profile, library, pack, table):
+def check(before, after, logs, files, origin, romg, romd, profile, library, pack, table, *, six=False):
     before, a = scope(before, origin)
     after, b = scope(after, origin)
     baseline, trial = (effects(r, 4000) for r in (before, after))
     mode = sound_mode(baseline)
     require(sound_mode(trial) == mode, "Different first use of effect 611")
     with logs[1].open(encoding="ascii") as log:
-        transfer = delivery(after, log, extended=True, unused=mode == "unused", later=mode == "later")
+        if six:
+            transfer = delivery(after, log, six=mode)
+        else:
+            transfer = delivery(after, log, extended=True, unused=mode == "unused", later=mode == "later")
     history, trained, stage, keys = profile
     recorded = verify(romg, romd, trained, after, 4000, direct_histories=history)
     ownership = verify_ownership(after, 4000)
@@ -165,6 +168,7 @@ def main():
     parser.add_argument("after", type=Path)
     parser.add_argument("--origin", type=int, required=True, choices=(3948, 23000, 30200, 39600))
     parser.add_argument("--logs", type=Path, nargs=2, required=True)
+    parser.add_argument("--six", action="store_true", help="verify the six-effect opening instead")
     parser.add_argument("--train", type=Path, nargs=3, required=True,
                         metavar=("DIR35000", "DIR8240", "DIR17100"))
     args = parser.parse_args()
@@ -180,9 +184,12 @@ def main():
             return image.read(2048*(b-a))
         romg, romd = get("ROMG.BIN"), get("ROMD.BIN")
         table = program_table(get("OVL.BIN"))
+        if args.six:
+            from match_sound import verify_source
+            verify_source(get)
     profile = plan(romg, romd, [reader(p) for p in args.train])
     result = check(reader(args.before), reader(args.after), args.logs, files, args.origin,
-                   romg, romd, profile, args.library.resolve(), pack, table)
+                   romg, romd, profile, args.library.resolve(), pack, table, six=args.six)
     print(json.dumps(result, indent=2))
 
 

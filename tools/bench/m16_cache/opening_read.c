@@ -27,6 +27,7 @@ typedef struct { H clip; U addr, size; } Entry;
 #define LOAD_OPEN (*(volatile B *)0x002ff2a8)
 #endif
 
+#ifndef OPENING_ABI_ONLY
 int opening_read(void)
 {
     U i, a;
@@ -78,3 +79,4 @@ int opening_read(void)
     ADDRESS[422] = a + 4316;
     return 1;
 }
+#endif
