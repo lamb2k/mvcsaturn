@@ -725,6 +725,19 @@ Compile `retain_copy.c` using `cl /LD /O2 /std:c11 /TC retain_copy.c` in a scrat
 
 Skipping an original read also skips the normal cache insertions. The four exposed reads in the held-out inputs and changes in later evictions could reduce or reverse savings. The host experiment above only estimates opportunities. The following experiment measures them in emulation.
 
+##### Does the same packet work when the lineup changes?
+
+Append `--transfer PARTNER STAGE BOTH` to the `retain_padding.py` command. Use the passive origin 3948 directories described in the partner and stage comparison. Keep the original three training inputs and all 17 entries fixed. Each capture must show the four-sector read at update zero and enough room in slot zero. The stage-only extra update and partner-only terminal store use the same checked exclusions as the earlier diagnostic.
+
+| Last partner | Stage | Eligible packed misses | Matching misses | Distinct entries needed | Bytes of 6884 entry bytes | Exposed reads |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 40 | 3 | 139 | 14 | 11 | 4868 | 2 |
+| 2 | 3 | 225 | 22 | 11 | 4868 | 2 |
+| 40 | 0 | 96 | 5 | 5 | 1884 | 0 |
+| 2 | 0 | 48 | 4 | 4 | 1516 | 0 |
+
+The stage 3 inputs used exactly the same 11 entries. Three entries (2136, 4959, 5528) matched all four configurations. Keeping the original matchup and varying the input across 3948, 23000 and 30200 gave a different intersection (1489, 1518, 2166). No single entry matched all six test recordings. Keep both stage and move coverage in the selection tests. Changing the stage or a partner can change which moves are played. These are host counts of original misses after music onset, with each needed entry charged once including its metadata and alignment. Only a gameplay comparison can measure the net reads saved.
+
 ##### Serving first-use data from the opening read
 
 The next slow-drive Ymir experiment uses the same 17 windows for all three held-out inputs. The private adapter substitutes the checksummed block in memory before the game reads it. The original four-sector read at 5412 completes once at field 7032. The guest copies 7412 bytes after the original insertion at field 7033. The packet occupies the end of program slot zero in low RAM, which remained available on these recordings. The benchmark rejects an ownership conflict. Production would also need invalidation on reuse or a new match and fallback on failure.

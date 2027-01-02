@@ -54,6 +54,12 @@ def windows(route):
             yield 2*k + x//1024, fill.other_window
 
 
+def entry_size(romd, k):
+    data = romd[k*1024:k*1024+1024]
+    require(len(data) == 1024, "Short source")
+    return 4 + ((len(encode(data))+3) & ~3)
+
+
 def select(romd, routes):
     require(len(routes) == len(ORIGINS), "Expected three training routes")
     votes, risk, uses = Counter(), set(), Counter()
@@ -67,9 +73,7 @@ def select(romd, routes):
     for k in sorted(votes):
         if k in risk or votes[k] < 2:
             continue
-        data = romd[k*1024:k*1024+1024]
-        require(len(data) == 1024, "Short source")
-        size = 4 + ((len(encode(data))+3) & ~3)
+        size = entry_size(romd, k)
         for total, (count, reads, old) in list(best.items()):
             if total+size <= LIMIT-HEADER:
                 choice = (count+votes[k], reads+uses[k], old+(k,))
@@ -141,15 +145,47 @@ def verify_host(lib, romd, block, keys):
     return dict(checked=len(keys), truncations=len(packet))
 
 
+def coverage(romd, keys, route):
+    """Score a fixed packet on original misses, counting each stored entry once."""
+    eligible = list(windows(route))
+    matches = [(k, risk) for k, risk in eligible if k in keys]
+    needed = sorted({k for k, _ in matches})
+    size = sum(entry_size(romd, k) for k in needed)
+    return dict(eligible=len(eligible), matched=len(matches), distinct=len(needed),
+                exposed=sum(risk for _, risk in matches), keys=needed, entry_bytes=size)
+
+
+def transfer(read, sizes, partner, stage):
+    """Score the four match_transfer lineups on one input without changing the plan."""
+    from action_preload import screen
+    from compare import RECORD
+    from match_transfer import collect, stage_prefix
+    from retain_pairs import trace
+    if stage == 0 and partner == 40 and len(read("step.tsv").splitlines()) == 4003:
+        read = stage_prefix(read)
+    collect(read, partner, stage)
+    fields, _ = step_records(read("step.tsv"), 4000)
+    require(0 not in screen(read("keep.tsv"), sizes, stage, blocks=True)["first_conflict"],
+            "Slot zero reclaimed")
+    rows = (r.split() for r in read("ldchk.tsv").splitlines())
+    loads = [r for r in rows if fields[0] <= int(r[0]) < fields[4000]
+             and r[3:5] == [b"ROMD.BIN", b"5412"]]
+    require(len(loads) == 1 and int(loads[0][0]) < fields[1] and
+            loads[0][5:8] == [b"4", b"8192", b"same"], "Unexpected carrier delivery")
+    data = read("ranks.bin")
+    if len(data) % (2*RECORD) == RECORD:
+        # fill_ranks validates the terminal store at the excluded field.
+        from granule_profile import fill_ranks
+        fill_ranks(data, fields[0], fields[4000])
+        data = data[:-RECORD]
+    return trace(data, fields[4000], start=music(read, fields[0]))
+
+
 def report(romd, routes, tests, library=None):
     keys = select(romd, routes)
     block = build(romd, keys)
     used = verify(romd, block, keys)
-    rows = []
-    for route in routes + tests:
-        matches = [(k, risk) for k, risk in windows(route) if k in keys]
-        rows.append(dict(matched=len(matches), distinct=len(set(k for k, _ in matches)),
-                         exposed=sum(risk for _, risk in matches)))
+    rows = [coverage(romd, keys, route) for route in routes + tests]
     return dict(half_sectors=keys, used=used, free=LIMIT-used, routes=rows,
                 host=verify_host(library, romd, block, keys) if library else None)
 
@@ -162,6 +198,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("--library", type=Path, help="Host build of retain_copy.c")
+    parser.add_argument("--transfer", type=Path, nargs=3, metavar=("PARTNER", "STAGE", "BOTH"),
+                        help="Also score the other three passive 3948 matchups")
     parser.add_argument("--train", type=Path, nargs=3, required=True,
                         metavar=("DIR35000", "DIR8240", "DIR17100"))
     parser.add_argument("--test", type=Path, nargs=3, required=True,
@@ -177,7 +215,15 @@ def main():
         sizes = requirements(get("OVL.BIN"), get("CART.BIN"))
     routes = [sample(lambda name: (path/name).read_bytes(), sizes, origin)
               for path, origin in zip(args.train+args.test, ORIGINS+(3948, 23000, 30200), strict=True)]
-    print(json.dumps(report(romd, routes[:3], routes[3:], args.library), indent=2))
+    result = report(romd, routes[:3], routes[3:], args.library)
+    if args.transfer:
+        result["transfer"] = []
+        for path, (partner, stage) in zip([args.test[0], *args.transfer],
+                                          [(40, 3), (2, 3), (40, 0), (2, 0)], strict=True):
+            route = transfer(lambda name: (path/name).read_bytes(), sizes, partner, stage)
+            result["transfer"].append(dict(partner=partner, stage=stage,
+                                           **coverage(romd, result["half_sectors"], route)))
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

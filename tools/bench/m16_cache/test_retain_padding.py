@@ -3,7 +3,7 @@ import struct
 import unittest
 
 from action_preload import block_sum
-from retain_padding import SOURCE, TAIL, build, select, verify
+from retain_padding import HEADER, SOURCE, TAIL, build, coverage, select, verify
 from retain_pairs import Fill
 
 
@@ -43,6 +43,17 @@ class PaddingTest(unittest.TestCase):
             build(self.romd[:-8192]+seal(block), (1,))
         with self.assertRaises(ValueError):
             build(self.romd, tuple(range(8)))
+
+    def test_fixed_plan_counts_each_entry_once(self):
+        a = Fill(0, 1, window=(0, 0, 1024))
+        b = Fill(0, 2, window=(0, 1024, 1024))
+        c = Fill(4, 3, window=(4, 0, 1024), other_window=True)
+        plan = (0, 8)
+        result = coverage(self.romd, plan, [a, b, c, a])
+        size = verify(self.romd, build(self.romd, plan), plan)
+        self.assertEqual(result, dict(eligible=4, matched=3, distinct=2,
+                                      exposed=1, keys=[0, 8], entry_bytes=size-HEADER))
+        self.assertEqual(coverage(self.romd, plan, [b])["entry_bytes"], 0)
 
     def test_reject_exposed_or_rare_windows(self):
         a = Fill(0, 1, window=(0, 0, 1024))
