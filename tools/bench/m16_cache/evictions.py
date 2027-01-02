@@ -61,23 +61,29 @@ def ownership(data, page_map):
     return samples
 
 
-def unclaimed(samples, lo, first, last):
-    seen = False
+def claims(samples, lo, first, last):
+    """Track owners independently of cache tag survival or later writes."""
+    seen = programs_seen = claimed = 0
     for field, programs, owners, top in samples:
         if field < first:
             continue
         if field > last:
             break
-        seen = True
+        seen += 1
         if lo >= 0x3000:
             if (lo - 0x3000) * 256 < top:
-                return False
+                claimed += 1
         else:
             page = lo // 16
             require(page < len(owners), "Invalid pool address")
-            if page in programs or owners[page]:
-                return False
-    return seen
+            programs_seen += page in programs
+            claimed += bool(owners[page])
+    return dict(samples=seen, program_samples=programs_seen, owner_samples=claimed)
+
+
+def unclaimed(samples, lo, first, last):
+    report = claims(samples, lo, first, last)
+    return bool(report["samples"] and not report["program_samples"] and not report["owner_samples"])
 
 
 def audit(raw, start, end, samples=()):
@@ -100,6 +106,10 @@ def audit(raw, start, end, samples=()):
                         row, span = pending.pop(key)
                         row["asked_again"] += 1
                         row["requests"].add(off)
+                        old = row["displaced"][key]
+                        row["later_requests"].append(dict(
+                            sector=key, step=step-1, field=field, previous=old,
+                            **claims(samples, old[0], row["field"], field)))
                         if span is not None and x + size <= 2048:
                             row["intact"].add(off)
                             if key in installed and unclaimed(samples, span[0], installed[key], field):
@@ -136,6 +146,7 @@ def audit(raw, start, end, samples=()):
                    tags=len(before), new_tag=key not in before,
                    removed=len(removed), outside=len(spare),
                    extra=extra, asked_again=0, requests=set(), intact=set(), screened=set(),
+                   later_requests=[], destination=after[key], displaced={k: before[k] for k in spare},
                    owned_checks=(new[6] - old[6]) & 0xffffffff)
         rows[role].append(row)
         pending.pop(key, None)
@@ -164,7 +175,8 @@ def directory_pressure(rows):
 def stats(rows):
     pressured = [r for r in rows if r["removed"]]
     peak = max(pressured, key=lambda r: r["removed"], default=None)
-    keys = ("step", "field", "sector", "role", "removed", "outside", "owned_checks")
+    keys = ("step", "field", "sector", "role", "removed", "outside", "owned_checks",
+            "tags", "destination", "later_requests")
     return dict(
         writes=len(rows), with_removals=len(pressured), directory=directory_pressure(rows),
         median_if_removing=median(r["removed"] for r in pressured) if pressured else None,
@@ -175,6 +187,14 @@ def stats(rows):
         no_recorded_conflict=len(set().union(*(r["intact"] for r in rows))),
         clear_samples=len(set().union(*(r["screened"] for r in rows))),
         worst_example={k: peak[k] for k in keys} if peak else None)
+
+
+def nonfull(rows):
+    """Removals outside a write when at least one directory slot was free."""
+    selected = [r for r in rows if r["tags"] < 160 and r["outside"]]
+    return dict(combined=stats(selected),
+                by_source={role: stats([r for r in selected if r["role"] == role])
+                           for role in ("demand", "neighbour", "raw")})
 
 
 def raw_tails(raw, start, end):
@@ -244,6 +264,7 @@ def report(read, last=4000):
                 raw_tails=raw_tails(raw, fields[5], fields[min(last, 4000)]),
                 two_kib=stats([r for r in all_rows if r["units"] == 8]),
                 all_writes=stats(all_rows),
+                nonfull_outside=nonfull(all_rows),
                 candidates=sorted(candidates, key=lambda r: r["miss_field"]))
 
 

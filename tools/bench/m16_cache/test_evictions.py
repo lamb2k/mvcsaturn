@@ -4,7 +4,7 @@ import unittest
 
 from clusters import PACKED_PUT, RAW_PUT
 from compare import LOAD, PUT, RECORD
-from evictions import audit, entries, outside, ownership, raw_tails, stats, unclaimed
+from evictions import audit, entries, nonfull, outside, ownership, raw_tails, stats, unclaimed
 
 
 def event(i, key, before, after=None, caller=RAW_PUT, length=2048):
@@ -24,6 +24,21 @@ def event(i, key, before, after=None, caller=RAW_PUT, length=2048):
 
 
 class Evictions(unittest.TestCase):
+    def test_one_overlap_and_twelve_unrelated_removals(self):
+        before = {k: k*8 for k in range(55)}
+        after = {k: k*8 for k in range(13, 55)}
+        after[100] = 0
+        data = event(1, 100, before, after) + event(2, 6, after)
+        rows = audit(data, 1, 3, [(2, {3}, bytes(4), 0)])["raw"]
+        result = nonfull(rows)["combined"]
+        self.assertEqual(result["extra"], 12)
+        self.assertEqual(result["worst"], 13)
+        self.assertEqual(result["worst_example"]["later_requests"],
+                         [dict(sector=6, step=1, field=2, previous=(48, 56),
+                               samples=1, program_samples=1, owner_samples=0)])
+        self.assertEqual(result["worst_example"]["destination"], (0, 8))
+        self.assertEqual(result["clear_samples"], 0)
+
     def test_tag_pressure_requires_new_key_and_full_directory(self):
         full = {k: k * 8 for k in range(160)}
         # A new key reuses one span and also drops an unrelated tag.
@@ -37,6 +52,7 @@ class Evictions(unittest.TestCase):
         other = event(1, 200, full, separate) + event(2, 310, separate)
         refresh = event(1, 0, full, full) + event(2, 310, full)
         rows = audit(data, 1, 3)["raw"] + audit(other, 1, 3)["raw"] + audit(refresh, 1, 3)["raw"]
+        self.assertEqual(nonfull(rows)["combined"]["writes"], 0)
         self.assertEqual(stats(rows)["directory"], dict(
             peak_before=160, full_new=2, full_no_overlap=1, full_overlap=1,
             full_overlap_with_extra=1, full_overlap_later_misses=1))

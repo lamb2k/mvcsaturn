@@ -1558,6 +1558,14 @@ The `raw_tails` section tracks raw third sectors written from the bounce buffer.
 
 The observations are intermittent. A surviving candidate still needs byte verification and a matched run to establish whether changing the allocator saves a read or shortens a hold.
 
+### A large eviction with 105 directory slots free
+
+Run `python evictions.py DIR` on the passive stage 0 recording of 18/36/38/2 at origin 39600. The nonfull_outside section selects writes that removed records outside their destination while fewer than 160 directory entries were occupied. The worst example includes the old positions and next requests for those displaced sectors. Positions are half-open spans in units of 256 bytes. Program and owner samples cover the write through the later request. The stricter clear_samples test above also covers the time since installation.
+
+At update 3680, field 16848, a packed write of sector 2046 took units 13305 through 13311. There were only 55 directory entries. The write removed 13, including 12 outside those units. Of these 12, only sector 1387 was requested again before reinsertion or the end of the window. It missed at update 3715, field 17056. Its old span [10407, 10413) was on pool page 650. All 124 intervening ownership samples showed a saved program on that page, even though the ordinary pool owner byte was clear. Retaining the old tag cannot establish a safe hit.
+
+Across this recording, 134 writes with directory space removed 308 entries outside the final spans. These were followed by 59 distinct misses before reinsertion. Of those, 33 passed the single-sector and intervening-write screen, and five passed the available ownership samples. Even those five need byte checks. With the same team and stage on input 3948, the corresponding counts were 80 writes, 114 removals, eight later misses, four without a recorded conflict and one with clear samples.
+
 ### When does the full directory test apply?
 
 Check `directory` under `all_writes` and `two_kib` before applying the [memory report](../../../docs/notes/mvcsaturn-m16-memory-cache.md) to a fight. The synthetic test fills all 160 directory slots. In a trace, `peak_before` is the largest occupied count immediately before a successful write. `full_new` counts writes of an absent key with 160 occupied slots.
