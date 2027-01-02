@@ -18,7 +18,11 @@ entry:
     add r5,r0
     mov #64,r2
     cmp/hi r2,r0
+    .ifdef CROSS
+    bt splitread
+    .else
     bt miss
+    .endif
     mov r4,r1
     shlr2 r1
     shlr2 r1
@@ -84,6 +88,34 @@ miss:
     mov.l original,r0
     jmp @r0
     nop
+    .ifdef CROSS
+! The immediate consumer can use the reader's result directly. Never tag
+! a partial line or copy beyond the last byte of a direct slot.
+    .global aftersplit
+splitread:
+    mov.l r4,@-r15
+    mov.l r5,@-r15
+    sts.l pr,@-r15
+    mov r5,r6
+    mov r4,r5
+    mov.l addr_mask,r0
+    and r0,r5
+    mov #0,r7
+    mov.l table,r4
+    mov.l reader,r1
+    jsr @r1
+    nop
+aftersplit:
+    lds.l @r15+,pr
+    mov.l @r15+,r5
+    mov.l @r15+,r4
+    tst r0,r0
+    bt miss
+    bra hit
+    nop
+    .align 2
+addr_mask: .long 0x003fffff
+    .endif
     .align 2
 slotmask: .word 448
 lowbits: .word 511

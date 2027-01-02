@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from sparse_trial import FILL, LONG, PIECE, consumers, counters, eligible, front_stats, returns
+from sparse_trial import FILL, LONG, PIECE, consumers, counters, eligible, front_stats, music_start, returns
 
 
 class ReaderTrialTest(unittest.TestCase):
@@ -54,3 +54,32 @@ class ReaderTrialTest(unittest.TestCase):
         self.assertEqual(returns(raw, 4000, helpers=True)["hit"], 1)
         with self.assertRaises(ValueError):
             returns(raw.replace(b" 60 ", b" 62 "), 4000, helpers=True)
+
+    def test_music_lead(self):
+        raw = (b"100 S read MUS2D.BIN 0 1 2048 same a\n"
+               b"130 S nwread MUS2D.BIN 1 10 20480 same b\n"
+               b"142 S read SND00.BIN 100 1 2048 same c\n"
+               b"150 S nwread MUS2D.BIN 11 2 4096 same d\n")
+        self.assertEqual(music_start(raw, 80, 152),
+                         dict(header=20, first=50, second=70, between={"SND": 1}, gap=20, until_start=2))
+        with self.assertRaises(ValueError):
+            music_start(raw, 80, 149)
+        for bad in (raw.replace(b"same", b"bad"), raw.replace(b"11 2", b"11 3"),
+                    raw.replace(b"MUS2D", b"MUS2E"), raw.replace(b"142", b"129")):
+            with self.assertRaises(ValueError):
+                music_start(bad, 80, 152)
+
+    def test_split_accounting(self):
+        raw = (b"1000 161 init 256\n1001 161 hit 0 62 4 64 256\n"
+               b"1002 161 hit 0 80 4 64 256\n1003 162 miss 0 190 4 64 256\n")
+        log = f"1001 161 {0x273f092}\n1003 162 0\n".encode()
+        stats = returns(raw, 4000, helpers=True, split=log)
+        self.assertEqual(stats["split"], {"hit": 1, "miss": 1})
+        full = f"1002 161 {0x273f090}\n".encode()
+        self.assertEqual(front_stats(full, stats, 4000)["direct"], 0)
+        for bad in (b"", log+log, log.replace(b"1001", b"1002"),
+                    log.replace(b"162 0", b"162 1"), log.replace(b"161", b"162")):
+            with self.assertRaises(ValueError):
+                returns(raw, 4000, helpers=True, split=bad)
+        with self.assertRaises(ValueError):
+            returns(raw.replace(b"62 4", b"63 4"), 4000, helpers=True, split=log)

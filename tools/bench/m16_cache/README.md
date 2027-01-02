@@ -148,6 +148,55 @@ The byte and word reader first ran at update 279, field 7653. It served 238860 c
 
 Of 238859 successive pairs of hits, 209157 used the same 64-byte key. The old fill path would normally put whole runs into the fast lookup tables. The sparse reader leaves those tables alone, so even repeated accesses can return to the long path. The additional direct cache in `sparse_front.s` keeps eight 64-byte units in the code page. A hit returns a pointer into the unit. A miss calls the reader for one aligned unit. Crossings go to the original game. Keep the same callers and place eight 32-bit tags at offset 1664, data at 1792 and the small decoded cache at 2304 in the code page. This adapter is non-reentrant and for verified, immediate main-task consumers only. Log the full-reader return at afterread as field, one-based step and R0 in full86.tsv. Add `--front` for this variant.
 
+### Testing the small cache and four-byte loads
+
+Keep the same training inputs, 1682 keys, 66260 packed bytes and 19 physical pages, including scratch and code. Repeat the slow 3948 run. Assemble the front adapter with `sh-elf-as -big --isa=sh2` for both the small cache alone and the helper trial. The linked module occupies 1524 bytes. Only the recorder changes which callers can use it.
+
+For `--front --helpers` admit additional four-byte calls outside interrupts with a start offset of at most 60 within a 64-byte unit. Check for the instruction sequence 6403 D0xx 400B 0009 at return, resolving the PC-relative pointer, or 4A0B 6403 using R10 as the target. Require an aligned target matching all 60 bytes of the immediate read helper at 0x0603e4bc. This rule is specific to this image. The recorder checks each returned byte. The benchmark includes no SH-2 cost for recognizing these callers.
+
+For `--front --helpers --split` add `--defsym CROSS=1` to assembly. The module is 1568 bytes. Also allow the verified four-byte helper at offset 62 when all four bytes lie within the data region. On a crossing, send the exact request to the existing reader, which stages the first part before looking up the second. Leave the eight direct slots alone. Record field, one-based step and R0 at aftersplit in split88.tsv. On success check the pointer at bank offset 144 plus the low two address bits, along with every returned byte and the normal exit checks.
+
+The following results are **one matched Ymir run per variant** with standard timings. Count closed picture holds of at least 30 refresh intervals between updates 5 and 4000. Commands include carry-in and cut reads. A repeat miss means that the same request missed earlier, including warm-up. Late starts are delayed by more than one field. The meter counts hitches independently of the long picture holds.
+
+| Metric | Trial 4 | Byte and word | Eight slots | With helpers | With split reads |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Elapsed fields | 9287 | 9170 | 8852 | 8513 | 9063 |
+| Fields after update 1500 | 5896 | 6005 | 5733 | 5620 | 6323 |
+| Picture changes | 1365 | 1414 | 1355 | 1368 | 1426 |
+| Long holds | 67 | 65 | 61 | 50 | 37 |
+| Fields in long holds | 3350 | 3021 | 2967 | 2184 | 1821 |
+| Worst hold in fields | 172 | 164 | 165 | 133 | 165 |
+| All drive commands | 416 | 372 | 373 | 332 | 302 |
+| Game data | 193 | 149 | 155 | 119 | 82 |
+| Repeat data misses | 24 | 16 | 20 | 11 | 5 |
+| Late effect starts | 47 | 50 | 50 | 51 | 49 |
+| Total late fields | 857 | 970 | 894 | 988 | 1175 |
+| Live meter hitch increments | 943 | 1085 | 994 | 1021 | 1155 |
+
+Run `sparse_trial.py` with the indicated switches and inspect `music_lead`. Times are loader completion fields from update zero. The last column measures the first music key-on on that same clock. These are startup events, not listening tests.
+
+| Variant | Header | Ten sectors | Next two sectors | Gap between batches | Key-on |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Trial 4 | 935 | 953 | 1069 | 116 | 1071 |
+| Byte and word | 915 | 932 | 1039 | 107 | 1040 |
+| Eight slots | 908 | 928 | 1112 | 184 | 1114 |
+| With helpers | 1039 | 1060 | 1076 | 16 | 1077 |
+| With split reads | 1022 | 1042 | 1059 | 17 | 1061 |
+
+The eight-slot trial served 226638 of 238860 hits directly. Its first batch finished 25 fields earlier than the control but six effect reads, three program reads and a data read completed between the batches. The control had three effect reads, three program reads and one data read there. With helpers there were no intervening completions, but the header itself was 104 fields later. Measuring only the first read misses this difference.
+
+### What still reached the drive
+
+Run `python sparse_gaps.py IMAGE.iso TRIAL --train DIR1 4000 --train DIR2 4000 --train DIR3 4100` with expanded training recordings in the order above. Use the trial's gran67.tsv, answers.tsv, ranks.bin, step.tsv, visible.bin and ldchk.tsv. Join the fills to the small cache requests in order and match each miss overlapping the longest closed hold to a unique data completion. Whole-piece requests are outside this attribution. The tool only repacks in memory. The extra keys are selected **after** the run, so these costs cannot establish savings on new inputs.
+
+With helpers, 110 of 119 data misses came from small requests. Of these, 65 needed at least one absent unit and 45 were already covered. In 38 of the 45 the four-byte value started at offset 62. This motivated the split trial. The other nine data misses used the whole-piece path.
+
+During the 133-field hold at updates 1404 to 1406, eight overlapping data transfers moved 65536 bytes for six two-byte requests and two one-byte requests. One request started just before the hold. All eight units were missing from the training set. Repacking them would take 66708 bytes, up 448. Adding all 63 absent units from the 65 small misses would take 69328 bytes, still within 17 payload pages on this input. No additional keys were used in the split trial.
+
+With split reads there were no remaining small misses with both halves covered across a boundary. The reader served 3554 split calls and declined 2916 across 152 distinct starting addresses. There were 323704 direct hits and 39542 whole-unit fills. The first eligible call now occurred at update 160 instead of 279, so the comparison with helpers combines the new path and an earlier installation. The longest hold overlapped nine data transfers for 16 requested bytes. The 302 commands comprised 82 game data, 114 music, 64 effects, 33 program and 9 graphics reads.
+
+**Keep all variants experimental.** Game state, opening RAM, 41 fighter RAM samples, program request order and missed tile fetch counts by key matched the control. Upload sets differed. All lacked the same first starts of effects 422 and 611. No run establishes visual or audio equivalence, report-screen behavior or physical Saturn performance. The helper trial was fastest overall but increased hitches and late starts. The split trial cut long-hold time by 45.6% yet used 7.2% more fields after update 1500 than the control. Before testing more inputs, hold the installation point fixed and measure repeated lookup costs separately from avoided drive reads.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.

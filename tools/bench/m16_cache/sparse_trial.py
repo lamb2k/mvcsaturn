@@ -37,7 +37,7 @@ def consumers(raw, last):
     return dict(counts)
 
 
-def returns(data, last, *, helpers=False):
+def returns(data, last, *, helpers=False, split=None):
     lines = data.splitlines()
     require(len(lines) > 1, "No reader results")
     init = lines[0].split()
@@ -46,20 +46,34 @@ def returns(data, last, *, helpers=False):
     require(161 <= step <= 4000, "Unexpected activation")
     stats = Counter()
     keys = set()
+    separate = iter(split.splitlines()) if split is not None else None
+    split_stats = Counter()
     for line in lines[1:]:
         row = line.split()
         require(len(row) == 8 and row[2] in (b"hit", b"miss"), "Bad reader record")
         f, s, irq, addr, size, ret, sp = map(int, row[:2]+row[3:])
         require(f >= field and step <= s <= last+1 and irq == 0
-                and (size in (1, 2) or (helpers and size == 4 and addr%64 <= 60))
+                and (size in (1, 2) or (helpers and size == 4 and
+                     (addr%64 <= 60 or (separate is not None and addr%64 == 62))))
                 and 0 <= addr <= 4194304-size and ret % 2 == 0 and sp % 4 == 0,
                 "Invalid short return")
         field, step = f, s
+        if separate is not None and addr%64+size > 64:
+            log = next(separate, b"").split()
+            require(len(log) == 3, "Missing split lookup")
+            when, update, ptr = map(int, log)
+            expected = 0x273f090 + addr%4 if row[2] == b"hit" else 0
+            require(update == s and when <= f and ptr == expected, "Incorrect split result")
+            if step <= 4000:
+                split_stats[row[2].decode()] += 1
         if step <= 4000:
             stats[row[2].decode()] += 1
             if row[2] == b"hit":
                 keys.add(addr//64)
     require(stats["hit"], "No sparse hits")
+    if separate is not None:
+        require(split_stats and next(separate, None) is None, "Unmatched split trace")
+        stats["split"] = dict(split_stats)
     return dict(first_step=int(init[1])-1, hit_keys=len(keys), **stats)
 
 
@@ -91,13 +105,41 @@ def front_stats(data, calls, last):
         if step <= 4000:
             fills += result != 0
             misses += result == 0
-    require(0 < fills <= calls["hit"] and misses <= calls.get("miss", 0),
+    split = calls.get("split", {})
+    whole = calls["hit"] - split.get("hit", 0)
+    require(0 < fills <= whole and misses + split.get("miss", 0) <= calls.get("miss", 0),
             "Unmatched full-reader calls")
-    return dict(fills=fills, misses=misses, direct=calls["hit"]-fills)
+    return dict(fills=fills, misses=misses, direct=whole-fills)
 
 
-def report(before, after, last, *, front=False, helpers=False):
+def music_start(data, begin, key):
+    """Trial 4 stage 3. Return loader completion fields, not drive service times."""
+    batches = []
+    between = Counter()
+    previous = 0
+    for line in data.splitlines():
+        t = line.split()
+        require(len(t) == 9 and t[7] == b"same", "Unverified loader data")
+        f = int(t[0])
+        require(f >= previous, "Unordered reads")
+        previous = f
+        if not begin <= f <= key:
+            continue
+        if t[3].startswith(b"MUS"):
+            require(t[3] == b"MUS2D.BIN", "Unexpected first track")
+            batches.append((f, int(t[4]), int(t[5])))
+        elif len(batches) == 2:
+            between[t[3].decode("ascii")[:3]] += 1
+    require([(offset, n) for _, offset, n in batches] == [(0, 1), (1, 10), (11, 2)],
+            "Unexpected music lead-in")
+    header, first, second = (f for f, _, _ in batches)
+    return dict(header=header-begin, first=first-begin, second=second-begin,
+                between=dict(between), gap=second-first, until_start=key-second)
+
+
+def report(before, after, last, *, front=False, helpers=False, split=False):
     require(last in (4000, 4100), "Unexpected length")
+    require(not split or (front and helpers), "Split trial needs front and helpers")
     require(before("ram0.bin") == after("ram0.bin"), "Different opening RAM")
     a, b = before("ram.bin"), after("ram.bin")
     require(len(a) == len(b) == (last//100+1)*65536, "Wrong RAM sample count")
@@ -105,13 +147,11 @@ def report(before, after, last, *, front=False, helpers=False):
         require(a[i:i+4096] == b[i:i+4096], "Different fighter RAM")
     def run(read):
         fields, rows = step_records(read("step.tsv"), last)
-        for line in read("ldchk.tsv").splitlines():
-            parts = line.split()
-            require(len(parts) >= 8 and parts[7] == b"same", "Unverified loader data")
         _, _, programs, _, result = measure(read, last)
         result["consumers"] = consumers(read("consumer84.bin"), last)
         result["after_1500"] = fields[4000]-fields[1500]
         result["first_music"] = music(read, fields[0])-fields[0]
+        result["music_lead"] = music_start(read("ldchk.tsv"), fields[0], fields[0]+result["first_music"])
         changes = picture_changes(read("visible.bin"), fields[5], fields[4000])
         result["changes"] = len(changes)
         result["changes_after_1500"] = sum(f > fields[1500] for f in changes)
@@ -124,7 +164,8 @@ def report(before, after, last, *, front=False, helpers=False):
     require(all(a[i] == b[i] for a, b in zip(rows_a, rows_b, strict=True) for i in GAME),
             "Fight diverged")
     require([p[0] for p in programs_a] == [p[0] for p in programs_b], "Program requests changed")
-    calls = returns(after("sparse85.tsv"), last, helpers=helpers)
+    calls = returns(after("sparse85.tsv"), last, helpers=helpers,
+                    split=after("split88.tsv") if split else None)
     require(rows_a[:calls["first_step"]] == rows_b[:calls["first_step"]], "Changed opening")
     if front:
         calls["front"] = front_stats(after("full86.tsv"), calls, last)
@@ -139,7 +180,8 @@ if __name__ == "__main__":
     parser.add_argument("--last", type=int, default=4000)
     parser.add_argument("--front", action="store_true")
     parser.add_argument("--helpers", action="store_true")
+    parser.add_argument("--split", action="store_true")
     args = parser.parse_args()
     print(json.dumps(report(lambda f: (args.baseline/f).read_bytes(),
                             lambda f: (args.trial/f).read_bytes(), args.last,
-                            front=args.front, helpers=args.helpers), indent=2))
+                            front=args.front, helpers=args.helpers, split=args.split), indent=2))
