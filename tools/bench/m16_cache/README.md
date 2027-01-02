@@ -723,7 +723,27 @@ Consider 1024-byte packed misses after the music starts. Require the window on a
 
 Compile `retain_copy.c` using `cl /LD /O2 /std:c11 /TC retain_copy.c` in a scratch directory and add `--library path/to/retain_copy.dll` to the host command. The native host decoder returned the original bytes for every selected window and rejected an absent key, all 6892 byte truncations and four malformed streams. The caller must validate the whole block before using the decoder and only publish the scratch output on success. Compiling separately with `-m2 -mb -Os -ffreestanding -fno-builtin -fno-stack-protector` and linking SH-2 text at 0x202ff5b0 gave 408 bytes, leaving 112 bytes by size. This excludes integration code. The helper has not been installed in the block or executed on the SH-2.
 
-The padding experiment has no SH-2 gameplay measurement. A trial needs to charge the initial copy, protect its slot until use, invalidate it on a new owner or match and fall back on any error. Skipping an original read also skips the normal cache insertions. The four exposed reads in the held-out inputs and changes in later evictions could reduce or reverse savings. No public disc or physical console tests were involved.
+Skipping an original read also skips the normal cache insertions. The four exposed reads in the held-out inputs and changes in later evictions could reduce or reverse savings. The host experiment above only estimates opportunities. The following experiment measures them in emulation.
+
+##### Serving first-use data from the opening read
+
+The next slow-drive Ymir experiment uses the same 17 windows for all three held-out inputs. The private adapter substitutes the checksummed block in memory before the game reads it. The original four-sector read at 5412 completes once at field 7032. The guest copies 7412 bytes after the original insertion at field 7033. The packet occupies the end of program slot zero in low RAM, which remained available on these recordings. The benchmark rejects an ownership conflict. Production would also need invalidation on reuse or a new match and fallback on failure.
+
+Compile `retain_guest.c` with the SH-2 flags above plus `-fno-strict-aliasing`. Place `.pad_entry` first, followed by text and read-only data at 0x202384cc. The linked decoder and wrapper use 484 of the remaining 520 bytes. After the first music key-on, the slave checks normal cache results for aligned 1024-byte loads. On a miss it scans the packet, decodes a match into separate scratch space and uses the original output routine. A miss in both paths falls through to the original read. Guest read, checksum, copy, lookup, decode and output time are included. Emulator dispatch, ownership guards and verification are outside guest time.
+
+Run `python retain_trial.py IMAGE.iso lead.bin STOCK TRIAL --train DIR35000 DIR8240 DIR17100 --origin 3948 --logs STOCK.dsk TRIAL.dsk` with unpacked capture directories and the corresponding linked binary. Substitute the other input origins and logs as needed. Use `--modes stock control` for the installation alone or `--modes control active` to compare with serving enabled. The latter requires identical pre-music loader and sound histories and the same first key-on. The comparator checks all returned cache bytes and matches packet answers by load order. It reports a single extra update only if recorded on the final refresh, keeping the comparison through update 4000. This happened on both 3948 copy runs. Both exited normally but missed the launcher's exact row-count check. The raw traces are unchanged.
+
+The table covers updates 5 to 4000. Long holds are closed gaps of at least 30 fields between displayed pictures.
+
+| Input | Served | On stock misses | Game-data reads | All commands | Fight fields | Fields after 1500 | Long holds | Held fields | Peak | Meter hitches | Late effect ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 61 | 14 | 193 → 181 | 416 → 403 | 9287 → 9222 | 5896 → 5918 | 67 → 63 | 3350 → 3160 | 172 → 146 | 943 → 957 | 857 → 808 |
+| 23000 | 10 | 7 | 108 → 100 | 281 → 272 | 6877 → 6789 | 4511 → 4495 | 37 → 33 | 1884 → 1681 | 208 → 209 | 629 → 628 | 884 → 868 |
+| 30200 | 4 | 3 | 85 → 79 | 232 → 225 | 6226 → 6135 | 4098 → 4019 | 31 → 30 | 1408 → 1365 | 142 → 146 | 682 → 672 | 849 → 758 |
+
+On 3948 the other 47 answers replaced ordinary hits. The changed insertion history gained 25 hits and lost 13 across all loads, saving 12 reads overall. The copy-only control still had 193 reads. Its first music key-on shifted from 1071 to 1076 fields after update zero and its held fields rose from 3350 to 3536. Enabling serving with this same opening reduced held fields to 3160 but increased meter hitches from 949 to 957. These are whole-run scheduling effects. The copy itself began and ended in the same field.
+
+**Keep experimental.** The other inputs shifted music onset from 945 to 948 and 893 to 890 fields. All three changed the early tile schedule versus stock. Missed tile counts by key, unresolved effect requests and worst meter value (266) matched. No underruns were logged. The longer peak holds on two inputs and slower sustained section on 3948 rule out adopting this version. Pixel, listening, meter display and physical Saturn checks remain open.
 
 #### Which blocks are safe bets for a matchup?
 
