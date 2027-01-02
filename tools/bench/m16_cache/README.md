@@ -2,6 +2,9 @@
 
 Development branch only. The release build does not import these tools.
 
+The next development build is [M17](../../../docs/M17_NOTES.md). Reuse these recordings
+as controls. Keep the M16 release inputs and maker checksums intact.
+
 ## Fast and slow drive references
 
 Both Ymir profiles use the standard cartridge timings. Fast approximates SAROO with a data rate of 1,275 sectors per second (`DSK_FACTOR=17`) and no added seek delay. Slow requests a 150 ms delay for both seeks and adjacent restarts (`DSK_SEEK=150 DSK_NEXT=150`) at 150 sectors per second. The delay applies once per command. The emulator rounds delays to drive ticks. Neither profile identifies a drive by brand.

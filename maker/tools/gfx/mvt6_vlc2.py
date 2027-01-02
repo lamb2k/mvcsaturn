@@ -9,8 +9,15 @@ The tile stream, the index, the dictionary and the segments are untouched byte f
 Same bits on the stream: vlc-2 reads the LSB first stream of vlc-1, which is what MVT6 stores. Params word byte 3 = 1 marks the layout (0 = MVT6 as written by mvt6_build.py). The 68 byte second level index of the RAM block is not needed.
 usage: mvt6_vlc2.py IN.BIN OUT.BIN [--check] | mvt6_vlc2.py --dir INDIR OUTDIR [--check]. --check decodes every tile of the result with an independent bit walker (read1) and compares with the MVT6 reader of mvt6_build.py."""
 import os, sys, struct
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import mvt6_build as B
+
+
+def _builder():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    try:
+        import mvt6_build
+        return mvt6_build
+    finally:
+        sys.path.remove(os.path.dirname(os.path.abspath(__file__)))
 
 GRP_MAX_START = 1020
 
@@ -43,6 +50,7 @@ def convert_table(first_S, first_F, pool, W):
 
 
 def convert(blob):
+    B = _builder()
     h = hdr(blob)
     assert h["magic"] == b"MVT6" and (h["params"] >> 24) == 0, "not an MVT6 layout 0 file"
     tab_off, tab_bytes, K = h["tab_off"], h["tab_bytes"], h["K"]
@@ -101,8 +109,18 @@ def convert(blob):
 
 def read1(blob):
     """independent reference reader of layout 1: a bit walker, tables as stored (field 4 * len, escape 64 + 4 * xb, groups at byte 4 * g), no lengths. -> tile(code) -> 128 B | None"""
+    return _reader(blob, 1)
+
+
+def read2(blob):
+    """Read the interleaved flag/symbol tables used by MVT6_PAIR on Saturn."""
+    return _reader(blob, 2)
+
+
+def _reader(blob, layout):
     (magic, fid, nseg, nidx, dict_off, seg_off, len_off, grp_off, tab_off, bits_off, fb, ntile, nd, K, params, tab_bytes) = struct.unpack_from(">4s15I", blob, 0)
-    assert magic == b"MVT6" and (params >> 24) == 1
+    if magic != b"MVT6" or (params >> 24) != layout:
+        raise ValueError("expected MVT6 layout %d" % layout)
     row_o, dict_o, pair_o, acl_o, map_o, _ = struct.unpack_from(">6I", blob, 64)
     W1 = params & 255; WR = (params >> 8) & 255; WD = (params >> 16) & 255
     hd = list(struct.unpack_from(">%dI" % nd, blob, dict_off))
@@ -118,9 +136,17 @@ def read1(blob):
         for i in range(n): x |= ((stream[(bp + i) >> 3] >> ((bp + i) & 7)) & 1) << i
         return x
     def decode(t, W, bp):
-        e = bits(bp, W); S = T[t + e]; f = T[t + (1 << W) + e]
+        e = bits(bp, W)
+        if layout == 2:
+            f, S = T[t + 2 * e:t + 2 * e + 2]
+        else:
+            S, f = T[t + e], T[t + (1 << W) + e]
         if f >= 64:
-            xb = (f - 64) // 4; g = t + 4 * S + 2 * bits(bp + W, xb); S = T[g]; f = T[g + 1]
+            xb = (f - 64) // 4; g = t + 4 * S + 2 * bits(bp + W, xb)
+            if layout == 2:
+                f, S = T[g:g + 2]
+            else:
+                S, f = T[g:g + 2]
         assert f % 4 == 0 and 4 <= f <= 60, f
         return S, bp + f // 4
     def tile(code):
@@ -150,6 +176,7 @@ def read1(blob):
 
 
 def check_pair(b6, b7):
+    B = _builder()
     t6 = B.read(b6); t7 = read1(b7); lo = struct.unpack_from(">I", b6, 88)[0]; hi = struct.unpack_from(">I", b6, 92)[0]; bad = n = 0
     for c in range(lo, hi):
         a = t6(c); b = t7(c); n += 1

@@ -42,7 +42,7 @@ def install(cold, code, sound, pin=None):
     return updated
 
 
-def rebuild(romg, romd, model, pack, module, code, sound, pin=None):
+def rebuild(romg, romd, model, pack, module, code, sound, pin=None, *, tiles=None):
     from dual_partner import install as reader_image
     from granule_budget import packed_groups, unit
     from match_prediction import prediction_layout, unused_sectors
@@ -60,11 +60,19 @@ def rebuild(romg, romd, model, pack, module, code, sound, pin=None):
     struct.pack_into(">484H", stage, 8, *tables[-1])
     stage[1024:32000] = b"".join(unit(romd, k) for k in tables[-1])
     cold = install(reader_image(pages, module), code, sound, pin)
+    if tiles is not None:
+        from opening_tiles import install as add_tiles
+        require(pin is not None and len(code) <= 512, "Tiles require the pinned stage layout")
+        cold = add_tiles(cold, *tiles)
+        layout, total = "stage_tiles", 0xd12ccb01
     hashes = [loader_sum(part) for part in segments(stage, cold)]
     require(hashes == [row[2] for row in PREDICTIONS[layout]]
             and stage_sum(stage, cold) == total, "Incorrect stage payload")
     used = CURSOR + (2096 if pin is not None else 0)
-    return dict(code=len(code), samples=used, unused=LENGTH-1024-used)
+    result = dict(code=len(code), samples=used, unused=LENGTH-1024-used)
+    if tiles is not None:
+        result.update(tile_records=len(tiles[0]), tile_stub=len(tiles[1]))
+    return result
 
 
 def transfer(read, records, close, fields, *, pinned=False):

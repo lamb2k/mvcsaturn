@@ -82,7 +82,11 @@ static FN void line(char *p,const char *format,u32 a,u32 b)
 static FN void report(char out[6][25],volatile Meter *s,u32 hz,u32 stage)
 {
     u32 f=s->fields;
+#ifdef MVC_M17
+    line(out[0],"M17 S#  # HZ",stage,hz);
+#else
     line(out[0],"M16 S#  # HZ",stage,hz);
+#endif
     line(out[1],"FPS #  UPS #", (s->pictures*hz+f/2)/f,(s->updates*hz+f/2)/f);
     line(out[2],"FIELDS # PIC #",f,s->pictures);
     line(out[3],"REPEAT # MAX #",f-s->pictures,s->worst);
