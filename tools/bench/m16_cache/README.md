@@ -29,6 +29,10 @@ Run the host test in a temporary directory using a C compiler. For example, in a
 
 ## Single block experiment
 
+Use `python -B tools/bench/m16_cache/clusters.py DIR1 DIR2 DIR3 --minimum 2` to find pairs of packed reads that missed during the same game update in multiple recordings. Supply different input recordings for one matchup. Each directory needs the original M16 recorder's `step.tsv` and `ranks.bin`. Use `--last 4100` if all recordings have that extension.
+
+The search counts an ordered pair at most once per update and one vote per recording. It includes single-sector requests between steps 5 and 4000. The neighbour lists flag sectors that were inserted by a block and then served on a cache hit before another insertion of the same sector. A refresh without a new copy keeps the initial attribution. The results identify candidates and possible displacement costs. They do not predict timing or prove that all sectors fit. Run `python -B tools/bench/m16_cache/test_clusters.py` for synthetic checks.
+
 `cluster.patch` is an independent input to the original M16 maker. It changes the neighbours of sector 147 in the block list. Six different input recordings for one matchup requested 2055 during the same displayed hold as 147. The test groups those sectors with 2629, 2061 and 2632. Removing the previous neighbours can cost hits elsewhere in a fight.
 
 Use `git apply --check tools/bench/m16_cache/cluster.patch` at the repository root to check compatibility. Apply only in a separate test checkout with the original executable and packing process. Compare the complete fight with the original, including later requests for 16, 2062 and 2044.
