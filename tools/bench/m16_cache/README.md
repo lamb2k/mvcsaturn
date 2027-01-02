@@ -34,6 +34,52 @@ Run `python first_use.py DIR1 DIR2 DIR3 DIR4` on the same stage 3 recordings in 
 
 To reproduce the size test, use a separate disposable copy of the 3840 original ROMD sectors for each list. Run `python maker/data/romd_blk.py COPY LIST` from the repository root. The maker appends blocks in place. Never substitute these lists for the game's normal map. The 18 primary sectors in `first_use.txt` packed into three blocks (24 KiB). Adding the 26 neighbours in `first_use_neighbours.txt` took seven blocks (56 KiB). Both decoded to the original bytes. This excludes the three programs and runtime bookkeeping. A real preload must preserve cache ownership, avoid extra mid-fight reads, fall back on eviction and be tested on inputs outside this set.
 
+## Does the preload survive?
+
+Run `python preload_replay.py DIR ROMD.BIN --last 4000` with the original packed file and expanded traces containing step.tsv, rk.bin, rkpg.bin, ranks.bin and residency25.bin. Use 4100 for the recording at controller origin 17100. The replay scores through update 4000, beginning at update 5. Use `--cold` to start without the captured tags.
+
+The two lists above start at physical pool page 831. Each pair of pages holds one complete 8 KiB block. A claim on either page withdraws that block for the rest of the replay. The staged model sets aside three additional arena pages for the reader and scratch buffers. The fixed model gives those three pages back but still reserves the preload against ordinary data writes. The reclaim model also lets a regular insertion take any preload page immediately. All models respect the sampled graphics and program claims. Only requests within a single sector can use the preload.
+
+These are logical cache misses. The model keeps the original request stream and ownership changes, including any changes that a real cache hit could have prevented. It models the 160-entry directory, packed neighbours in insertion order, cursor and eviction. It retires copies eagerly on claims, assumes valid warm tags and omits checksum failures, drive latency and changes to program eviction. Compare the two rightmost columns to the replay without a preload. The measured column is a check on the size of the modeling error.
+
+| Controller origin and drive | Recorded misses | Replay without preload | 56 KiB staged | 56 KiB reclaimable |
+| --- | ---: | ---: | ---: | ---: |
+| Default, slow | 193 | 187 | 221 | 180 |
+| 8240, slow | 117 | 118 | 165 | 119 |
+| 8240, fast | 111 | 115 | 159 | 118 |
+| 17100, slow | 110 | 114 | 171 | 104 |
+| 23000, slow | 108 | 109 | 90 | 93 |
+| 30200, slow | 85 | 85 | 59 | 59 |
+| 35000, slow | 220 | 228 | 305 | 218 |
+
+All 14 pages stayed free of sampled program and graphics claims in these recordings. The staged version still took space from other game data. At origin 17100 it added 87 misses and avoided 30. In the final thousand updates misses rose from 34 to 91. Reclaiming pages avoided that increase, but at origin 8240 it still added misses on both drive models. Neither preload is ready for the game.
+
+## Copying whole blocks
+
+Run `python block_trial.py DEFAULT S23000 S30200 S35000 S8240 F8240 S17100` with expanded stage 3 directories. Use the same four fighters, helpers and cartridge timing as the placement test below. The first four recordings select the blocks. The others test different inputs. Each needs the ownership records above and ldchk.tsv. The default slow recording here includes the same pad history as the earlier default with ownership logging enabled.
+
+Select packed sectors read before update 1000 in at least three of the four training inputs. Sort by descending median first use, with the later requests at lower addresses. In these recordings the game often fills higher addresses first. This gives ten original blocks on pages 820 through 839, occupying 80 KiB including their neighbours. Keep the game-data cache free to overwrite any of them. Stop counting a block at the first observed owner, active tag or write on either page. The screen found 9, 8 and 10 potentially covered transfers on the last three inputs. These counts depend on the original history.
+
+`block_copy.s` is an SH-2 benchmark helper for this layout. Assemble big endian with `--isa=sh2`, link at 0x06026b84 with entry point `entry` and extract .text. The 80 bytes have SHA-256 `f7d28d14e6171b436f6ce0c50475341b662753a7537047220999e8496da35689`. Its caller must provide verified copies, invalidate unavailable entries with 0xffff, and serialize access. Use it only at the four-sector call from rb_read after disc_suspend. It dispatches on the relative sector in r4, copies to the normal bounce buffer in r5 or calls rd_go on a miss. The original block checksum, demand copy and neighbour insertion still run.
+
+The private Ymir test stages the ten blocks and code from the host at the first cache request. The host checks the recorded pool mapping, artwork and program ownership, current data tags and exact block contents before dispatch. It also checks all 8192 output bytes after each successful guest copy. A control runs the same recorder without the adapter. The measurements exclude preload time and the cost of implementing ownership checks on the Saturn. The public image remains unchanged.
+
+### Whole-block results
+
+Three matched stage 3 runs on the Ymir slow-drive model with standard cartridge timing. Origins 17100 and 8240 were held out of block selection. Origin 35000 was used for selection and contains the worst previously measured hold. Each pair shows public M16 followed by the private test. Count ROMD.BIN commands starting from step 5 up to step 4000. Timing is in refreshes. Long holds are completed picture gaps of at least 30 refreshes.
+
+| Origin | Data reads | Elapsed | Elapsed from 1500 | Long holds | Time in long holds | Longest hold | Late effects | Total lateness |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 17100 | 110 to 100 | 8284 to 8119 | 5853 to 5794 | 51 to 46 | 2311 to 2112 | 133 to 139 | 48 to 48 | 827 to 878 |
+| 8240 | 117 to 108 | 8077 to 7888 | 5297 to 5236 | 42 to 41 | 1975 to 1899 | 137 to 121 | 37 to 37 | 720 to 682 |
+| 35000 | 220 to 212 | 10615 to 10479 | 7096 to 7098 | 81 to 82 | 4468 to 4387 | 228 to 229 | 53 to 54 | 803 to 840 |
+
+With the adapter disabled, origin 17100 reproduced all 4101 step records, drive commands and loader records exactly. With the adapter enabled, initial RAM, fighter hashes, ordered data and program demands, cache hit decisions and requested clip order matched in all three pairs. Each avoided drive command corresponded to a verified copy. The last copies occurred at updates 1376, 1458 and 894 respectively. The same effect requests lacked starts in each pair (3, 1 and 1). Track order matched and the underrun counters stayed flat. Sound start order and some later RAM hashes changed. No hardware, listening or pixel comparison was performed.
+
+The origin 17100 segment from step 2240 to 2272 took 222 then 215 refreshes. Two long picture gaps of 124 and 32 became one of 139. At origin 35000 the burst from step 2663 to 2674 took 534 then 539 refreshes. Both runs issued the same 33 commands there, with two adjacent commands trading places. During the longest gap both read program groups 18 and 5 twice each. All copies had been withdrawn by update 1637 in that run.
+
+Keep this out of the release. The ten blocks helped early in this matchup. The largest stall survived and sound timing regressed on two inputs. In the other A and B fights, only sector 4368 of the ten occurred in the measured windows. A requested it four times on slow and three on fast, B twice on slow and once on fast. Those are existing drive requests, before testing whether any copy would survive.
+
 ## Cartridge slot sizes
 
 `program_slots.trial(sections, symbols, lengths)` takes the stock link sections, symbol addresses and 240 unrounded OVL.BIN payload lengths. Use the original link without shared cartridge homes. Run the standard startup checks after preparing each private copy. Keep all low RAM slots and the first six cartridge slots unchanged. Split the remaining 32 KiB into 24 and 8 KiB. Group 233 needs 20800 bytes of budget and reads 20480 bytes. Its new cartridge slot is the only one large enough. The test changes one group kind, one starting address and two sizes. The runtime can still redirect slots to pool pages.
