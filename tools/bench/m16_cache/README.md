@@ -119,6 +119,34 @@ Reject this insertion point. The 128 sectors here were a contiguous test range, 
 
 For the same private Ymir recorder, insert `stage_probe.inc` in place of `park_probe.inc`. Supply the original 144-byte `park_read.s` as ADAPTER60. Compile `stage_probe.c` with sh-elf-gcc -mb -m2 -Os -ffreestanding -fno-builtin -fno-stack-protector. Link at 0x202f04f8 with entry _entry and `.text` holding `*(.start) *(.text*) *(.rodata*)` in that order. Extract .text as a binary and insert its byte list as STAGE64 (760 bytes, SHA-256 `03d106a2a911fbdbcad10f2efdae1114ed39ab300510959a10e76f133c1828f2`). This borrows the tail of the transfer buffer only during the one call. Use the exact Trial 4 layout above. Require start, two fetches, return, ordinary and resumed in stage64.tsv and a completed 128-sector command in the drive log. Check all ldchk.tsv and answers.tsv results against the original data.
 
+### Loading and retaining the selected blocks before play
+
+The private recorder used the 32 selected blocks in ascending order. After verifying the original image and the zero-filled 150-sector track padding, copy each 8192-byte block from LBA 46220 plus its ROMD offset into the in-memory test track at LBA 55392 plus four times its index. Check the concatenated hash above. This virtual extent models a contiguous file. No on-disc path or filesystem entry was added. A physical build would need a real file, a way to select the right list and a fallback.
+
+Use `stage_fight.inc` in place of `stage_probe.inc`. Compile `stage_load.c` exactly as for the one-shot test. Insert its bytes as STAGE65 (620 bytes, SHA-256 `7f692ca670dd4d430483b196309fd88107b97d4ade333fbdb0abe3ac6165afb5`). Assemble `stage_lookup.s` for big-endian SH-2 and link at 0x0600f150 with entry lookup. Supply .text as LOOKUP65 (112 bytes, SHA-256 `2cbc681b9c4126568ce3fdcd0e009dce8c864a130cba8cb65b6685371ba2b34f`). Use park_read.s for ADAPTER60. Check the original code addresses and blank space before dispatch. Start one fresh process per run.
+
+At the close of MX01.BIN after 236 sectors, the recorder redirects the return through the loader. The SH-2 reads 128 sectors from FAD 55542, restores filter 0 and keeps partition 1. The host checks every byte at load, at the first lookup and at every retained read. USE65=on dispatches packed requests through the guest lookup. The SH-2 searches the list only after the first music key-on. The probe checks each route and copied block independently. USE65=off loads the same data and reserves the same controller space while keeping the original reader. Neither case measures cleanup between fights.
+
+Run `python stage_report.py PUBLIC TRIAL TRIAL.dsk --last 4000` with the park_check inputs and stage65.tsv. Use 4100 at 17100 and add `--load-only` for the control. Check absolute time to the first music key and time from step zero separately. The command fails closed if the opening RAM, gameplay or request checks fail. Inspect any failed recording separately without treating its elapsed time as a matched result.
+
+#### Isolating the cost of keeping the buffer full
+
+At origin 8240 on the slow model all 114 drive commands through the character load matched. The new transfer occupied fields 6723 to 6785. Step zero moved from 6942 to 7003. The first music key moved from 7876 to 7971, a delay of 95 fields overall and 34 relative to step zero. Both staged cases had the same delay.
+
+| Origin 8240 | Elapsed after step 5 | Fields in long holds | Longest | Late effects | Late ticks | Music underruns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Public | 8077 | 1975 | 137 | 37 | 720 | 0 |
+| Load only | 8178 | 2196 | 138 | 38 | 758 | 0 |
+| Load and use | 7879 | 1769 | 139 | 40 | 807 | 0 |
+
+The **load only vs load and use** comparison matched 4001 game records, 992 data requests, 182 program requests and their hit decisions. Use load only as the first directory in stage_report for this comparison. Using the partition served 20 requests including 12 after step 1500. Elapsed time after 1500 fell from 5389 to 5232 fields. Late effect 438, occurrence 19, went from 6 to 30 ticks late. Its next occurrence went from on time to 16 ticks late. Both waits included the same five-sector effect read. Both runs missed the first 422 and recorded 309 sound requests. Reject this version. Playback order changed, and the stricter opening comparison found differences even before the first transfer, including a one-field shift at update 93. Loader completions and sampled music counters matched through the first key.
+
+The public recording is a reference only. Its data request count differed. In ranks.bin the 32nd cache operation stored sector 1879 at slot address 13168 in all three recordings. At operation 34 the public reader rejected that copy at field 7190. Both staged readers hit at 7234. The address corresponds to graphics arena offset 0x37000. In residency25.bin the first field showing the graphics boundary growing from 0x35c00 to 0x3d900 was 7174 on public and 7248 with staging. ROMG offset 880 completed at fields 7190 and 7265 respectively. The extra opening requests were sectors 1872, 1881 and 1884. This ordering changes before any partition substitution. Never force a hit on space already claimed by graphics.
+
+Two more histories showed the same ordering change at sector 1879. The staged runs served 41 retained requests at 35000 and 20 at 17100. The first music key shifted from 7962 to 8062 and from 7911 to 8006 respectively. At 17100 the staged run reached step 4000 three refreshes later than public despite using 84 fewer refreshes between steps 5 and 4000. This is why the opening must be counted.
+
+All four runs matched their public controls on the measured gameplay columns and sampled fight RAM. They passed the loader byte, placement, performance report and music continuity checks. No extra missing effects were observed. All four failed the public request count comparison. These are Ymir timings, with no listening, pixel equivalence or physical Saturn result.
+
 ## Preloading the common sectors
 
 Three of the 21 commands above read program groups 43, 58 and 95. The other 18 transferred 138 KiB in total per recording and overlapped 856 refreshes across all four recordings. They comprised one raw sector (1107) and 17 packed blocks. Pair the relative sector numbers with the first requested keys in `holds.py` for packed blocks.
