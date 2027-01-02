@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from fighter_pool import samples, sizes
+from fighter_pool import duplicate_bytes, samples, sizes
 
 
 class PoolTest(unittest.TestCase):
@@ -20,6 +20,17 @@ class PoolTest(unittest.TestCase):
             struct.pack_into(">I", bad, offset, value)
             with self.assertRaises(ValueError):
                 sizes(bad)
+
+    def test_duplicate_spans_skip_one_byte_fillers(self):
+        struct.pack_into(">I", self.blob, 28, 124)
+        self.blob[120:123] = bytes([4, 1, 4])
+        self.blob[128:137] = b"abcd!abcd"
+        self.assertEqual(duplicate_bytes(self.blob), 4)
+        self.blob[136] = 0
+        self.assertEqual(duplicate_bytes(self.blob), 0)
+        struct.pack_into(">I", self.blob, 124, 120)
+        with self.assertRaises(ValueError):
+            duplicate_bytes(self.blob)
 
     def test_sample_window(self):
         data = bytearray(5352)

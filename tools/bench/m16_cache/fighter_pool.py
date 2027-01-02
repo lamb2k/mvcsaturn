@@ -42,6 +42,30 @@ def sizes(blob):
     return result
 
 
+def duplicate_bytes(blob):
+    """Count identical encoded spans within one file, without decoding tiles."""
+    slots = len(sizes(blob))
+    lens, groups, _, body, used = struct.unpack_from(">5I", blob, 24)
+    require(lens+slots <= groups and groups+4*((slots+15)//16) <= body,
+            "Invalid tile group table")
+    seen = set()
+    saved = 0
+    for i in range(0, slots, 16):
+        start, = struct.unpack_from(">I", blob, groups+4*(i//16))
+        # Each group has its own origin. The writer can overlap filler slots.
+        end = body+start
+        for length in blob[lens+i:lens+min(i+16, slots)]:
+            # A one-byte filler advances the next offset, but is not a tile.
+            if length > 1:
+                require(end+length <= used, "Tile extends beyond file")
+                span = bytes(blob[end:end+length])
+                if span in seen:
+                    saved += length
+                seen.add(span)
+            end += length
+    return saved
+
+
 def collect(read, last):
     require(last in (4000, 4100), "Expected stage 3 recording")
     fields, _ = step_records(read("step.tsv"), last)
@@ -73,6 +97,7 @@ def census(iso, seen):
         payload = {k: n for k, n in lengths.items() if n > 1}
         result[name] = dict(pages=len(blob)//4096, entries=len(lengths), nonblank=len(payload),
                             encoded_bytes=sum(payload.values()),
+                            duplicate_bytes=duplicate_bytes(blob),
                             observed_bytes=sum(n for k, n in payload.items() if k in seen))
     require(sum(r["pages"] for r in result.values()) == 587, "Different pack set")
     return result

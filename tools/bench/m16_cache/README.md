@@ -67,6 +67,24 @@ Fast 8240 adds 677 IDs, raising the observed total to 978273 bytes. An ID missin
 
 The shortfall for game data alone corresponds to **42 whole 4096-byte pages**. This assumes the current sampled room is reusable and omits decoder and fallback space. It is a threshold for screening proposals, not a solution to all disc traffic. Stage storage is already free in these samples. The better candidates for reducing sustained memory pressure are the five persistent graphics allocations and the audio footprint. Keep the audio processing and game logic intact while testing memory layouts.
 
+### What fits without changing quality?
+
+Run `python sound_plan.py IMAGE.iso --run DIR LAST`, repeating the run option for the seven controls above. Supply step.tsv, voices.tsv and ram0.bin. Count each requested clip ID once, including requests that never started, in the same interval as the effect comparison. Use the original sample lengths rounded to two bytes. The prefix column counts the bytes from the start of each required file through the last requested sample in it. The packed column assumes random placement without gaps and no other clips. This models a static preload specific to these inputs. It does not measure peak playback memory.
+
+| Slow origin | Distinct effects | Packed bytes | File prefix bytes |
+| --- | ---: | ---: | ---: |
+| 3948 | 64 | 422392 | 2820110 |
+| 8240 | 47 | 290408 | 2416064 |
+| 17100 | 55 | 354660 | 2681736 |
+| 23000 | 54 | 368994 | 2470680 |
+| 30200 | 54 | 365164 | 2398794 |
+| 35000 | 66 | 430152 | 2451392 |
+| Union | 89 | 581680 | 3019428 |
+
+Fast 8240 adds no new IDs. In the streaming layout, SCSP addresses 0x20 through 0x67fff provide 425952 bytes for effects. Keep 4096 bytes of slack and the minimum 32768-byte demand ring, leaving 389088 bytes before other preload constraints. The union exceeds that by **192592 bytes**, or at least 48 whole 4096-byte pages if stored unpacked elsewhere. Even devoting the entire effect region to these clips leaves a gap of 155728 bytes. The union includes sounds loaded before play, so do not add it to the drive sector count. A second store would need its own transfer budget, address metadata and protection for playing samples. Other inputs and other matchups may request more sounds.
+
+The graphics census also counts duplicate encoded spans within each of the five packs using the group offsets in `maker/link12/src/cw_saturn/codec/mvt6.c`. Identical spans after the first occurrence account for 1522, 61, 224, 88 and 1094 bytes in MX01, MX03, MX06, MX09 and MX30 respectively. Even the sum of 2989 bytes is less than one page before indexing costs. The count gives no credit for page reclamation. Treat native drawing as a way to replace complete resident allocations only after verifying move coverage, replacement cost and picture fidelity.
+
 ### How much of each game-data load did the game ask for?
 
 The read entry point `mvc_rfx` takes an address and length. The fallback path can fetch 1024, 2048 or 4160 bytes for a much smaller request. Test a lookup **before** expanding that request. Keep all four original ROMG tables and every fighter move. Size only the extra 64-byte units seen at this entry point.
@@ -242,6 +260,74 @@ The wider run used 82 data, 95 music, 64 effect, 33 program and 9 graphics comma
 **Reject the wider version for integration.** It still recorded more hitches and lost the first start of effect 623 in addition to the two existing misses. Run `python effect_wait.py DIR 623 1` with phase.tsv, voices.tsv and step.tsv, then inspect ldchk.tsv. At update 1648 the control started it after 14 audio ticks and the fixed-start split run after 12. The wider run first checked at field 10268. The request occupied slot zero with no lower slot ahead at the service entry at 10290. Cancellation came at 10299, age 31. The two-sector SND12.BIN read at offset zero completed at 10301. All 14 later requests for 623 had data ready on the first check. This is a first-use delay, far from the recording boundary. Keep the existing expiry rule. Check retention or earlier loading of the first sound sectors separately from any further data-cache changes.
 
 The three training traces used effect 623 three, ten and five times respectively. The two other slow histories at 23000 and 30200 did not request it. Test both demand and no-demand cases before reserving space for it. No other input has been qualified with the wider reader, and it still needs one more pool page than the tightest history.
+
+### Alternate fighter sound plans
+
+Trial 4 uses the 64-byte character map in the compact MVA4 table to choose the sound files to preload. See `maker/snd/snd_mk.py` and `match_plan` in `maker/link12/src/speed/audio/mvc_audio_m7.c`. For this selection the recorded pick words in RAM order are 18, 36, 38 and 40. Only 18 has a mapped file. The other three map to 255. Use the base indices in `maker/tools/gfx/artz_cover.py` as a hypothesis for **preload order only**. They do not identify the speaker on a given sound request. Roster IDs are twice those indices.
+
+| Unmapped pick | Base pick | Preload file | Requests for that file in slow 3948 |
+| --- | --- | --- | ---: |
+| 36 | 12 | SND12 | 45 |
+| 38 | 6 | SND06 | 23 |
+| 40 | 2 | SND02 | 62 |
+
+Run `python sound_plan.py IMAGE.iso DIR --last 4000` on expanded public recordings with step.tsv, ram0.bin, voices.tsv and phase.tsv. Repeat with `--aliases`. Use 4100 for slow 17100 and fast 8240. This reads the table metadata, replays the density ordering and compares the resulting file prefixes with historical effect requests. A plan can be incomplete at first use. A request outside the plan can still hit the demand ring or use a pinned sound. The coverage counts below do not measure avoided reads.
+
+| Input origin | Requests | Original plan | With hints | Newly covered | Displaced |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Slow 3948 | 305 | 140 | 200 | 73 | 13 |
+| Slow 8240 | 309 | 134 | 218 | 94 | 10 |
+| Slow 17100 | 348 | 165 | 272 | 115 | 8 |
+| Slow 23000 | 283 | 160 | 194 | 54 | 20 |
+| Slow 30200 | 260 | 140 | 181 | 55 | 14 |
+| Slow 35000 | 317 | 152 | 223 | 86 | 15 |
+| Fast 8240 | 309 | 134 | 218 | 94 | 10 |
+
+The planner charges up to 128 KiB after exemptions. The original planned 158384 bytes from SND00 and 45286 from SND18 for the final roster. With hints the predicted prefixes in load order are 113022, 27000, 22594, 8874 and 30128 bytes in files 00, 18, 06, 12 and 02 respectively. The ring for on-demand clips grows from 218112 to 220160 bytes. These numbers do not include the separate music buffer.
+
+#### Selection changes the opening workload
+
+In the original stage 3 test script ART_OWN requests 34 and 36. The recorded picks changed from 34, 36, 38, 40 to 18, 36, 38, 40 before update zero. The original public slow 3948 recording loaded SND34 in three batches before update zero. A new plan then loaded sectors 0 through 22 of SND18 in twelve batches during play. All six slow controls and the fast control sampled file 17 in the second plan and file 9 in the third.
+
+For a separate public control use ART_OWN 18 and 36 from the start. Leave the other picks, helpers, origin, stage and drive settings unchanged. SND18 loaded in three batches before update zero and no third plan was seen. Music first started at field 7367, 579 fields from update zero, compared with field 8013 and 1071 fields respectively on the original control. **Do not combine the two controls.** Opening RAM differed at 22 bytes and the fight hash differed on 1629 of 4001 steps. A separate wide-cache attempt stopped at the placement check at update 279. Physical pages 831 through 833 were unavailable. No timings from that attempt qualify. This setup difference does not diagnose the cause of a player's music delay.
+
+#### Isolating the hints on the original setup
+
+Keep the original forced selection and wider cache. Add `sound_hints.inc` ahead of the consumer probe. At field 6803 of this one recording, after the initial selection load and before the roster change, the recorder sets three previously empty entries in the in-memory character map. It retains the neighboring bytes and verifies the map pointer, table layout and each write. The original game chooses sizes, performs disc I/O and plays sounds. There is no change to the disc, game sound requests, effect expiry rule or sample bytes. The host supplies the map edit for free. This experiment is limited to one fight and does not exercise cleanup or rematch.
+
+Use `python sound_plan.py IMAGE.iso DIR --aliases --verify --last 4001` to check the hint log, observed ring base and the address of every observed start of effect 623 in the diagnostic traces below. The sound tool accepts 4001 as a final index only when the last two updates share a field. The normal gameplay comparison still rejects this length.
+
+The hints alone increased the planned transfers from 12 to 24 with the two-sector limit. The first transfer began before update zero. The run recorded 4002 rows because updates 4000 and 4001 shared the last field. **Excluded by the recording length check.** In the first 4001 rows, all 15 requests for effect 623 started, but music started 1386 fields after update zero. Use this only as a diagnostic.
+
+#### Larger reads for the new plan
+
+For a separate test add `sound_batches.inc` alongside the hint hook. At slave PC 0x0249a7d8 on Trial 4 the limit for the active plan is in R12. Check the instruction words, plan number 3, active load and file count before raising the limit from two sectors to eight once updates begin. Leave the opening read at two. This leaves demand reads and later music refills unchanged in code. They still compete for drive time. The recorder supplies the checks and register change for free. Use `python sound_plan.py IMAGE.iso DIR --aliases --verify --batches --last 4001` to reconcile the plan log and verified loader responses. The common file already covers its shorter prefix. The remaining files require 14, 12, 5 and 15 sectors respectively.
+
+An earlier test raised the limit immediately, including the read at field 6806. The recorder saw seven transfers covering those 46 sectors. Update zero moved from 6942 to 6918. The opening RAM differed and effect requests changed from 305 to 383. Exclude this earlier test from speed comparisons. The checked-in hook and verifier require the original two-sector opening.
+
+**Diagnostic only.** With the two-sector opening, update zero again fell on field 6942. The recorder reported 4002 rows because updates 4000 and 4001 shared field 14923. The recording failed the normal length check. The eight planned transfers, including the opening one, were verified against the disc. Compare only the logged events within the original window. Opening RAM, 41 fighter RAM samples, gameplay columns through 4000, program order and 305 effect requests agreed with Trial 4. Update times began differing at 45. This does not meet the normal unchanged-opening check through reader activation either.
+
+| Slow 3948 | Trial 4 | Wider reader | Wider with sound changes, diagnostic |
+| --- | ---: | ---: | ---: |
+| Drive commands | 416 | 283 | 273 |
+| Game data | 193 | 82 | 82 |
+| Effects | 64 | 64 | 50 |
+| Music | 117 | 95 | 99 |
+| Program and graphics | 42 | 42 | 42 |
+| Music start from update zero, fields | 1071 | 1048 | 803 |
+| Missed effect starts | 2 | 3 | 2 |
+| Late effects | 47 | 49 | 44 |
+| Total delay of late effects, ticks | 857 | 1127 | 1079 |
+| Fields from update 5 to 4000 | 9287 | 7679 | 7667 |
+| Holds of 30 or more fields | 67 | 42 | 39 |
+| Fields in those holds | 3350 | 1884 | 1838 |
+| Longest hold, fields | 172 | 151 | 136 |
+| Gaps of 6 to 9 fields | 83 | 127 | 143 |
+| Hitch increments | 943 | 993 | 1000 |
+
+All 15 starts of effect 623 used the predicted address 162648. The first starts of 422 and 611 were still missing. No music underrun was recorded. The counts of tile fetches without uploads changed from 293 to 221, with different upload sets. After update 1500 the hitch count rose from 669 to 730. The 113 fewer data commands relative to Trial 4 were already present with the wider reader. The sound changes saved no further data commands.
+
+**Keep out of the build.** The opening and length differences, higher hitch count, increased total late-effect delay and different tile events still need attention. These measurements are from a slow Ymir model. They do not verify actual audio playback, pixel equality, the full report or physical Saturn speed.
 
 ## Disc activity during long pauses
 
