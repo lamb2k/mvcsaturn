@@ -777,6 +777,30 @@ Compared with the stage-only experiment on 30200, long holds fell from 15 to 12 
 
 For another input that never requests 611, use `--extended --unused-611` only after independently checking that absence on its control. This mode requires the correct loaded entry and fails on any request for 611.
 
+#### Matched results for the three-effect preload
+
+Each recording below passed the strict length, opening RAM, controller, gameplay, fighter sample, program and effect order checks. All used standard cartridge timings and the same stage 3 team. Compare the delivered stage alone to the delivered stage plus the three sounds. The full window includes startup. The fight window and long hold threshold are the same as above.
+
+| Measure | 3948 | 23000 | 30200 |
+| --- | ---: | ---: | ---: |
+| Full elapsed fields | 7480 → 7567 | 6027 → 6011 | 5549 → 5566 |
+| Total drive commands | 285 → 285 | 209 → 212 | 176 → 177 |
+| Fight fields | 7134 → 7194 | 5681 → 5638 | 5203 → 5193 |
+| Fight game-data reads | 72 → 72 | 32 → 32 | 24 → 24 |
+| Fight effects reads | 64 → 61 | 49 → 51 | 46 → 44 |
+| Holds of 30 fields or more | 32 → 38 | 20 → 19 | 15 → 12 |
+| Fields in those holds | 1407 → 1654 | 883 → 852 | 605 → 550 |
+| Longest hold | 97 → 91 | 105 → 104 | 63 → 64 |
+| Picture changes | 1272 → 1305 | 1420 → 1400 | 1349 → 1340 |
+| Hitch increments | 918 → 936 | 624 → 629 | 660 → 639 |
+| First music from update zero | 1107 → 1095 | 959 → 962 | 887 → 893 |
+| Late delay in ticks | 1226 → 946 | 887 → 909 | 990 → 856 |
+| Missing starts | 2 → 0 of 305 | 2 → 0 of 283 | 4 → 0 of 260 |
+
+All 848 requested effects started, 121 late by more than one tick. The first 611 on 3948 started on time at 7939. On 23000 no request ever used that third sample. All three runs registered the stage at 7264. Cold replay reproduced 1967, 1212 and 741 expansions. Tile misses matched the original controls by key, with different uploads. No stream underruns were logged. The meter stayed active and its worst counter rose from 298 to 325 in all three.
+
+**Keep this off the release path.** Total time in long holds increased from 2895 to 3056 refreshes. The hardest recording accounts for the regression despite a shorter single worst hold. Full elapsed time rose by 88 refreshes across the three runs. These are slow-drive model measurements of specific inputs. They leave pixel fidelity, listening, the report screen, different teams, rematches and physical hardware unverified.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
