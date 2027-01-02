@@ -2,6 +2,12 @@
 
 Development branch only. The release build does not import these tools.
 
+## Effect timing
+
+Run `python effect_delays.py BASELINE TRIAL --last 4000` in this directory with the same paired recordings as `compare.py`. Use the full voice recorder including the pointer and resolved address. The comparison requires matching gameplay and clip request order. It pairs repeated clips by occurrence and lists missing or restored starts separately.
+
+For effects that started in both runs, positive deltas mean a longer wait in the trial. Each change splits the difference in the game's delay counter at the first recorded check of the sample address. A zero address means the sample was unavailable at that check. The check and start fields locate overlapping disc work in the trace. Overlap alone cannot prove which operation caused the wait. A key-on event confirms a playback command. Listening still needs a separate check.
+
 ## Tile lookup experiment
 
 Run `python tile_index.py CAPTURE --last 4000` from this directory with the original 8,192-head recorder's `step.tsv` and `slots.bin`. Use 3600 for the shorter route. The replay warms both indexes from startup, counts from update 5 up to the last update (capped at 4000), and preserves every recorded upload and replacement.
