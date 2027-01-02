@@ -80,7 +80,7 @@ def recording(read, last=None):
     return result
 
 
-def opportunities(recordings, minimum=2, lead=120, width=4, count=3):
+def opportunities(recordings, minimum=2, lead=120, width=4, count=3, recurring=False):
     """One vote per recording per candidate. Count every exposure of its source."""
     require(1 <= minimum <= len(recordings) and min(lead, width, count) > 0, "Invalid search")
     sources = defaultdict(list)
@@ -94,19 +94,25 @@ def opportunities(recordings, minimum=2, lead=120, width=4, count=3):
             if previous is not None:
                 distance = block.step - previous.step
                 require(distance >= 0, "Updates out of order")
-                if block.first_request and 0 < distance <= lead:
+                if (recurring or block.first_request) and 0 < distance <= lead:
                     group = []
                     for future in blocks[i:]:
                         if not future.timed or future.step >= block.step + width:
                             break
-                        if future.first_request and future.key not in previous.neighbours:
+                        if ((recurring or future.first_request) and future.key != previous.key
+                                and future.key not in previous.neighbours):
                             group.append(future.key)
+                    if recurring:
+                        group = sorted(set(group))
                     if len(group) >= count:
-                        votes[previous.key, tuple(group)][index] = (previous.step, block.step)
+                        matches = votes[previous.key, tuple(group)].setdefault(index, [])
+                        matches.append((previous.step, block.step))
             previous = block
 
     rows = []
     for (key, group), matches in votes.items():
+        if recurring:
+            matches = {i: events for i, events in matches.items() if len(events) >= 2}
         if len(matches) < minimum:
             continue
         uses = sources[key]
@@ -114,9 +120,11 @@ def opportunities(recordings, minimum=2, lead=120, width=4, count=3):
                 "Recordings use different source layouts")
         common = uses[0].refreshed.intersection(*(x.refreshed for x in uses[1:]))
         if common:
-            distances = [b - a for a, b in matches.values()]
+            events = [dict(input=i, read=a, burst=b)
+                      for i, pairs in matches.items() for a, b in pairs]
+            distances = [event["burst"] - event["read"] for event in events]
             rows.append(dict(source=key, targets=list(group), recordings=len(matches),
-                             matches=[dict(input=i, read=a, burst=b) for i, (a, b) in matches.items()],
+                             matches=events,
                              exposures=len(uses), min_lead=min(distances),
                              max_lead=max(distances), always_refreshed=sorted(common),
                              retain=[k for k in uses[0].neighbours if k not in common]))
@@ -132,8 +140,11 @@ if __name__ == "__main__":
     parser.add_argument("--lead", type=int, default=120)
     parser.add_argument("--width", type=int, default=4)
     parser.add_argument("--count", type=int, default=3)
+    parser.add_argument("--recurring", action="store_true",
+                        help="Find unordered sets of misses repeated at least twice per matching recording")
     args = parser.parse_args()
     paths = [p.resolve() for p in args.directories]
     require(len(set(paths)) == len(paths), "Duplicate recording directory")
     runs = [recording(lambda name: (p / name).read_bytes(), args.last) for p in paths]
-    print(json.dumps(opportunities(runs, args.minimum, args.lead, args.width, args.count), indent=2))
+    print(json.dumps(opportunities(runs, args.minimum, args.lead, args.width, args.count,
+                                   recurring=args.recurring), indent=2))

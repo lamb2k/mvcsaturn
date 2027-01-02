@@ -41,6 +41,25 @@ def burst(keys=(10, 11, 12)):
 
 
 class Lookahead(unittest.TestCase):
+    def test_recurring_bursts_count_recordings_and_keep_all_exposures(self):
+        once = source(82) + burst()
+        again = source(182) + [(j + 100, op, k) for j, op, k in burst((12, 10, 11))]
+        a = read_trace(once + again)
+        b = read_trace(once + again + source(300))
+        self.assertFalse(opportunities([a, read_trace(once)], recurring=True))
+        result, = opportunities([a, b], recurring=True)
+        self.assertEqual(result["targets"], [10, 11, 12])
+        self.assertEqual(result["recordings"], 2)
+        self.assertEqual(result["exposures"], 5)
+        self.assertEqual([m["burst"] for m in result["matches"]], [90, 190, 90, 190])
+        # A non-voting recording can still depend on the discarded neighbour.
+        self.assertFalse(opportunities([a, b, read_trace(source(300, "insert"))], recurring=True))
+
+    def test_repeated_miss_does_not_supply_two_targets(self):
+        actions = source(82) + burst((10, 10, 11))
+        a = read_trace(actions + [(j + 100, op, k) for j, op, k in actions])
+        self.assertFalse(opportunities([a], minimum=1, recurring=True))
+
     def test_recordings_and_exposures(self):
         a = read_trace(source(6) + burst() + source(200))
         b = read_trace(source(7) + burst())

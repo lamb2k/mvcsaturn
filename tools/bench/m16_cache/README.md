@@ -96,6 +96,19 @@ For a reproducible experiment, use the original Trial 4 program and change only 
 
 Check both reads of the block in the B recording. Compare the original, six and five separately through step 4,000. Inspect the first requests after step 620, including those for 1066 and 2119. Skipping a subsequent read can remove the only early copy of another sector. Check sound starts around steps 728 to 756 even if every requested clip played.
 
+### Repeated bursts
+
+Use `lookahead.py AM AS BM BS TM TS --recurring` with the original diagnostic directories. This mode includes repeat misses, groups targets regardless of request order, and counts each sector once per burst. It excludes the source and its current neighbours. Each voting recording must contain the same group after the same source at least twice. The refresh check still covers every source read in all supplied recordings.
+
+For matchup A, inspect the reads of 829 at steps 626, 1789 and 2650. The same five sectors miss six or seven updates later, in different orders. Four fit alongside 829 and the two neighbours 1177 and 831. Test each row separately against the original using `compare.py BASELINE TRIAL --last 3600`. Check later requests for 1206, 529 and 829 as well as the three bursts.
+
+| Sector left for the later read | Disc order | Packed bytes | Rounded end |
+| --- | --- | ---: | ---: |
+| 1596 | `829 1177 831 2790 711 2074 2547` | 7428 | 7472 |
+| 2074 | `829 1177 831 1596 2790 711 2547` | 7568 | 7612 |
+
+`lead829.patch` selects the first row in a test copy of the Trial 4 maker. From that copy's repository root use `git apply --check tools/bench/m16_cache/lead829.patch` before applying it. The resulting list has SHA-256 `90cb10003d30c3279d391cdbc223e070237296db05a85f73661df187eb200ae4`. Only the 8192-byte block at sector 4716 of ROMD should change. The timing comparison requires identical inputs through the first delivery of that block.
+
 ## Which displaced sectors were requested again?
 
 Run `python -B tools/bench/m16_cache/evictions.py DIR` on a Trial 4 diagnostic directory with `step.tsv`, `ranks.bin`, `rk.bin` and `rkpg.bin`. Supply `--last 3600` for the shorter A recording or `--last 4100` for an extended run. The window starts at step 5 and ends before step 4000 or the earlier final step. Synthetic checks run with `python -B tools/bench/m16_cache/test_evictions.py`.

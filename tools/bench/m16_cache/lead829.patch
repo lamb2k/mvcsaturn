@@ -1,0 +1,12 @@
+diff --git a/maker/data/lists/romd_blocks.txt b/maker/data/lists/romd_blocks.txt
+--- a/maker/data/lists/romd_blocks.txt
++++ b/maker/data/lists/romd_blocks.txt
+@@ -218,7 +218,7 @@
+ 825 16 1269 1270 1186 1206 712
+ 826 16 1176 2544 823 2070 1177
+ 828 2542 2074 2073 469 697 1177
+-829 1186 1270 1177 1269 16 831
++829 1177 831 2790 711 2074 2547
+ 831 16 1177 1186 1269 1270 711
+ 832 16 711 1177 690 76 696
+ 834 1177 16 711 1152 2077 2551 696
