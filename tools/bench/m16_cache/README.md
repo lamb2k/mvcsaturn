@@ -675,6 +675,44 @@ Every new variant moved the worst hold from update 1699 to 1659. All missed the 
 
 **Negative control at 30200.** Both programs were saved, neither replaced a disc read. The effect comparison correctly rejects this recording. Two adjacent requests changed order, the second 221 and first 570. All 260 requests were present but missing starts rose from three to five. Exclude this pair from speed comparisons. Keep all three changes out of the build.
 
+#### Timing the supplemental stage read on the SH-2
+
+The first native loader trial keeps the existing Trial 4 file positions. In the private Ymir fixture a temporary view of ROMG sectors 880 through 937 supplies the frequent stage and two parts from delivery_plan.segments. This tests the proposed consecutive reads without building a larger image. The original selection read is unchanged. The following 42 sectors are restored after the call. This fixture is for a single cold fight only. A disc build would need separate storage such as the append above.
+
+Compile stage_read.c for big-endian SH-2 with `-m2 -mb -Os -ffreestanding -fno-builtin -fomit-frame-pointer -DTRIAL4_EXPECTED=0x58b4b472u`. Link the text at 0x027f3c00 with entry _stage_read. The 540 bytes fit in the 1024-byte gap after the sector-rounded stage and before the arena supplement. The constant covers the three read buffers in order using a one-bit rotate then addition of each big-endian long, starting at zero. It is specific to this layout and adapter. Compile test_stage_read.c on a host with assertions enabled to exercise short reads, corruption, overlapping program copies, invalid pool maps, existing claims and a second activation.
+
+At the slave gran_poll call at 0x0600fc10 check the original target 0x024d293c, sector 880, destination 0x227ebc00 and 16 sectors. Require mode 8, stage 3, roster 18/36/38/40 in RAM order, previous registrations 63/18/38, 271 tables and arena top 252160. The fixture supplies the routine in the gap and dispatches it through the uncached alias. The SH-2 checks the pool, reserves the space, retires overlapping data tags, performs all three d_read calls, clears the omitted bytes and verifies the result. A failed transfer releases the extra reservation and reports failure to gran_poll. The fixture stops on failure. Error recovery was exercised on the host only.
+
+The original close, completion handshake, master purge and stage registration still run. Before activating the sparse reader the fixture checks every bank word in place. It no longer writes that bank into memory. Fixture dispatch, instrumentation and host verification remain uncharged. Standard cartridge timing, no early program retention or extra inline caller. No changed disc published.
+
+Use `python stage_transfer.py DIR DRIVE.dsk` with each expanded recording. delivery110.tsv records adapter entry field, return field, ending relative sector, earlier entry IDs packed in order and final arena top. Match the three loader checks to one drive command. Check the preceding and following cache snapshots for exact overlap removal. Run partner_preload.py and sparse_front_replay.py as for the frequent layout, with the respective control and input. The presence of delivery110.tsv moves reservation checks back to the loading interval.
+
+The adapter entered at field 7173. The drive began at 7174. The three reads completed at 7191, 7205 and 7208. The adapter returned at 7223. The drive advanced 96 sectors before close, 38 beyond the 58 delivered. The last 15 fields include checking and initialization while read-ahead continued. The ordinary path registered the stage at 7204 and the delivered version at 7237. This 33-field increase includes 17 fields for the extra reads. All 3817 mappings registered in 295 tables. Of 142 data tags, 34 overlapped the combined stage and reservation. The other 108 survived in place.
+
+The following comparisons use the 150 ms, 150 sectors/s model, with one team and stage. The full window includes the extra reads. Counts of drive commands and long holds use the usual update 5 to 4000 window. A hold covers at least 30 refreshes.
+
+| Metric | 3948 public | Delivered | 23000 public | Delivered | 30200 public | Delivered |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fields from update 0 to 4000 | 9601 | 7480 | 7191 | 6027 | 6540 | 5549 |
+| Fields from update 5 to 4000 | 9287 | 7134 | 6877 | 5681 | 6226 | 5203 |
+| Fields after update 1500 | 5896 | 4644 | 4511 | 3807 | 4098 | 3387 |
+| Game data commands | 193 | 72 | 108 | 32 | 85 | 24 |
+| Repeated game data sectors | 129 | 22 | 29 | 1 | 4 | 0 |
+| All drive commands | 416 | 266 | 281 | 190 | 232 | 157 |
+| Long holds | 67 | 32 | 37 | 20 | 31 | 15 |
+| Fields in long holds | 3350 | 1407 | 1884 | 883 | 1408 | 605 |
+| Longest hold | 172 | 97 | 208 | 105 | 142 | 63 |
+| Picture changes | 1365 | 1272 | 1457 | 1420 | 1386 | 1349 |
+| Hitch increments | 943 | 918 | 629 | 624 | 682 | 660 |
+| First music from update zero | 1071 | 1107 | 945 | 959 | 893 | 887 |
+| Late effects | 47 | 51 | 41 | 38 | 37 | 37 |
+| Late delay in ticks | 857 | 1226 | 884 | 887 | 849 | 990 |
+| Missing effect starts | 2 | 2 | 1 | 2 | 3 | 4 |
+
+All three pairs passed opening RAM, controller, gameplay, 41 fighter samples, program order and effect request order. Each first changed a complete step row at update 1. The delivered runs passed 102, 31 and 20 field changes and 200, 58 and 28 program ownership samples respectively. Cold replay reproduced 1967, 1212 and 741 expansions. All six runs showed 293 fetches without uploads, with equal counts by key. Upload sets differed. None reported stream underruns. The meter was active and its worst counter rose from 266 to 298 in each pair. There was no report screen, pixel, listening or console qualification.
+
+**Do not promote.** Compare voices.tsv with the file and sector spans in sound_plan.metadata and verified completions in ldchk.tsv. On 23000, effect 329 first waited at field 9506, with no sample address on its final check at 9691 (91 ticks late). SND20 sectors 83 through 90 completed at 9697. On 30200, effect 301 first waited at 11588 and still lacked an address at 11772. No corresponding six-sector transfer at SND02 offset 5 completed. Effect 570 was also waiting and its five sectors at offset 10 completed at 11744. Their union covers ten consecutive sectors. Investigate sharing that read while preserving both cache allocations and playback order. These observations do not establish that a longer single read would meet both deadlines.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.

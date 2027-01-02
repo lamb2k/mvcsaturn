@@ -105,11 +105,28 @@ def verify_ownership(read, last):
     start, end = int(init[0]), fields[4000]
     update = int(init[1])-1
     require(fields[update] <= start <= fields[update+1], "Installation outside recorded update")
+    try:
+        read("delivery110.tsv")
+    except (FileNotFoundError, KeyError):
+        pass
+    else:
+        from stage_transfer import window
+        first, stop, _ = window(read)
+        require(stop < start, "Reader ran before delivery")
+        # The adapter enters one field before its first d_read. The first
+        # snapshot shows the ordinary stage claim, then the full reservation.
+        start = first+1
     mapping = read("rkpg.bin")
     require(len(mapping) == 2052 and struct.unpack_from(">I691H", mapping) == (691, *pool_map),
             "Wrong pool mapping")
+    observed_before = start == int(init[0])
     changes = 0
     for field, row in residency(read("residency25.bin"), start, end):
+        if field == start and start < int(init[0]):
+            _, programs, owners, top = ownership(row, mapping)[0]
+            require(top == 252160 and not any(owners[620:638])
+                    and programs.isdisjoint(range(620, 638)), "Busy before stage claim")
+            observed_before = True
         if start < field <= end:
             require(changes or field == start+1, "No first reservation snapshot")
             check_reservation(*ownership(row, mapping)[0][1:])
@@ -119,7 +136,7 @@ def verify_ownership(read, last):
         if start < field <= end:
             check_reservation(programs, owners, top)
             samples += 1
-    require(changes and samples, "Missing reservation evidence")
+    require(observed_before and changes and samples, "Missing reservation evidence")
     return dict(installed_update=update, field_changes=changes, program_samples=samples)
 
 
