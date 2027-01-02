@@ -50,3 +50,13 @@ For each cache, `misses_after_request` counts misses on a key requested before, 
 The change counts compare outcomes at the same request index. The first changed hit or miss uses a zero-based index in the full stream. Requests inside only one timing window count as `window_shifts` and do not contribute to hits gained or lost.
 
 Run `python -B tools/bench/m16_cache/test_compare.py` for synthetic regression tests.
+
+## Time spent preparing and displaying pictures
+
+Run `python -B tools/bench/m16_cache/draw_profile.py DIR --last 4100` for a full extended HOT31 Ymir capture. Omit the last option for a recording ending at step 4000. Run `python -B tools/bench/m16_cache/test_draw_profile.py` for synthetic checks.
+
+The profiler uses steps 5 through 4000. It matches handoff, VDP1 start, worker completion and display by serial in `picture.bin`. It skips incomplete jobs and both displays when two arrive in one sample. The durations count elapsed refresh intervals. They can include drive stalls and overlap other jobs. Adding them will double count some intervals.
+
+The recorder uses the trial 4 address map. On each slave instruction callback in the half-open range `[0x06023edc, 0x060260a0)`, subtract the base and increment the counters at offset divided by 256 and offset divided by 2, rounding down. Write `draw31.bin` as little-endian unsigned 32-bit integers in binary mode. Each refresh writes its one-based number followed by all 34 coarse counts, then clears them. Every 128th refresh also writes and clears all 4322 instruction counts. The profiler verifies each refresh against `scope.bin` and reconciles every full batch with its coarse counts. Detailed rankings use only whole batches within the window.
+
+Callbacks measure how often code ran. Instruction counts alone cannot establish CPU time or a physical Saturn speed gain. Compare an instrumented recording against its uninstrumented reference before interpreting differences.
