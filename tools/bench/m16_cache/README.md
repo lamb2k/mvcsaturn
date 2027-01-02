@@ -104,6 +104,21 @@ The two mixed Ymir runs matched 4001 and 4101 game steps respectively against pu
 
 For the private recorder, apply `park_effect.patch` to a copy of the probe from the repository root. Supply `park_mixed.s` in place of `park_read.s` at the same address (148 bytes, SHA-256 `ea2c5b0dcf83eabaf6972f649e2413b3638b5836f81be6eb46f5d04031e1b0d0`). Keep PRE60 on. EFFECT63=on replaces slot 15 with the first four sectors of SND12.BIN at LBA 13794. Only complete two-sector demand reads in this range after music starts qualify. The host still prepares the partition and checks every returned byte. Run `python park_effect.py PUBLIC TRIAL SECTORS --last 4000` with the original list, the same files as park_check and effect63.tsv. Use 4100 for 17100. With EFFECT63 off, pass `--data-only`. This verifies the dispatch and completion logs separately from the emulator's byte checks.
 
+### Measuring a 256 KiB transfer through the emulated drive
+
+The earlier probes supplied a prepared partition. This separate loader test issued the commands on the SH-2, with no host writes to the CD state. It used the original disc, standard cartridge timings and stage 3 at origin 8240. At the first idle four-sector packed request, it requested 128 consecutive sectors starting at ROMD offset 5412 (FAD 51782), checked the endpoints and reconnected the normal filter. The recorder compared all 128 sectors against the image twice. It also checked the last and first four-sector transfers, the empty partition after release and the next ordinary read at offset 6556. The probe stops on error and has no production recovery path.
+
+| Ymir model | Public request | Fill | Through release | Step 5 shift | First music key shift | Step 600 shift |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Slow | 12 | 62 | 62 | +64 | +66 | +65 |
+| Fast | 1 | 6 | 7 | +4 | +2 | 0 |
+
+Units are refresh boundaries. The shifts are relative to the same public replay, measured from step 0. The initial RAM and compared game columns matched through all 601 records. All 104 slow and 93 fast fill answers matched. The slow first key moved from field 7876 to 7942, with step 5 moving from 7256 to 7320. Most of the delay happened before step 5. Starting a stopwatch at step 5 would hide it.
+
+Reject this insertion point. The 128 sectors here were a contiguous test range, not the 25 runs selected for play. This test releases the partition immediately. It measures loading and restoration only. A full test must pack the selected blocks together, load before the timed opening, retain them through the fight and account for both the extra loading screen time and any delay to music. No Saturn hardware measurement was made.
+
+For the same private Ymir recorder, insert `stage_probe.inc` in place of `park_probe.inc`. Supply the original 144-byte `park_read.s` as ADAPTER60. Compile `stage_probe.c` with sh-elf-gcc -mb -m2 -Os -ffreestanding -fno-builtin -fno-stack-protector. Link at 0x202f04f8 with entry _entry and `.text` holding `*(.start) *(.text*) *(.rodata*)` in that order. Extract .text as a binary and insert its byte list as STAGE64 (760 bytes, SHA-256 `03d106a2a911fbdbcad10f2efdae1114ed39ab300510959a10e76f133c1828f2`). This borrows the tail of the transfer buffer only during the one call. Use the exact Trial 4 layout above. Require start, two fetches, return, ordinary and resumed in stage64.tsv and a completed 128-sector command in the drive log. Check all ldchk.tsv and answers.tsv results against the original data.
+
 ## Preloading the common sectors
 
 Three of the 21 commands above read program groups 43, 58 and 95. The other 18 transferred 138 KiB in total per recording and overlapped 856 refreshes across all four recordings. They comprised one raw sector (1107) and 17 packed blocks. Pair the relative sector numbers with the first requested keys in `holds.py` for packed blocks.
