@@ -111,7 +111,8 @@ def verify_ownership(read, last):
         pass
     else:
         from stage_transfer import window
-        first, stop, _ = window(read)
+        # All verified layouts own exactly the same pages and arena.
+        first, stop, _ = window(read, layout=None)
         require(stop < start, "Reader ran before delivery")
         # The adapter enters one field before its first d_read. The first
         # snapshot shows the ordinary stage claim, then the full reservation.

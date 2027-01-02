@@ -9,16 +9,23 @@ from evictions import entries
 # All three are checked independently against the expected cold contents.
 SLICES = ((880, 16, b"751cfb61fae1b87b"), (896, 35, b"cef6953f4b5e17e2"),
           (931, 7, b"1f9796e1f83af22b"))
+# The recorder prints hexadecimal values without leading zeroes.
+RECURRING = (SLICES[0], (896, 35, b"4539964703c4e17f"), (931, 7, b"8e028da3477065a"))
+FOLLOW = (SLICES[0], (896, 35, b"52cb1468fa2e7e4d"), (931, 7, b"cac957a4372ab340"))
+LAYOUTS = {"base": SLICES, "recurring": RECURRING, "follow": FOLLOW}
 
 
-def results(raw, start, stop):
+def results(raw, start, stop, *, layout="base"):
     rows = [r for line in raw.splitlines() if start <= int((r := line.split())[0]) <= stop]
     parts = []
     for row in rows:
         require(len(row) == 9 and row[1:4] == [b"S", b"read", b"ROMG.BIN"]
                 and row[7] == b"same" and int(row[6]) == 2048*int(row[5]), "Other or short transfer")
         parts.append((int(row[4]), int(row[5]), row[8]))
-    require(tuple(parts) == SLICES, "Wrong delivery order or bytes")
+    if layout is None:
+        require(tuple(parts) in LAYOUTS.values(), "Unknown delivery layout")
+    else:
+        require(tuple(parts) == LAYOUTS.get(layout), "Wrong delivery order or bytes")
     fields = [int(row[0]) for row in rows]
     require(fields == sorted(fields), "Unordered delivery")
     return fields
@@ -38,12 +45,12 @@ def retired(raw, start, stop):
     return len(removed)
 
 
-def window(read):
+def window(read, *, layout="base"):
     fields, _ = step_records(read("step.tsv"), 4000)
     start, stop, end_sector, sequence, top = map(int, read("delivery110.tsv").split())
     require(fields[0] <= start < stop < fields[1] and end_sector == 938
             and sequence == 0x3f1226 and top == 274432, "Invalid handoff")
-    times = results(read("ldchk.tsv"), start, stop)
+    times = results(read("ldchk.tsv"), start, stop, layout=layout)
     return start, stop, times
 
 
@@ -111,9 +118,10 @@ def opening_transfer(read, records, close, fields, extended=False, unused=False)
     return dict(close=start, loaded=loaded, returned=end, starts=starts)
 
 
-def report(read, drive, *, opening=False, extended=False, unused=False):
+def report(read, drive, *, opening=False, extended=False, unused=False, layout="base"):
     require(not unused or extended, "Unused effect check requires extended plan")
-    start, stop, times = window(read)
+    require(layout in LAYOUTS and (layout == "base" or not (opening or extended)), "Different experiment")
+    start, stop, times = window(read, layout=layout)
     fields, _ = step_records(read("step.tsv"), 4000)
     records = [row.split() for row in drive]
     require(records and all(len(r) == 17 for r in records), "Invalid drive log")
@@ -154,9 +162,10 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--opening", action="store_true", help="verify the two-effect preload")
     mode.add_argument("--extended", action="store_true", help="verify the three-effect preload")
+    mode.add_argument("--layout", choices=sorted(LAYOUTS), default="base")
     parser.add_argument("--unused-611", action="store_true", help="require no requests for 611 on 23000")
     args = parser.parse_args()
     with args.drive.open() as stream:
         print(json.dumps(report(lambda name: (args.trial/name).read_bytes(), stream,
                                 opening=args.opening, extended=args.extended,
-                                unused=args.unused_611), indent=2))
+                                unused=args.unused_611, layout=args.layout), indent=2))

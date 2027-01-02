@@ -94,9 +94,16 @@ if __name__ == "__main__":
     parser.add_argument("--audit-misses", action="store_true",
                         help="classify small demand misses in a direct or mixed recording")
     parser.add_argument("--inline", action="store_true", help="verify inline106.tsv")
+    parser.add_argument("--recurring", type=Path, nargs=3, metavar=("BASE3948", "BASE23000", "BASE30200"),
+                        help="train on the three prior stage-only recordings")
+    parser.add_argument("--follow", action="store_true", help="also cover later keys in the fill windows")
     parser.add_argument("--window", type=int, nargs=2, action="append", default=[],
                         metavar=("START", "STOP"), help="count expansions from START up to but excluding STOP")
     args = parser.parse_args()
+    if args.follow and not args.recurring:
+        parser.error("--follow needs --recurring")
+    if args.recurring and (not args.direct or args.inline):
+        parser.error("--recurring needs the direct plan without the inline experiment")
     if args.audit_misses and (not (args.direct or args.mixed) or args.last != 4000):
         parser.error("--audit-misses needs a 4000-update direct or mixed recording")
     if (args.direct or args.mixed) and not args.both_partners:
@@ -122,6 +129,17 @@ if __name__ == "__main__":
     if args.direct or args.mixed:
         from dual_partner import direct
         stage, chosen = direct(romg, data, chosen, training, mixed=args.mixed)
+        if args.recurring:
+            from recurring_fills import check_training, extend, follow_on
+            from stage_transfer import window
+            check_training(lambda f, p=Path(p): (p/f).read_bytes() for p, _ in args.train)
+            window(lambda f: (args.trial/f).read_bytes(), layout="follow" if args.follow else "recurring")
+            readers = [lambda f, p=p: (p/f).read_bytes() for p in args.recurring]
+            if args.follow:
+                mapped = set(stage).union(*tables[:3])
+                chosen = follow_on(readers, chosen, mapped, trained, data, pack)
+            else:
+                chosen = extend(readers, chosen)
     elif args.both_partners:
         from dual_partner import choose
         _, chosen = choose(romg, data, chosen)

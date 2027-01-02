@@ -818,6 +818,55 @@ All 848 requested effects started, 121 late by more than one tick. The first 611
 
 **Keep this off the release path.** Total time in long holds increased from 2895 to 3056 refreshes. The hardest recording accounts for the regression despite a shorter single worst hold. Full elapsed time rose by 88 refreshes across the three runs. These are slow-drive model measurements of specific inputs. They leave pixel fidelity, listening, the report screen, different teams, rematches and physical hardware unverified.
 
+#### Can a better match preload remove the remaining data reads?
+
+Hold the direct stage mappings, transfer length and memory reservation fixed. Use only the stage preload with the normal sound path. Start from the 2157-key compressed bank and 314 additional direct mappings. Train the original bank on 35000, 8240 and 17100. Use the previous stage-only recordings at 3948, 23000 and 30200 to select changes. Reserve 39600, a disjoint controller range from the same recording and matchup, for validation.
+
+The first variant adds nine 64-byte keys. Match each reader miss by field, update, address, width and return address to the attributed fill, loader answer and cache outcome. Count a trigger at most once per input. Require at least two inputs per missing key, including other observed gaps in the same sector's fill windows. This identified triggers for 19 of 128 game-data commands across the three selection runs. The nine additions removed only five commands in aggregate.
+
+On input 3948 at one-based reader step 3027, a two-byte miss at address 1506360 used sector 1102. Adding its key let the first three calls through. A four-byte read at 1506368 still needed the same sector on the same update. Earlier fills can hide later requests from the reader log.
+
+The second variant also includes first-use keys inside the selected windows from gran67.tsv. The 24 additions need 84160 aligned payload bytes and overrun the final page's scratch boundary by 236 bytes. Consider removing only a whole group absent from the source selection, direct mappings, observed keys and dispatches. Order by fewest keys, shortest payload, then group number. Group 511 removes six speculative copies (16377 through 16381 and 16383). All remain available on demand. The resulting 2175 keys take 83780 bytes, with 156 usable bytes before scratch and 32 scattered. The original and nine-key payloads take 83508 and 83768 bytes.
+
+Build the same stage_read.c adapter with `-DTRIAL4_EXPECTED=0xebd9cae8u` for nine or `-DTRIAL4_EXPECTED=0x471d2104u` for 24. Retire the overlapping tag for key 1089 before writing the adapter. Keep the original 16/35/7 sector split. Run the following on expanded captures with the shared reader library. For the 24-key variant use `--layout follow` and append `--follow` to the replay.
+
+```
+python stage_transfer.py TRIAL DRIVE.dsk --layout recurring
+python sparse_front_replay.py IMAGE.iso TRIAL LIB --train DIR35000 4000 --train DIR8240 4000 --train DIR17100 4100 --both-partners --direct --verify-front --audit-misses --recurring BASE3948 BASE23000 BASE30200
+python partner_preload.py IMAGE.iso --roster 18 36 38 40 --stage 3 --train DIR35000 DIR8240 DIR17100 --direct --verify TRIAL --against PASSIVE --origin 39600
+```
+
+Use the actual controller origin for the paired check. The first three inputs below contributed to selection. Only 39600 was held out. The 150 ms seek, 150 sector/s Ymir model uses standard cartridge timing. The SH-2 performs the transfer and verification against an in-memory overlay. Host dispatch and the initial tag guard are uncharged. Count fight fields and drive commands from update 5 up to update 4000. Holds cover at least 30 refreshes.
+
+| Input | Preload | Total fields | Fight fields | All commands | Data commands | Holds | Held fields | Longest | Hitch increments | Missing starts |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 | Passive | 9601 | 9287 | 416 | 193 | 67 | 3350 | 172 | 943 | 2 |
+| 3948 | Base | 7480 | 7134 | 266 | 72 | 32 | 1407 | 97 | 918 | 2 |
+| 3948 | Nine | 7496 | 7150 | 266 | 72 | 34 | 1439 | 83 | 940 | 2 |
+| 3948 | 24 | 7435 | 7089 | 261 | 68 | 33 | 1380 | 92 | 922 | 2 |
+| 23000 | Passive | 7191 | 6877 | 281 | 108 | 37 | 1884 | 208 | 629 | 1 |
+| 23000 | Base | 6027 | 5681 | 190 | 32 | 20 | 883 | 105 | 624 | 2 |
+| 23000 | Nine | 5898 | 5552 | 183 | 28 | 14 | 688 | 114 | 625 | 3 |
+| 23000 | 24 | 5903 | 5557 | 180 | 25 | 14 | 693 | 114 | 640 | 2 |
+| 30200 | Passive | 6540 | 6226 | 232 | 85 | 31 | 1408 | 142 | 682 | 3 |
+| 30200 | Base | 5549 | 5203 | 157 | 24 | 15 | 605 | 63 | 660 | 4 |
+| 30200 | Nine | 5567 | 5221 | 158 | 23 | 16 | 675 | 74 | 664 | 5 |
+| 30200 | 24 | 5530 | 5184 | 154 | 21 | 16 | 642 | 63 | 659 | 3 |
+| 39600 | Passive | 8880 | 8566 | 359 | 132 | 61 | 2984 | 139 | 836 | 1 |
+| 39600 | Base | 7128 | 6782 | 233 | 31 | 29 | 1316 | 100 | 809 | 6 |
+| 39600 | Nine | 7071 | 6725 | 233 | 31 | 30 | 1367 | 113 | 789 | 2 |
+| 39600 | 24 | 7123 | 6777 | 233 | 31 | 30 | 1451 | 98 | 807 | 3 |
+
+For the three selection inputs, the 24-key plan cut game-data commands from 128 to 114 and long-hold time from 2895 to 2715 fields. The four small misses on sector 1102 disappeared. Timing still regressed in places. The longest hold rose from 105 to 114 on 23000 and total hold time rose by 37 fields on 30200. Effect 301 returned on 30200 with 57 ticks of delay. No additional sound preload was used.
+
+The six selection replays matched opening RAM, all 41 fighter samples, gameplay, input, program order and effect order against their respective passive controls. Tile misses matched by key, though uploads varied. Cold replay reproduced 2032/1240/748 expansions with nine keys and 2047/1365/755 with 24. Each replay also checked all 65536 keys before starting cold.
+
+Treat all three preload results on 39600 as diagnostics. The base and 24-key logs each end with the first group and load entries of update 4001 for program 11 on the final field. Confirm the preceding 866 load records form 433 pairs through update 4000 and exclude only those two trailing entries in memory for comparison. The unmodified strict program checker rejects the partial tail. The nine-key and 24-key runs matched gameplay but both reversed the order of effects 18 and 308 around updates 1890 and 1891. Both started on time. The strict effect comparison rejects this change.
+
+Only seven of the 31 small misses on the held-out base recording had an identical sector, offset and length in any of the three selection recordings. Just two appeared in all three. To reproduce, take the active misses from compare.requests on ranks.bin between the fields of updates 5 and 4000, exclude length 4160, and compare each tuple with the three base sets. These are misses after preloading. They do not describe every request made during the fight.
+
+**Keep both variants experimental.** On 39600 all three banks produced 390 cold expansions and the same count of data commands. The 24-key plan added 135 fields in long holds relative to the base preload. It missed three effect starts versus six for the base and one for passive Trial 4. Music first appeared at 1199, 1170, 1171 and 1171 fields respectively for passive, base, nine and 24. No stream underruns were recorded. The worst meter counter rose from 266 to 298 with the preload. Rendered pixels, listening, the report screen and physical Saturn performance remain unverified.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
