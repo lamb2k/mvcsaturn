@@ -124,6 +124,20 @@ Keep this experimental. Track order matched and the underrun counter did not inc
 
 With the switch off at origin 35000, all 4001 step records, all drive commands and all original recorder streams matched. At origin 8240 the trial made no saved-program stores. The optional store log was absent. Both the binary cache log and the text lookup log confirmed zero stores and 46 paired lookups.
 
+### Does preserving the order of sound requests help?
+
+In `mvc_audio.c`, `request` publishes a clip to the first vacant position in an eight-entry queue. The synchronous `step_demand` scans from the front unless a partial read takes precedence. When a low position opens, a new request can pass an older request in a higher position.
+
+For a private Ymir comparison with the demand-only selector above, insert `order_probe.inc` beside `demand_pick.inc`. Keep `DEMAND57=on`. Use `ORDER58=on` for the trial and leave it unset for the control. At the write in the master's request path the probe substitutes a vacant index after the last occupied position when the original choice would overtake a request. If the last position is occupied, keep the original choice. Existing queue entries, cancellation, partial reads, music priority and refill thresholds are unchanged. This tests the choice without charging guest cycles for the extra scan.
+
+Run `python effect_queue.py DIR/order58.tsv`, adding `--control` when the switch is off. The log contains field, recorder step, clip, original index, eight observed queue entries and final index. The report lists alternative placements under either setting. Check which clip was read using the drive log, then compare `voices.tsv` checks and key-on commands.
+
+At origin 35000, clip 125 waited in position 1 behind clip 438. After 438 finished, two data reads ran while 125 waited. Clip 338 took the empty position 0 at field 8376. The trial instead put it in position 2 and the next clip in position 3. The read for 125 began at field 8378 instead of 8400. Its delay fell from 48 to 26 ticks, while 338 went from 13 to 37 and 553 from 43 to 44. Total lateness rose from 910 to 917 and the number of late starts stayed at 56. Elapsed refreshes went from 9916 to 9908 and the worst picture gap from 177 to 152, but total time in long gaps rose from 3818 to 3877.
+
+At origin 17100, moving 279 behind 178 cut the latter's delay from 22 to 11 ticks but raised the former's from 6 to 17. Across that fight the sum fell from 789 to 776, with 47 late starts instead of 48. The lowest recorded music lead fell from 11767 to 9198 samples. The longest hold stayed at 124. At origin 8240 none of the 37 insertions needed a different index and the original records matched exactly.
+
+Both changed inputs retained the same missing starts and had no new music underruns. Neither trial can remove the initial wait for the drive. In the 35000 case, the music read began at field 8314 with an empty sampled request queue, and the next field showed clip 438 waiting. The queue change cannot prevent that read. Leave this experiment out of the build.
+
 ## Full program slots
 
 Run `python test_full_slots.py COMPILER_ROOT` with the SH-2 toolchain. This independent experiment checks the assembled `full_slots.s` against all 4096 patterns of vacant slots for four group IDs. The asynchronous selector can only preload into an empty slot in the fixed M16 build. For group 10 the intro code can choose an occupied slot, so the filter always calls the original selector. The normal demand path is unchanged. This assumes no eviction preload, region allocation or other special admission rules.
