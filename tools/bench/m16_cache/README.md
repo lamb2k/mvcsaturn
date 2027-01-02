@@ -1232,6 +1232,32 @@ Across the three comparisons with stock, two of which influenced data placement,
 
 **Still experimental.** The meter remained active with 2578 → 2644 hitch increments and the same setup regression to 316 from 266. On ten-update windows with neither drive working, time grew from 3252 to 3451 fields. Late ticks totaled 2333 → 2736. Most drive commands that remain are outside ROMD. Keep addressing short gaps, program selection and sound timing. Check pixels, audible playback and the report screen separately before considering a physical test.
 
+##### Retaining program 234
+
+**Reject this change on its own.** The slow-drive Ymir model shortened update 44 from 18 fields to one on all three inputs. Long holds across the three fights rose from 33 to 35, with 1412 → 1414 fields held. Meter hitch increments rose from 2644 to 2670. Gameplay and effect request order matched. All 923 effects started with zero music underruns. Extra tile misses rule out graphics clearance.
+
+Use the protected pair and the nine-input plan above. The private emulator experiment changes only the return value of the master program picker once. At its return to 0x06016992 on step 16 for group 58, require the usual lineup, a return of 8, resident 234 at 41512960 and 89 at 41562112, both slots idle across all 18 contexts, both sizes 16384, both kinds 1 and program need 7808 of kind 1. Return 11 and let the game perform the actual load. Log field, step, group, original and replacement slots, bytes needed, group and slot kinds and return address as one decimal row in early225.tsv. This override charges no SH-2 decision cost. It does not patch the disc.
+
+Add `--retain-234` to the comparison against stock for each input. The verifier checks the one changed picker result, load destination, resident address, refreshed timestamp, outer requests and lookups. No active stack was sampled for 234 at update 44. A timestamp cannot by itself establish execution. For input 65000 the trial ends on step 4000 before the next call. Check all 6118 caller records, the exact terminal call and the last dispatch on the final field. The other 65000 comparisons still require the step 4001 witness.
+
+The table compares the **protected pair** to the **same preload with the picker override**, both at standard cartridge timings. The elapsed interval starts at update 5. Long holds are closed picture intervals of at least 30 fields.
+
+| Input | Program reads | All commands | Fight fields | Fields after 1500 | Long holds | Held fields | Longest | Meter hitches | First music | Late ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 45000 | 37 → 34 | 182 → 177 | 6295 → 6240 | 4066 → 4032 | 16 → 18 | 641 → 665 | 70 → 63 | 905 → 913 | 795 → 786 | 1172 → 1183 |
+| 65000 | 10 → 9 | 108 → 107 | 4968 → 4975 | 3203 → 3218 | 6 → 4 | 244 → 167 | 63 → 63 | 753 → 761 | 771 → 759 | 512 → 481 |
+| 3948 | 31 → 31 | 174 → 174 | 6315 → 6341 | 4002 → 4036 | 11 → 13 | 527 → 582 | 78 → 92 | 986 → 996 | 813 → 802 | 1052 → 946 |
+
+The normal reload of 234 also leaves a four-page copy at pool index 687. On 3948 that copy satisfies the request at update 1615. With the override the loader reads the same eight sectors then and keeps the program at index 657. On 45000 two reads of program 5 also disappear. All three trials finished MX09 with one fewer drive command. The changed timing let the transfer from sector 70 continue past sector 80.
+
+##### Keeping graphics between selection and the fight
+
+Run `python match_carry.py MX09.BIN CONTROL TRIAL` on each matched pair above with the local pack and expanded trace directories. Both loads deliver all 166 sectors in 17 pieces with matching recorded checksums. In the original preload the last piece arrives at field 7489, update 113. With retention it arrives at 7463, update 100. Each input has 293 → 296 tile fetches without an upload. By key, 36 misses appear and 33 disappear. MX09 contains nonblank data for 35 of the extra misses and 26 of those that disappeared. These counts alone cannot tell which pictures a player saw.
+
+The selection copy reaches 83 pages under owner 2 at field 4058. The owner drops to zero pages at 5775, later reaches 45 pages for a different allocation, then drops to zero at 6832. Do not pin that owner. Only 48 of the original positions coincide with the later MX09 allocation. From the end of the first delivery through 6832, 117 pool pages were free of allocator and saved-program claims across 80 recorded observations per run.
+
+One candidate uses indices 574–619 and 638–674 temporarily, leaving the reader's 620–637 untouched. Place the final 35 data pages at 574–608. At the observed transition at 6832 the remaining 48 destination pages are available, including 0–7 for the contiguous header. Moving those 48 pages costs 196608 bytes of copying, in addition to preserving the first copy. Rebuild runtime pointers and verify the encoded bytes and page order before exposing the pack. Test the transition by live ownership and confirmed team identity, never a hardcoded field. Keep the original read as fallback. The samples cannot exclude transient writes or caches that use unowned pages. The additional copies, setup time, alternate matchups, visible output and physical Saturn performance remain untested.
+
 ##### Removing one full-line copy
 
 This is a separate private slow-drive test with the six-input bank unchanged. Build the version 5 C reader with `M16_SPARSE_MAIN`, `M16_SPARSE_SHARED` and `M16_SPARSE_BORROW`. Add `M16_SPARSE_COUNT` only on the host. Use the same wide shared crossing adapter. Pass the counted library to the earlier `match_stalls.py` command and add `--borrow`. Set `M16_BORROW_LIB` to that library for tests. The SH-2 module grows from 1484 to 1516 bytes and the stage sum becomes `ff27a026`.

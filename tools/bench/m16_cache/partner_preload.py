@@ -193,7 +193,7 @@ def check_origin(rows, origin):
 
 
 def compare_partner(before, after, recorded, *, direct=False, mixed=False, origin=3948,
-                    opening_plan=None, borrow=False, combined=False):
+                    opening_plan=None, borrow=False, combined=False, retain_234=False):
     """Check a stage intervention at update zero separately from reader-only timing."""
     from compare import GAME, measure, picture_changes
     from effect_delays import changes, effects
@@ -228,7 +228,11 @@ def compare_partner(before, after, recorded, *, direct=False, mixed=False, origi
     check_origin(x, origin)
     require(all(p[i] == q[i] for p, q in zip(x, y, strict=True) for i in GAME),
             "Gameplay changed")
-    if opening_plan is None:
+    if retain_234:
+        from opening_programs import retained_requests
+        require(combined and opening_plan is None, "Conflicting program experiments")
+        trial["retained_requests"] = retained_requests(before, after, programs, other, later=origin == 3948)
+    elif opening_plan is None:
         require(programs == other, "Program request order changed")
     else:
         # Running a program from its saved pages bypasses the ordinary lookup.

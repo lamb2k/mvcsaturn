@@ -169,8 +169,7 @@ def paired_windows(control, trial):
     return result
 
 
-def opening_reuse(raw, events):
-    """Check a possible earlier eviction of 89 instead of 234, on unchanged traces."""
+def opening_picks(raw):
     # The picker numbers calls from 1. The drive report numbers updates from 0.
     rows = []
     for line in raw.splitlines():
@@ -185,6 +184,12 @@ def opening_reuse(raw, events):
                 and entry[4] == exit_row[4] and entry[16:28] == exit_row[16:28],
                 "Unpaired opening pick")
         picks.append((int(entry[1])-1, int(entry[4]), int(exit_row[7]), entry[16:28]))
+    return picks
+
+
+def opening_reuse(raw, events):
+    """Check a possible earlier eviction of 89 instead of 234, on unchanged traces."""
+    picks = opening_picks(raw)
     cart = [(j, u, g, s) for j, (u, g, s, _) in enumerate(picks) if 4 <= s < 12]
     if [(u, g, s) for _, u, g, s in cart] != [(15, 95, 5), (15, 58, 8), (44, 234, 11)]:
         return None
@@ -201,6 +206,52 @@ def opening_reuse(raw, events):
         return None
     return dict(trigger=58, preserve=234, alternate=89, trigger_update=15, reload_update=44,
                 snapshots=last-first+1, duration=reads[0]["duration"], held=reads[0]["held"])
+
+
+def verify_retention(before, after, control, trial):
+    """Check the one return override, the actual slot reuse and disc traffic."""
+    require(control["opening_reuse"], "Missing reference eviction")
+    lines = after("early225.tsv").splitlines()
+    require(len(lines) == 1 and len(lines[0].split()) == 9, "Expected one selection override")
+    field, step, group, old, new, need, kind, slot_kind, ret = map(int, lines[0].split())
+    require((step, group, old, new) == (16, 58, 8, 11) and
+            (need, kind, slot_kind, ret) == (7808, 1, 1, 0x06016992),
+            "Wrong selection override")
+    markers = [int(a[0]) for a in map(bytes.split, after("pick.tsv").splitlines())
+               if a[1:5] == [b"16", b"pick", b"1", b"58"]]
+    require(markers == [field], "Unmatched selection field")
+    picks = opening_picks(after("pick.tsv"))
+    reference = opening_picks(before("pick.tsv"))
+    # The low RAM picker can poll more than once during a drive wait.
+    require([(u, g, s) for u, g, s, _ in picks if 4 <= s < 12] ==
+            [(15, 95, 5), (15, 58, 11)], "Different cartridge picks")
+    index = next(i for i, (_, g, s, _) in enumerate(picks) if (g, s) == (58, 11))
+    initial = picks[index][3]
+    require(initial == next(state for _, g, s, state in reference if (g, s) == (58, 8)),
+            "Different initial slots")
+    # A call can finish between samples. A refreshed timestamp alone also
+    # occurs on a preload, so report the actual active count separately.
+    touched = False
+    active = False
+    for update, _, _, state in picks[index+1:]:
+        a, b = (tuple(map(int, state[i].split(b":"))) for i in (8, 11))
+        require(len(a) == len(b) == 4 and a[:2] == (234, 41512960) and b[:2] == (58, 41562112),
+                "Program displaced or moved")
+        if update < 44:
+            require(state[8] == initial[8], "Early change to retained program")
+        elif a[2] > int(initial[8].split(b":")[2]):
+            touched = True
+            active |= a[3] > 0
+    require(touched, "Missing reuse timestamp")
+    loads = [a for a in map(bytes.split, after("keep.tsv").splitlines())
+             if a[2] == b"load" and a[1] == b"16" and a[4] == b"58"]
+    require(len(loads) == 2 and int(loads[0][0]) >= field and
+            [tuple(map(int, (a[3], a[5], a[6], a[7]))) for a in loads] ==
+            [(0, 41562112, 16384, 0), (1, 41562112, 16384, 0)], "Wrong program destination")
+    require([(e["update"], e["group"]) for e in trial["programs"] if e["update"] <= 44]
+            == [(15, 95), (15, 58)], "Unexpected opening reads")
+    return dict(field=field, bytes_needed=need, return_address=ret, touch_update=44, sampled_active=active,
+                later_reads=[e["update"] for e in trial["programs"] if e["group"] == 234])
 
 
 def drive_report(read, stream, files, table, *, spans=None):
@@ -253,7 +304,14 @@ def plan(romg, romd, readers):
 
 
 def check(before, after, logs, files, origin, romg, romd, profile, library, pack, table, *,
-          six=False, working=False, borrow=False, combined=False, pin_pair=False):
+          six=False, working=False, borrow=False, combined=False, pin_pair=False, retain_234=False):
+    require(not retain_234 or pin_pair, "Retention requires protected pair")
+    try:
+        after("early225.tsv")
+    except (FileNotFoundError, KeyError):
+        require(not retain_234, "Missing retention trace")
+    else:
+        require(retain_234, "Selection override requires --retain-234")
     require(not pin_pair or combined, "Pinned pair requires combined placement")
     require(not borrow or (working and six), "Borrow requires the six-input working set")
     require(not combined or (working and six and not borrow), "Conflicting combined layout")
@@ -285,7 +343,8 @@ def check(before, after, logs, files, origin, romg, romd, profile, library, pack
         def callers(read):
             fields, _ = step_records(read("step.tsv"), 4000)
             return read("consumer84.bin"), fields[-1]
-        inline = inactive_inline(callers(before), callers(after), after("sparse85.tsv"), observed)
+        inline = inactive_inline(callers(before), callers(after), after("sparse85.tsv"), observed,
+                                 retained=retain_234)
     else:
         inline = consumed(after("sparse85.tsv"), observed, allow_misses_only=True)
     bank = replay(after, 4000, romd, keys, packed_groups(romd, keys, pack), library,
@@ -293,7 +352,7 @@ def check(before, after, logs, files, origin, romg, romd, profile, library, pack
                   borrow=borrow)
     demand = audit(after, catalog(romg)[0], stage, keys)
     comparison = compare_partner(before, after, recorded, direct=True, origin=origin, borrow=borrow,
-                                 combined=combined)
+                                 combined=combined, retain_234=retain_234)
     require(ownership["installed_update"] == comparison["calls"]["first_step"], "Reader activation")
     spans = []
     for label, read, log in zip(("control", "trial"), (before, after), logs, strict=True):
@@ -307,6 +366,11 @@ def check(before, after, logs, files, origin, romg, romd, profile, library, pack
         row["drive"] = disk
         if combined:
             disk["opening_reuse"] = opening_reuse(read("pick.tsv"), disk["programs"])
+    if retain_234:
+        comparison["retention"] = verify_retention(before, after, comparison["control"]["drive"],
+                                                  comparison["trial"]["drive"])
+        require(comparison["retention"]["later_reads"] == ([1615] if origin == 3948 else []),
+                "Wrong later program reads")
     comparison["paired_windows"] = paired_windows(*spans)
     return dict(comparison=comparison, boundaries=[a, b], opening=transfer, effect_611=mode,
                 starts=starts(baseline, trial), stage=recorded, ownership=ownership, inline=inline,
@@ -324,6 +388,7 @@ def main():
     parser.add_argument("--logs", type=Path, nargs=2, required=True)
     parser.add_argument("--six", action="store_true", help="verify the six-effect opening instead")
     parser.add_argument("--pin-pair", action="store_true", help="check protected 611 and split 612")
+    parser.add_argument("--retain-234", action="store_true", help="verify the opening slot experiment")
     parser.add_argument("--batches", action="store_true", help="verify larger fighter sound reads with --six")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--borrow", action="store_true", help="check the borrowed-line reader and DLL")
@@ -389,7 +454,7 @@ def main():
     result = check(reader(args.before), reader(args.after), args.logs, files, args.origin,
                    romg, romd, profile, args.library.resolve(), pack, table,
                    six=args.six, working=bool(args.working), borrow=args.borrow, combined=bool(args.combine),
-                   pin_pair=args.pin_pair)
+                   pin_pair=args.pin_pair, retain_234=args.retain_234)
     if args.six:
         from match_sound import missed_starts
         for label, path in (("control", args.before), ("trial", args.after)):

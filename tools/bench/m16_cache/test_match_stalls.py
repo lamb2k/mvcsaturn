@@ -24,6 +24,61 @@ class MatchTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incomplete opening picks"):
             opening_reuse(picks().split(b"\n", 1)[1], reads)
 
+    def test_exact_bypass_in_both_request_streams(self):
+        from opening_programs import retained_requests
+        def pair(step, group):
+            return f"20 {step} group 0 {group}\n20 {step} load 0 {group}\n".encode()
+        kept = pair(16, 58)+pair(50, 89)
+        before = pair(16, 58)+pair(45, 234)+pair(50, 89)
+        def verify(after):
+            return retained_requests(lambda _: before, lambda _: after, [58, 234, 89], [58, 89])
+        self.assertEqual(verify(kept), {"group": 2, "load": 2})
+        for bad in (before, kept.replace(b"50 group", b"51 group"), kept.replace(b"load 0 89", b"load 0 88")):
+            with self.assertRaisesRegex(ValueError, "Unexpected change|Unaccounted"):
+                verify(bad)
+
+    def test_retention_separates_reuse_from_sampled_activity(self):
+        from match_stalls import verify_retention
+        def picks(probe):
+            lines = []
+            sequence = [(16, 95, 5), (16, 58, 11 if probe else 8)]
+            if not probe:
+                sequence.append((45, 234, 11))
+            else:
+                sequence.extend([(17, 14, 0), (45, 14, 0)])
+            for step, group, slot in sequence:
+                state = ["0:0:0:0"]*12
+                state[8] = "234:41512960:11093:0"
+                state[11] = "89:41562112:11101:0"
+                if probe and step > 16:
+                    state[11] = "58:41562112:11196:0"
+                    if step == 45:
+                        state[8] = "234:41512960:11387:1"
+                for side in range(2):
+                    lines.append(f"50 {step} pick {side} {group} 1 0 {slot} "+"0 "*8+" ".join(state))
+            return "\n".join(lines).encode()
+        old = picks(False)
+        control = dict(opening_reuse=opening_reuse(old, [dict(update=44, group=234, duration=15, held=14)]))
+        trial = dict(programs=[dict(update=15, group=g) for g in (95, 58)])
+        data = {"pick.tsv": picks(True), "early225.tsv": b"50 16 58 8 11 7808 1 1 100755858",
+                "keep.tsv": b"50 16 load 0 58 41562112 16384 0\n50 16 load 1 58 41562112 16384 0"}
+        def check(d):
+            return verify_retention(lambda _: old, d.__getitem__, control, trial)
+        self.assertEqual(check(data)["later_reads"], [])
+        self.assertTrue(check(data)["sampled_active"])
+        ended = data["pick.tsv"].replace(b"11387:1", b"11387:0")
+        self.assertFalse(check({**data, "pick.tsv": ended})["sampled_active"])
+        for name, original, bad in [("pick.tsv", b"11387:1", b"11093:0"),
+                                    ("pick.tsv", b"58:41562112", b"58:41512960"),
+                                    ("keep.tsv", b"41562112", b"41512960"),
+                                    ("early225.tsv", b"7808", b"16400"),
+                                    ("early225.tsv", b"50 16", b"51 16")]:
+            with self.assertRaises(ValueError):
+                check({**data, name: data[name].replace(original, bad)})
+        trial["programs"].append(dict(group=234, update=44))
+        with self.assertRaisesRegex(ValueError, "opening reads"):
+            check(data)
+
     def test_identical_registration_different_partner_or_assist(self):
         ram = bytearray(65536)
         struct.pack_into(">4H", ram, 0x40b0, 18, 36, 38, 40)

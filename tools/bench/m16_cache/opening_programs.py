@@ -81,6 +81,45 @@ def match_transfers(raw, transfers):
     return events
 
 
+def retained_delivery(read):
+    """Trace just group 234 from the original setup through its last request."""
+    calls = [line for line in read("keep.tsv").splitlines() if line.split()[4] == b"234"]
+    reads = [line for line in read("ldchk.tsv").splitlines()
+             if line.split()[3:5] == [b"OVL.BIN", b"1440"]]
+    require(reads and all(line.split()[8] == b"44b5629f8a4ba2bb" for line in reads),
+            "Unexpected program 234 payload")
+    return requests(b"\n".join(calls), b"\n".join(reads), {1440: (234, 8)})
+
+
+def retained_requests(before, after, programs, other, *, later=False):
+    """Require one bypass at step 45 in both the outer and lookup streams."""
+    def entries(read, kind):
+        return [(int(row[1]), int(row[4])) for row in map(bytes.split, read("keep.tsv").splitlines())
+                if row[2] == kind and row[3] == b"0"]
+
+    counts = {}
+    for kind in (b"group", b"load"):
+        old, new = entries(before, kind), entries(after, kind)
+        require(old.count((45, 234)) == 1, "Missing or duplicate original reload")
+        if kind == b"load":
+            require([g for _, g in old] == programs and [g for _, g in new] == other,
+                    "Unaccounted program lookup")
+        old.remove((45, 234))
+        counts[kind.decode()] = len(new)
+        if later and kind == b"load":
+            require(new.count((1616, 234)) == 1, "Missing deferred read")
+            new.remove((1616, 234))
+        require(old == new, "Unexpected change to program requests")
+    if later:
+        base, probe = retained_delivery(before), retained_delivery(after)
+        require([(r.step, r.source) for r in base] == [(0, "disc"), (45, "disc"), (1616, "resident")]
+                and [(r.step, r.source) for r in probe] == [(0, "disc"), (1616, "disc")]
+                and base[1].pages == base[2].pages == (687, 4, 41426944)
+                and probe[1].pages == (657, 4, 41304064), "Deferred program delivery mismatch")
+        counts["deferred_update"] = 1615
+    return counts
+
+
 def profile(read, table, last):
     opening = read("ram0.bin")
     require(len(opening) == 65536 and opening[0x4113] == 3

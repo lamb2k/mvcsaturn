@@ -5,6 +5,23 @@ from reader_coverage import INLINE, LONG, caller_sites, consumed, inactive_inlin
 
 
 class ReaderCoverageTest(unittest.TestCase):
+    def test_retention_ends_before_next_update(self):
+        def row(step):
+            return struct.pack("<12I", step, step, LONG, 0, 0, 0x32933e, 4, 0x0602e8f4, 0, 0, 0, 0)
+        old = row(1)+row(4001)
+        new = row(1)*6117+row(4000)
+        dispatch = b"1 161 init 4000\n4000 4000 hit 0 2791532 4 100856596 101352348\n"
+        def check(data=new, log=dispatch, retained=True):
+            return inactive_inline((old, 4001), (data, 4000), log, b"", retained=retained)
+        self.assertEqual(check()["trial_records"], 6118)
+        for bad in (new[48:], new[:-48], new[:-48]+row(3999)):
+            with self.assertRaises(ValueError):
+                check(bad)
+        with self.assertRaises(ValueError):
+            check(log=dispatch.replace(b"2791532", b"2791528"))
+        with self.assertRaises(ValueError):
+            check(retained=False)
+
     def test_unused_site_requires_both_caller_streams_and_no_dispatch(self):
         def row(step, ret):
             return struct.pack("<12I", step, step, LONG, 0, 0, 62, 4, ret, *([0]*4))

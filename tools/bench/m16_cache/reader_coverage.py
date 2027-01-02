@@ -38,7 +38,7 @@ def consumed(dispatches, observed, *, allow_misses_only=False):
     return dict(counts)
 
 
-def inactive_inline(before, after, dispatches, observed):
+def inactive_inline(before, after, dispatches, observed, *, retained=False):
     """A separate negative control for a fight with no calls to the inline site."""
     from sparse_trial import FILL, PIECE
     require(not observed, "Unexpected inline consumption")
@@ -54,7 +54,16 @@ def inactive_inline(before, after, dispatches, observed):
                     and pc in (LONG, FILL, PIECE) and ret != INLINE, "Unexpected caller trace")
             previous, step = field, update
             count += 1
-        require(previous == end and step == 4001, "Missing terminal caller")
+        if retained and counts:
+            # The retained 65000 run ends before the next update starts.
+            # Verify the last ordinary call and final dispatch independently.
+            last = struct.unpack_from("<12I", data, len(data)-48)
+            require(count == 6118 and last[:3] == (end, 4000, LONG) and
+                    last[4:8] == (0, 0x32933e, 4, 0x0602e8f4) and
+                    rows[-1].split() == f"{end} 4000 hit 0 2791532 4 100856596 101352348".encode().split(),
+                    "Missing retained caller or dispatch")
+        else:
+            require(previous == end and step == 4001, "Missing terminal caller")
         counts.append(count)
     return dict(exercised=False, control_records=counts[0], trial_records=counts[1])
 
