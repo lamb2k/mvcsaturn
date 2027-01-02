@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from fighter_pool import duplicate_bytes, samples, sizes
+from fighter_pool import duplicate_bytes, encoded_ranges, samples, sizes
 
 
 class PoolTest(unittest.TestCase):
@@ -25,6 +25,7 @@ class PoolTest(unittest.TestCase):
         struct.pack_into(">I", self.blob, 28, 124)
         self.blob[120:123] = bytes([4, 1, 4])
         self.blob[128:137] = b"abcd!abcd"
+        self.assertEqual(encoded_ranges(self.blob), {100: (128, 132), 200: (133, 137)})
         self.assertEqual(duplicate_bytes(self.blob), 4)
         self.blob[136] = 0
         self.assertEqual(duplicate_bytes(self.blob), 0)

@@ -21,7 +21,8 @@ class TileWindowTest(unittest.TestCase):
         metrics, prefix, missed, uploaded = tiles(d.__getitem__, 1, 2, 3)
         self.assertEqual(missed, {10: 1})
         self.assertEqual(uploaded, {11: 1})
-        self.assertEqual(metrics, dict(fetches_without_upload=1, uploads=1, missing_delta=2))
+        self.assertEqual(metrics, dict(fetches_without_upload=1, uploads=1, missing_delta=2,
+                                       misses_after_opening=0))
         self.assertEqual(len(prefix), 4)
 
     def test_truncated_or_inconsistent_events(self):
@@ -37,3 +38,10 @@ class TileWindowTest(unittest.TestCase):
         _, _, missed, uploaded = tiles(d.__getitem__, 1, 2, 3)
         self.assertFalse(missed)
         self.assertEqual(uploaded, {13: 1})
+
+    def test_miss_belongs_to_fetch_field_not_next_lookup(self):
+        d = fixture([10, FETCH, 10, END, 13, FETCH, 13, END, 14, END],
+                    [(0, 1), (0, 1), (0, 0)])
+        metrics, _, missed, _ = tiles(d.__getitem__, 1, 2, 3)
+        self.assertEqual(missed, {10: 1, 13: 1})
+        self.assertEqual(metrics["misses_after_opening"], 1)

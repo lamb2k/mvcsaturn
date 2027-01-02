@@ -26,6 +26,8 @@ PREDICTIONS = {
     "filter_only": (PREDICTED[0], (896, 35, b"90804cd09e762b1c"), TARGETED[2]),
     "opening_run": ((880, 16, b"cadb5a22e73122ca"), (896, 35, b"abfa93a80255ee6a"), TARGETED[2]),
 }
+PREDICTIONS["stage_effects"] = (*PREDICTIONS["opening_run"][:2], (931, 7, b"c47354e37c50f526"))
+PREDICTIONS["stage_pin"] = (*PREDICTIONS["opening_run"][:2], (931, 7, b"d89beca2f4e177c8"))
 LAYOUTS = {"base": SLICES, "recurring": RECURRING, "follow": FOLLOW, "working": WORKING_SET,
            "borrow": BORROW, "combined": COMBINED, **PREDICTIONS}
 
@@ -171,6 +173,9 @@ def report(read, drive, *, opening=False, extended=False, unused=False, layout="
     # final close returns, including any opening transfer at that site.
     sound = (opening_transfer(read, records, stop, fields, extended, unused, later=later)
              if opening or extended else None)
+    if layout in ("stage_effects", "stage_pin"):
+        from stage_effects import transfer as stage_effects
+        sound = stage_effects(read, records, stop, fields, pinned=layout == "stage_pin")
     if six is not None:
         from match_sound import transfer
         require(sound is None and layout in ("base", "working", "borrow", "combined"),

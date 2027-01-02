@@ -42,27 +42,40 @@ def sizes(blob):
     return result
 
 
-def duplicate_bytes(blob):
-    """Count identical encoded spans within one file, without decoding tiles."""
+def encoded_ranges(blob):
+    """Map nonblank tile keys to half-open byte intervals without decoding art."""
     slots = len(sizes(blob))
+    count, _, _, seg = struct.unpack_from(">4I", blob, 8)
+    keys = [None]*slots
+    for j in range(count):
+        key, n, start = struct.unpack_from(">III", blob, seg+12*j)
+        keys[start:start+n] = range(key, key+n)
     lens, groups, _, body, used = struct.unpack_from(">5I", blob, 24)
     require(lens+slots <= groups and groups+4*((slots+15)//16) <= body,
             "Invalid tile group table")
-    seen = set()
-    saved = 0
+    spans = {}
     for i in range(0, slots, 16):
         start, = struct.unpack_from(">I", blob, groups+4*(i//16))
         # Each group has its own origin. The writer can overlap filler slots.
         end = body+start
-        for length in blob[lens+i:lens+min(i+16, slots)]:
+        for index, length in enumerate(blob[lens+i:lens+min(i+16, slots)], i):
             # A one-byte filler advances the next offset, but is not a tile.
             if length > 1:
                 require(end+length <= used, "Tile extends beyond file")
-                span = bytes(blob[end:end+length])
-                if span in seen:
-                    saved += length
-                seen.add(span)
+                spans[keys[index]] = (end, end+length)
             end += length
+    return spans
+
+
+def duplicate_bytes(blob):
+    """Count identical encoded spans within one file, without decoding tiles."""
+    seen = set()
+    saved = 0
+    for start, end in encoded_ranges(blob).values():
+        span = bytes(blob[start:end])
+        if span in seen:
+            saved += end-start
+        seen.add(span)
     return saved
 
 

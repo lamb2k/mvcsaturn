@@ -18,12 +18,13 @@ def records(data):
     return rows
 
 
-def tiles(read, start, opening, stop):
+def tiles(read, start, opening, stop, *, miss_fields=None):
     """Measure [start, stop) by fetch field. A put can arrive in a later field."""
     scope, pictures = (records(read(f)) for f in ("scope.bin", "picture.bin"))
     require(1 <= start < opening < stop < len(scope) == len(pictures), "Invalid interval")
     prefix = []
     missed, uploaded = Counter(), Counter()
+    after_opening = 0
     fetches, writes = Counter(), Counter()
     pending = lookup = None
     for f, op, key, arg in events(read("slots.bin")):
@@ -32,6 +33,9 @@ def tiles(read, start, opening, stop):
         if op in ("look", "inline", "init", "end"):
             if pending is not None and start <= pending < stop:
                 missed[lookup] += 1
+                after_opening += pending >= opening
+                if miss_fields is not None:
+                    miss_fields.append((pending, lookup))
             pending = None
             lookup = key if op == "look" else None
         elif op == "fetch":
@@ -51,6 +55,7 @@ def tiles(read, start, opening, stop):
     require(prefix and all(pictures[i][5] <= pictures[i+1][5] for i in range(start, stop)),
             "Missing opening events or counter reset")
     summary = dict(fetches_without_upload=sum(missed.values()), uploads=sum(uploaded.values()),
+                   misses_after_opening=after_opening,
                    missing_delta=pictures[stop][5] - pictures[start][5])
     return summary, prefix, missed, uploaded
 

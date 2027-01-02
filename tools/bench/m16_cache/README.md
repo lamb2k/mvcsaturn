@@ -1304,6 +1304,45 @@ The two opening-run recordings at 39600 matched all 447 outer entries, 433 looku
 
 **Keep the admission change experimental.** It removed both local rereads but did not reduce total long-hold time. The comparison against passive still fails sound order and adds missed tile fetches. No release change or physical Saturn test.
 
+##### Carrying two effects with the stage
+
+The quieter input lost the first start of effect 611 at update 1172 with the opening-run placement. At field 8562 the cache already showed a reservation for 178. The first check of 611 was at 8562 and its queue entry appeared in the next snapshot. The read of 178 completed at 8573 and the three sectors for 611 arrived at 8596. The earlier targeted experiment had both pending before choosing 178. Reordering pending requests alone cannot reliably fix both cases.
+
+Use the same four inputs and `--variant opening_run --inline` with `--stage-effects effects.bin` in the match prediction command. Put the original reader module.bin beside the counted library. Build the private stub in a scratch directory with the existing big-endian SH-2 compiler.
+
+```
+sh-elf-gcc -mb -m2 -Os -ffreestanding -fno-builtin -fomit-frame-pointer -DTRIAL4_OPENING -c PATH/stage_effects.c -o effects.o
+sh-elf-ld -Ttext=0x027f4000 -e _stage_effects -o effects.elf effects.o
+sh-elf-objcopy -O binary -j .text effects.elf effects.bin
+```
+
+The checker requires seven unused sectors in the arena and unchanged scratch. Put the 348-byte routine at offset zero. Reserve the first 1024 bytes for code and alignment, then use 10352 bytes for effects 422 and 611 including padding. The original SND06 offsets are 9226 and 22594. There are 2960 bytes left in that transfer. Check all three read hashes and stage sum `81b12843` before calling the routine from the verified close at 0x0600fc42. The private harness dispatches to 0x227f4000 and checks every byte in sound RAM on return, including the padded final byte. Record start, return, step, cursor and addresses in effects232.tsv. The SH-2 performs the close, checks and copies. Harness dispatch and comparison time are uncharged. The ordinary demand path remains available if installation is declined.
+
+Both slow-drive Ymir recordings delivered the same 16, 35 and seven sectors. The stage returned at field 7197 and the effects were installed at 7198. Both 422 and 611 started on their first check with no delay. On 39600, however, the first two requests for 623 went unanswered at updates 3205 and 3218.
+
+For the second test, rebuild with `-DSTAGE_PIN_623` and add `--pin-623` to the comparison. Use the first 2095 bytes of SND12 followed by a zero. The 412-byte stub reduces the 217600-byte ring to 215504 and puts 623 immediately above it at 423888. This leaves 864 bytes in the transfer after code alignment and the three samples. Stage sum `eacc6a99`. Verify the extra address in pinned232.tsv, each ring snapshot, every request and key-on of 623, and the loader checksums. Both versions of test_stage_effects.c passed with synthetic data. Recompiling both SH-2 routines reproduced the measured bytes.
+
+| Input | Placement | Game-data reads | Fight fields | After 1500 | Long holds | Held fields | Longest | Hitches | First music | Effect starts | Late ticks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 39600 | Opening run | 2 | 6395 | 4389 | 21 | 956 | 98 | 773 | 1330 | 313/314 | 1687 |
+| 39600 | Two effects | 2 | 6373 | 4365 | 22 | 983 | 112 | 797 | 1321 | 312/314 | 1630 |
+| 39600 | Three effects | 2 | 6336 | 4329 | 19 | 899 | 112 | 799 | 1321 | 314/314 | 1567 |
+| 65000 | Opening run | 0 | 4881 | 3162 | 4 | 166 | 50 | 721 | 1032 | 320/322 | 715 |
+| 65000 | Two effects | 0 | 4914 | 3186 | 6 | 240 | 50 | 720 | 1017 | 322/322 | 681 |
+| 65000 | Three effects | 0 | 4910 | 3187 | 5 | 210 | 50 | 716 | 1016 | 322/322 | 691 |
+
+Each new recording matched the passive opening RAM, 41 fighter samples, program request order and 4001 gameplay updates. The fixed 16/35/7 delivery retired 34 tags and verified all 3817 registrations on 295 pages. Update 5 arrived at field 7263, one later than the opening run. The three-effect test on 39600 recorded 49 program, 71 effect, 74 music, nine graphics and two game-data commands. All four starts of 623 had zero delay. On 65000 it was unused. There were still 123 drive commands on that input. No stream underruns were recorded. The first starts of 481 and 466 still waited 89 and 67 ticks.
+
+**Keep both tests private.** Despite the restored starts, the three-effect comparison against passive at 39600 rejects the swapped first checks of 311 and 350 at positions 282–283. They started together on passive and one field apart here, both on time. On 65000 the longer total time in holds versus the opening run and increased hitches versus passive still matter. No listening test, rematch, parked report, visible parity or physical Saturn result is established.
+
+##### Which missed tiles had reached the drive buffer?
+
+Run `python match_carry.py MX09.BIN CONTROL TRIAL --delivery-only --also MX17.BIN MX32.BIN MX33.BIN`. Match both MX09 loads, verify every chunk against the file, then join the final byte of each nonblank tile to the second load's completion field. Compare this field with the fetch, including when a later lookup reveals the miss. The reported bytes are counted once per key within each file. Alternative sources can use different dictionaries.
+
+With either sound change, both inputs still had 313 fetches without uploads, all before update 160 and identical by key to the opening run. For 108 of them, the drive had returned the chunk containing the last byte of the tile on an earlier field. Those 85 keys occupy 3152 encoded bytes in MX09. The remaining 205 misses had no nonblank entry in MX09. A returned chunk does not prove a usable tile. In src/runtime/sat_gfx.c, chr_step sets up the MVT6 page map and marks the character ready only after the whole load completes.
+
+Compared with passive there were 21 more and three fewer misses by key. The 21 extra events cover 13 keys. MX09 has eight of them (342 bytes), MX17 has two (98 bytes) and MX33 has three (73 bytes). The last five also occur in MX32. Against filter-only, all 72 extra misses have entries in both MX17 and MX32 and none in MX09. Speeding up MX09 alone therefore leaves a separate opening graphics problem. Compare actual pack lifetimes and tile sources before changing publication timing.
+
 ##### Gameplay with the nine-input preload
 
 Use the smaller bank command with both `--working STOCK3948 STOCK23000 STOCK30200` and `--combine STOCK39600 STOCK45000 STOCK55000`. Keep `--six --batches`, the original three training inputs and the standard version 5 reader without borrowing. This rebuilds both key sets. The checker requires all three changed transfers (16, 35 and 7 sectors), the unchanged selection load and exact stage contents. The stage sum is `25941c9d`. The runs use the private slow-drive Ymir model with standard cartridge timings. They do not qualify hardware performance.

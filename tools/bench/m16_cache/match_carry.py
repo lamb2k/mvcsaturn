@@ -4,10 +4,11 @@ from collections import Counter
 import json
 from pathlib import Path
 import struct
+import sys
 
 from compare import require, step_records
 from evictions import ownership
-from fighter_pool import sizes
+from fighter_pool import encoded_ranges, sizes
 from preload_replay import POOL, residency
 from preload_tiles import tiles
 
@@ -28,6 +29,56 @@ def deliveries(raw):
     require(len(loads) == 34 and [x[1:] for x in loads[:17]] == [x[1:] for x in loads[17:]],
             "Need two complete matching copies of MX09")
     return loads[16][0], loads[17][0], loads[-1][0]
+
+
+def classify(misses, spans, chunks):
+    """A returned chunk may still need copying before the tile can be used."""
+    counts = Counter()
+    present = set()
+    for field, key in misses:
+        if key not in spans:
+            counts["outside_pack"] += 1
+            continue
+        present.add(key)
+        end = spans[key][1]
+        done = next((f for f, limit in chunks if end <= limit), None)
+        require(done is not None, "Missing last byte")
+        counts["earlier" if done < field else "same" if done == field else "later"] += 1
+    return dict(delivery=counts, distinct=len(present),
+                bytes_by_key=sum(spans[k][1]-spans[k][0] for k in present))
+
+
+def timing(read, packed, *, missed=None):
+    from partner_preload import loader_sum
+    raw = read("ldchk.tsv")
+    _, second, complete = deliveries(raw)
+    fields, _ = step_records(read("step.tsv"), 4000)
+    require(len(packed) == 166*2048 and second < fields[5] < complete < fields[160],
+            "Wrong file or opening")
+    chunks = []
+    for row in [r for r in map(bytes.split, raw.splitlines()) if r[3] == b"MX09.BIN"][-17:]:
+        start = int(row[4])*2048
+        end = start+int(row[6])
+        # The recorder omits leading zeroes in its hexadecimal output.
+        require(int(loader_sum(packed[start:end]), 16) == int(row[8], 16), "Different MX09 content")
+        chunks.append((int(row[0]), end))
+    misses = []
+    summary, _, counts, _ = tiles(read, fields[5], fields[160], fields[4000], miss_fields=misses)
+    if missed is not None:
+        missed.update(counts)
+    return dict(**summary, **classify(misses, encoded_ranges(packed), chunks))
+
+
+def coverage(counts, packs):
+    """Count alternative sources separately. Each key can belong to several packs."""
+    sources = {}
+    unlisted = set(counts)
+    for name, ranges in packs.items():
+        keys = counts.keys() & ranges.keys()
+        unlisted.difference_update(keys)
+        sources[name] = dict(keys=len(keys), events=sum(counts[k] for k in keys),
+                             encoded_bytes=sum(ranges[k][1]-ranges[k][0] for k in keys))
+    return dict(keys=len(counts), events=sum(counts.values()), sources=sources, unlisted=len(unlisted))
 
 
 def carry_window(samples, first, second, complete):
@@ -94,8 +145,22 @@ if __name__ == "__main__":
     parser.add_argument("pack", type=Path)
     parser.add_argument("control", type=Path)
     parser.add_argument("trial", type=Path)
+    parser.add_argument("--delivery-only", action="store_true", help="compare read completions with missed fetches")
+    parser.add_argument("--also", type=Path, nargs="+", help="other MVT6 packs to check for the same keys")
     args = parser.parse_args()
+    if args.also and not args.delivery_only:
+        parser.error("--also requires --delivery-only")
     packed = args.pack.read_bytes()
+    if args.delivery_only:
+        files = [args.pack, *(args.also or [])]
+        packs = {p.name: encoded_ranges(p.read_bytes()) for p in files}
+        require(len(packs) == len(files), "Duplicate pack name")
+        before, after = Counter(), Counter()
+        control, trial = [timing(lambda name: (p/name).read_bytes(), packed, missed=counts)
+                          for p, counts in [(args.control, before), (args.trial, after)]]
+        print(json.dumps(dict(control=control, trial=trial, extra=coverage(after-before, packs),
+                              fewer=coverage(before-after, packs)), indent=2))
+        sys.exit(0)
     (control, a), (trial, b) = [inspect(lambda name: (p/name).read_bytes(), packed)
                                 for p in (args.control, args.trial)]
     print(json.dumps(dict(control=control, trial=trial, extra_in_pack=sum((b-a).values()),

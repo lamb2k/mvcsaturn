@@ -1,9 +1,25 @@
 import unittest
 
-from match_carry import carry_window, deliveries
+from match_carry import carry_window, classify, coverage, deliveries
 
 
 class CarryTest(unittest.TestCase):
+    def test_overlapping_sources_are_alternatives(self):
+        result = coverage({1: 4, 2: 3}, {"a": {1: (9, 12)}, "b": {1: (10, 15)}})
+        self.assertEqual((result["events"], result["keys"], result["unlisted"]), (7, 2, 1))
+        self.assertEqual(result["sources"]["a"], dict(keys=1, events=4, encoded_bytes=3))
+        self.assertEqual(result["sources"]["b"], dict(keys=1, events=4, encoded_bytes=5))
+
+    def test_timing_uses_last_byte_and_separates_same_field(self):
+        spans = {1: (20, 24), 2: (23, 25)}
+        misses = [(6, 1), (6, 2), (8, 2), (10, 3)]
+        chunks = [(4, 24), (8, 48)]
+        result = classify(misses, spans, chunks)
+        self.assertEqual(result["delivery"], dict(earlier=1, same=1, later=1, outside_pack=1))
+        self.assertEqual((result["distinct"], result["bytes_by_key"]), (2, 6))
+        with self.assertRaises(ValueError):
+            classify(misses, spans, chunks[:1])
+
     def test_repeated_payload_and_whole_file(self):
         records = [f"{i} S read MX09.BIN {j} {n} {n*2048} same {j:x}".encode()
                    for i in (5, 10) for j in range(0, 166, 10) for n in [min(10, 166-j)]]

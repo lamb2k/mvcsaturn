@@ -307,7 +307,8 @@ def diagnostic(model, original, candidate, origin, logs, files, program_table):
     return result
 
 
-def paired(model, romg, data, library, pack, original, candidate, origin, logs, files, program_table):
+def paired(model, romg, data, library, pack, original, candidate, origin, logs, files, program_table,
+           *, stage_effects=False, pin_623=False):
     from match_stalls import drive_report, scope
     from partner_preload import compare_partner, verify
     from sparse_front_replay import replay
@@ -318,6 +319,10 @@ def paired(model, romg, data, library, pack, original, candidate, origin, logs, 
     after, right = scope(candidate, origin)
     tables, selected, _, _ = model
     layout = prediction_layout(tables, selected, model[3])
+    require(not pin_623 or stage_effects, "Pin requires stage effects")
+    if stage_effects:
+        require(layout == "opening_run", "Stage effects require the opening run")
+        layout = "stage_pin" if pin_623 else "stage_effects"
     recorded = verify(romg, data, None, after, 4000, combined_stage=tables[-1], prediction=layout)
     stage = report(after, logs[1], layout=layout)
     dispatch = replay(after, 4000, data, selected, packed_groups(data, selected, pack), library,
@@ -343,6 +348,8 @@ if __name__ == "__main__":
     parser.add_argument("controls", type=Path, nargs=3)
     parser.add_argument("--fourth", type=Path, help="retrospective stage 3, partner 40 input 65000")
     parser.add_argument("--variant", choices=sorted(VARIANTS), help="direct placement with --fourth")
+    parser.add_argument("--stage-effects", type=Path, metavar="STUB", help="verify bundled effects with opening_run")
+    parser.add_argument("--pin-623", action="store_true", help="also keep 623 above the reduced sound ring")
     parser.add_argument("--score", type=Path)
     parser.add_argument("--origin", type=int, choices=(39600, 65000))
     parser.add_argument("--extra-step", action="store_true")
@@ -352,6 +359,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.variant and not args.fourth:
         parser.error("--variant requires --fourth")
+    if args.stage_effects and args.variant != "opening_run":
+        parser.error("--stage-effects requires --variant opening_run")
+    if args.pin_623 and not args.stage_effects:
+        parser.error("--pin-623 requires --stage-effects")
     if bool(args.score) != bool(args.origin) or (args.extra_step and not args.score):
         parser.error("Supply --score and --origin together for a holdout")
     if bool(args.trial) != bool(args.logs) or (args.trial and not args.score):
@@ -370,12 +381,19 @@ if __name__ == "__main__":
             return image.read(2048*(b-a))
 
         romg, data = get("ROMG.BIN"), get("ROMD.BIN")
+        if args.stage_effects:
+            sound = get("SND06.BIN")
+            pin = get("SND12.BIN") if args.pin_623 else None
         if args.trial:
             from slot_pressure import directory as programs
             table = programs(get("OVL.BIN"))
     model, summary = prepare(romg, data, list(map(expanded, args.controls)), pack, args.library.resolve(),
                              fourth=expanded(args.fourth) if args.fourth else None, variant=args.variant)
     print(json.dumps(summary), flush=True)
+    if args.stage_effects:
+        from stage_effects import rebuild
+        print(json.dumps(rebuild(romg, data, model, pack, args.library.resolve().with_name("module.bin").read_bytes(),
+                                 args.stage_effects.read_bytes(), sound, pin)), flush=True)
     if args.score:
         read = expanded(args.score)
         if args.extra_step:
@@ -388,4 +406,5 @@ if __name__ == "__main__":
             print(json.dumps(diagnostic(model, expanded(args.score), expanded(args.trial),
                                         args.origin, streams, files, table)), flush=True)
             print(json.dumps(paired(model, romg, data, args.library.resolve(), pack, expanded(args.score),
-                                    expanded(args.trial), args.origin, streams, files, table)))
+                                    expanded(args.trial), args.origin, streams, files, table,
+                                    stage_effects=bool(args.stage_effects), pin_623=args.pin_623)))
