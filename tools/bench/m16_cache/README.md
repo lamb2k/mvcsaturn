@@ -329,6 +329,18 @@ All 15 starts of effect 623 used the predicted address 162648. The first starts 
 
 **Keep out of the build.** The opening and length differences, higher hitch count, increased total late-effect delay and different tile events still need attention. These measurements are from a slow Ymir model. They do not verify actual audio playback, pixel equality, the full report or physical Saturn speed.
 
+#### Shorter gaps after update 1500
+
+For each recording take consecutive picture changes from `compare.picture_changes` in the measurement window. Keep pairs whose first change falls strictly after the field of update 1500 and whose second change is six to nine fields later. Count a drive command from `drive_overlap.commands` when it ends after the first change and starts before the second change. Include cuts and commands carried into the interval.
+
+| Slow 3948 | Gaps | No command overlapping | Only music overlapping |
+| --- | ---: | ---: | ---: |
+| Trial 4 | 47 | 23 | 21 |
+| Wider reader | 83 | 46 | 29 |
+| Wider with sound changes, diagnostic | 92 | 51 | 31 |
+
+The matched wider reader produced 36 more gaps in this range, of which the count without an overlapping command grew by 23. A shorter gap could also be a longer freeze that improved. These are distributions, not a one-to-one pairing of frames or hitch counter events. Compare CPU work and drawing on matched game updates in the no-command group before attributing the extra gaps to the drive.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
