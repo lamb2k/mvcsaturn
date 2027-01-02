@@ -108,3 +108,11 @@ The `raw_tails` section tracks raw third sectors written from the bounce buffer.
 * `clear_samples` also requires a recorded installation and at least one ownership sample between installation and the miss. Any observed program copy, pool owner or arena claim on that space rejects the candidate. `candidates` gives the writer and the later miss in game steps and refreshes.
 
 The observations are intermittent. A surviving candidate still needs byte verification and a matched run to establish whether changing the allocator saves a read or shortens a hold.
+
+### When does the full directory test apply?
+
+Check `directory` under `all_writes` and `two_kib` before applying the [memory report](../../../docs/notes/mvcsaturn-m16-memory-cache.md) to a fight. The synthetic test fills all 160 directory slots. In a trace, `peak_before` is the largest occupied count immediately before a successful write. `full_new` counts writes of an absent key with 160 occupied slots.
+
+* `full_no_overlap` means the write used a range with no existing tag over it. One entry had to go to make room in the directory.
+* `full_overlap` means the write itself displaced at least one tag. That frees a directory slot. `full_overlap_with_extra` counts writes that also removed a tag outside the range.
+* `full_overlap_later_misses` counts distinct later misses involving those outside tags before reinsertion. Other writes or owners can still prevent reuse.

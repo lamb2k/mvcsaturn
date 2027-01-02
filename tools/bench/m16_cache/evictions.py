@@ -133,6 +133,7 @@ def audit(raw, start, end, samples=()):
         require(after[key][1] - after[key][0] == units, "Size mismatch")
         removed, spare, extra = outside(before, after, key)
         row = dict(role=role, units=units, field=field, step=step - 1, sector=key,
+                   tags=len(before), new_tag=key not in before,
                    removed=len(removed), outside=len(spare),
                    extra=extra, asked_again=0, requests=set(), intact=set(), screened=set(),
                    owned_checks=(new[6] - old[6]) & 0xffffffff)
@@ -149,12 +150,23 @@ def audit(raw, start, end, samples=()):
     return rows
 
 
+def directory_pressure(rows):
+    """Separate tag exhaustion from the cost of making contiguous space."""
+    full = [r for r in rows if r["tags"] == 160 and r["new_tag"]]
+    overlap = [r for r in full if r["removed"] > r["outside"]]
+    return dict(peak_before=max((r["tags"] for r in rows), default=0),
+                full_new=len(full), full_no_overlap=len(full) - len(overlap),
+                full_overlap=len(overlap),
+                full_overlap_with_extra=sum(r["outside"] > 0 for r in overlap),
+                full_overlap_later_misses=len(set().union(*(r["requests"] for r in overlap))))
+
+
 def stats(rows):
     pressured = [r for r in rows if r["removed"]]
     peak = max(pressured, key=lambda r: r["removed"], default=None)
     keys = ("step", "field", "sector", "role", "removed", "outside", "owned_checks")
     return dict(
-        writes=len(rows), with_removals=len(pressured),
+        writes=len(rows), with_removals=len(pressured), directory=directory_pressure(rows),
         median_if_removing=median(r["removed"] for r in pressured) if pressured else None,
         worst=max((r["removed"] for r in rows), default=0),
         **{k: sum(r[k] for r in rows)

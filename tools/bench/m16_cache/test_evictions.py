@@ -24,6 +24,24 @@ def event(i, key, before, after=None, caller=RAW_PUT, length=2048):
 
 
 class Evictions(unittest.TestCase):
+    def test_tag_pressure_requires_new_key_and_full_directory(self):
+        full = {k: k * 8 for k in range(160)}
+        # A new key reuses one span and also drops an unrelated tag.
+        fewer = {k: start for k, start in full.items() if k not in (0, 159)}
+        fewer[200] = 0
+        data = event(1, 200, full, fewer) + event(2, 159, fewer)
+        # Free space elsewhere still needs a directory slot.
+        separate = dict(full)
+        del separate[159]
+        separate[200] = 1280
+        other = event(1, 200, full, separate) + event(2, 310, separate)
+        refresh = event(1, 0, full, full) + event(2, 310, full)
+        rows = audit(data, 1, 3)["raw"] + audit(other, 1, 3)["raw"] + audit(refresh, 1, 3)["raw"]
+        self.assertEqual(stats(rows)["directory"], dict(
+            peak_before=160, full_new=2, full_no_overlap=1, full_overlap=1,
+            full_overlap_with_extra=1, full_overlap_later_misses=1))
+        self.assertEqual(stats([])["directory"]["peak_before"], 0)
+
     def test_tail_reuse_and_peak(self):
         def row(i, key, before, after=None):
             data = event(i, key, before, after)
