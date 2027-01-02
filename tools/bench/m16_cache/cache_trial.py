@@ -9,6 +9,8 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 # Build address, entry symbol and SHA-256 of the assembled .text including padding.
 TRIALS = {
+    "scanfirst": (0x06026B84, "entry", "32ab4566829774ed8ae1d6ad82b1914b15360013e745ab48dfc65a96efe5fb7f"),
+    "savefirst": (0x06026B84, "entry", "394d63074ff18b3020cd6baef6f9d162312bf89eaba6dc7ec0e5df35566ffa1e"),
     "probe": (0x06026B84, "entry", "cd46035cd0d3186c649a7a1445b8866f0c80357a77597e6a5bf330db39f3bcc7"),
     "admit": (0x06026B84, "entry", "b41a933d6e810135a9d35a86253be3d22122320286b20ba3b34408ca07110972"),
     "scan": (0x06026B84, "entry", "71eb1069487e3445b78fd902d5a27dff8efbb87e18ed2f7fdb9befe14c3a83e1"),
@@ -39,7 +41,10 @@ def assemble(name, compiler):
         def run(tool, *args):
             subprocess.run([tools / (tool + ".exe"), *args], cwd=tmp, env=env, check=True)
         source, flags, link = name, [], []
-        if name in ("probe", "admit"):
+        if name in ("scanfirst", "savefirst"):
+            source = "first_slot"
+            flags = ["--defsym", "ENABLE=" + str(int(name == "savefirst"))]
+        elif name in ("probe", "admit"):
             source = "admit"
             flags = ["--defsym", "ENABLE=" + str(int(name == "admit"))]
         elif name in ("scan", "tail"):
@@ -67,7 +72,7 @@ def assemble(name, compiler):
     return code
 
 
-def experiment(sections, symbols, name, compiler):
+def experiment(sections, symbols, name, compiler, *, slot_cart=None):
     """Return a separate link_m12 section map. Reject different builds and stacked edits."""
     for symbol, expected in SYMBOLS.items():
         if symbols.get(symbol) != expected:
@@ -89,7 +94,14 @@ def experiment(sections, symbols, name, compiler):
         raise ValueError("Expected the unmodified M16 support section")
     code = assemble(name, compiler)
     result = sections.copy()
-    if name in ("probe", "admit"):
+    first_slot = name in ("scanfirst", "savefirst")
+    if first_slot:
+        from slot_trial import RESULT
+        if slot_cart is None or sha256(slot_cart).hexdigest() != RESULT:
+            raise ValueError("First-read slot experiments require the verified slot_copy cartridge")
+    elif slot_cart is not None:
+        raise ValueError("Unexpected slot_copy cartridge")
+    if first_slot or name in ("probe", "admit"):
         low, image = sections[".lw"]
         if low != 0x00259000 or sha256(image).hexdigest() != (
             "2ae5285d6891bab97213ced305804e06072bcd7c69b9bc6fb83ea45a3d2b5d9b"
@@ -101,7 +113,7 @@ def experiment(sections, symbols, name, compiler):
             raise ValueError("Unexpected program loader layout")
         address = TRIALS[name][0]
         pos = address - origin
-        if runtime[pos:pos + 148] != bytes(148) or len(code) != 124:
+        if runtime[pos:pos + 148] != bytes(148) or len(code) != (144 if first_slot else 124):
             raise ValueError("No room for first-read helper")
         # After ovl_done. Keep the original slot check and keep_store call.
         start = 0x0028E56E - low

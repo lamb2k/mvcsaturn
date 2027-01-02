@@ -20,7 +20,7 @@ static u32 mode, keep_seen[16], keep_ctr[8], sh_base[4], ovl_sbase[4];
 static u16 sat_ovl_res[4], mvc_ovl_gneed16[240];
 static const u32 sh_size[4] = {53248, 43792, 42992, 40544};
 static u32 slots[4][15000], expected[4][15000], sample[9302];
-static unsigned published, reject;
+static unsigned published, reject, expected_length;
 
 static u32 keep_copy(volatile u32 *out, const volatile u32 *in, u32 n) {
     u32 sum = 0;
@@ -33,7 +33,7 @@ static u32 keep_copy(volatile u32 *out, const volatile u32 *in, u32 n) {
     return sum;
 }
 static u32 ovl_fix(u32 destination, u32 length, u32 delta) {
-    assert(destination == sh_base[2] && length == sizeof sample && !delta);
+    assert(destination == sh_base[2] && length == expected_length && !delta);
     if (reject) return 0;
     published++;
     return 1;
@@ -58,6 +58,7 @@ static void reset(void) {
     memcpy(slots[2], sample, sizeof sample);
     memcpy(expected, slots, sizeof slots);
     mode = 8;
+    expected_length = sizeof sample;
     published = reject = 0;
 }
 static void save(void) {
@@ -66,7 +67,32 @@ static void save(void) {
 static u32 get(void) {
     return shadow(161, sh_base[2], sh_size[2], 0);
 }
+static void replace_first_copy(void) {
+    reset();
+    expected_length = 20340;
+    assert(!shadow(233, sh_base[2], expected_length, 1));
+    assert(SH_ID == 234 && SH_BYTES == expected_length);
+    memcpy(expected[0] + 42992 / 4, sample, 10256);
+    memcpy(expected[1] + 21744 / 4, sample + 10256 / 4, expected_length - 10256);
+    assert(!memcmp(slots, expected, sizeof slots));
+    /* A refused replacement must preserve the old copy and its metadata. */
+    sat_ovl_res[3] = 65535;
+    save();
+    assert(SH_ID == 234 && !memcmp(slots, expected, sizeof slots));
+    sat_ovl_res[3] = 19;
+    memset(slots[2], 0, expected_length);
+    assert(shadow(233, sh_base[2], sh_size[2], 0));
+    assert(!memcmp(slots, expected, sizeof slots));
+    expected_length = sizeof sample;
+    slots[2][0] ^= 1;
+    save();
+    assert(SH_ID == 162 && !shadow(233, sh_base[2], sh_size[2], 0));
+    memset(slots[2], 0, sizeof sample);
+    assert(get() && published == 2 && slots[2][0] == (sample[0] ^ 1));
+    assert(!memcmp(slots[2] + 1, sample + 1, sizeof sample - 4));
+}
 int main(void) {
+    replace_first_copy();
     reset();
     save();
     assert(SH_ID == 162 && SH_BYTES == sizeof sample);

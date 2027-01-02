@@ -53,6 +53,15 @@ Pass the original cartridge bytes, assembled text, auxiliary link section map an
 
 Compare the original against the fallback, then repeat with `lead829.patch` on both sides. Verify the same prefix up to the first failed save, including the loader, effects and fighter state. Check the resident slot identities, saved lengths, combined sum and restored bytes. Count actual `OVL.BIN` transfers in the loader trace. The primary lookup still reports a miss when the fallback supplies the bytes. Check the whole fight, sound timing, artwork and the performance report before drawing conclusions from the shorter interval.
 
+### First read into an empty spare slot
+
+Use the cartridge returned by `slot_trial.experiment` as the `slot_cart` keyword argument to `cache_trial.experiment`. Both variants require the original link sections and that exact cartridge. Keep the fallback-only build as a separate baseline.
+
+* **scanfirst** runs the checks after the loader has verified and relocated the group. It leaves the spare space alone.
+* **savefirst** tries the existing slot helper for first encounters in fight mode when the cache is enabled, the destination starts in low RAM, the size is at most 20 KiB and there is no saved group. The helper checks fixed slot addresses and donor space. Only a successful save of the requested group enables the lookup. A later ordinary save that runs out of pool space can replace this copy.
+
+Run `python -B tools/bench/m16_cache/test_admit.py COMPILER` to check both assembled decisions. The synthetic helper returns no saved group, the requested group or a different group. Use `test_slot_copy.c` for the separate storage checks. Compare the two new variants with identical data layouts. Check their startup timing against the fallback-only build, and compare the full request sequence before attributing a change to the save. A later request at a different destination cannot use this copy.
+
 ## Single block experiment
 
 Use `python -B tools/bench/m16_cache/clusters.py DIR1 DIR2 DIR3 --minimum 2` to find pairs of packed reads that missed during the same game update in multiple recordings. Supply different input recordings for one matchup. Each directory needs the original M16 recorder's `step.tsv` and `ranks.bin`. Use `--last 4100` if all recordings have that extension.

@@ -12,9 +12,14 @@ ROOM = 0x0600F434
 SLOT = 0x0028C2AC
 STOP = 0x0028E5CE
 RESUME = 0x0028E578
+HELPER = 0x0245DDC0
+LOOKUP = 0x0028E60C
+ACTIVE = 0x0600F16C
+ENABLED = 0x0028E664
+SAVED = 0x002D4D78
 
 
-def execute(code, again, mode, dest, size, busy, free):
+def execute(code, again, mode, dest, size, busy, free, *, enabled=1, saved=0, result_id=0):
     def read(at, fmt):
         if not ENTRY <= at < ENTRY + len(code):
             raise ValueError(f"Unexpected instruction or literal address {at:#x}")
@@ -25,11 +30,20 @@ def execute(code, again, mode, dest, size, busy, free):
     keep = r[8:].copy()
     pc, delay, ret, flag = ENTRY, None, None, False
     calls = []
+    memory = {ENABLED: enabled, SAVED: saved}
     for _ in range(300):
         if pc in (STOP, RESUME):
             if r[8:] != keep or delay is not None or (pc == RESUME and r[0] != 7):
                 raise ValueError("Corrupted continuation")
             return pc, calls
+        if pc == HELPER:
+            calls.append((pc, *r[4:8]))
+            if memory[SAVED]:
+                raise ValueError("Overwrote a saved group")
+            memory[SAVED] = result_id
+            r[:8] = [0] + [0xABCDABCD] * 7
+            pc = ret
+            continue
         if pc in (ROOM, SLOT):
             calls.append((pc, r[4]))
             result = (0 if free else -1) if pc == ROOM else 7
@@ -48,6 +62,14 @@ def execute(code, again, mode, dest, size, busy, free):
             if r[1] != 0x260C3285:
                 raise ValueError("Wrong fight mode address")
             r[0] = mode
+        elif op == 0x6012:
+            r[0] = memory[r[1]]
+        elif op == 0x2102:
+            calls.append(("write", r[1], r[0]))
+        elif op == 0x3090:
+            flag = r[0] == r[9]
+        elif op in (0x6493, 0x6583, 0x66A3):
+            r[n] = r[(op >> 4) & 15]
         elif op == 0x6011:
             index, extra = divmod(r[1] - TABLE, 20)
             if extra or not 0 <= index < 32:
@@ -95,6 +117,28 @@ def execute(code, again, mode, dest, size, busy, free):
 
 
 def check(compiler):
+    for name in ("scanfirst", "savefirst"):
+        code = assemble(name, compiler)
+        count = 0
+        for case in product((0, 1, 0x80000000), (0, 8, 9),
+                            (0x1FFFFC, 0x200000, 0x243CF0, 0x300000, 0x02400000),
+                            (16, 20340, 20480, 20481, 43792), (0, 1), (0, 38, 239), (0, 38, 39)):
+            again, mode, dest, size, enabled, saved, result_id = case
+            calls = []
+            if again:
+                calls.append((SLOT, dest))
+            elif (name == "savefirst" and enabled and not saved and mode == 8
+                  and 0x200000 <= dest < 0x300000 and size <= 20480):
+                calls.append((HELPER, 37, dest, size, 1))
+                if result_id == 38:
+                    calls.append(("write", LOOKUP, ACTIVE))
+            actual = execute(code, again, mode, dest, size, -1, False,
+                             enabled=enabled, saved=saved, result_id=result_id)
+            if actual != (RESUME if again else STOP, calls):
+                raise ValueError((name, case, actual))
+            count += 1
+        print(name, "passed", count, "cases")
+
     for name in ("probe", "admit"):
         code = assemble(name, compiler)
         count = 0
