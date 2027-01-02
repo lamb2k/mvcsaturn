@@ -86,6 +86,14 @@ Keep this out of the release. The ten blocks helped early in this matchup. The l
 
 Four private Ymir trials used standard timing. In A the measured reads of group 233 fell from five to one on the slow model and nine to one on the fast model. B slow stayed at two. Stage 3 slow at origin 35000 went from two to one, with late effects increasing from 53 to 57. These are diagnostic counts only. All four trials differed in initial RAM. Stage 3 also differed in fighter state through update 1442. Both A runs and B failed the data request comparison. Reject the layout for release.
 
+## Which program actually left memory?
+
+Run `python slot_pressure.py DIR OVL.BIN 2663 2674` on expanded stage 3 traces at controller origin 35000. Supply the unmodified program file for its sector directory. The interval starts at the first update's field and excludes the final update's field. Use short intervals without speculative low RAM selections or incomplete reads. The tool requires a one-to-one sequence of slot decisions and saved-program lookups. It checks the four low RAM addresses, the selected victim's active count, the resulting resident list at the next selection, and disc completions for the requested groups. A saved-program hit still replaces a resident. Cartridge choices are outside this count.
+
+In public M16, slots 1 and 2 held groups 4 and 14 throughout. Slots 0 and 3 initially held groups 233 and 5. The next 28 low RAM loads cycled through 18, 5 and 233, starting with 18 replacing 5. Group 5 was displaced ten times, 18 and 233 nine times each. The saved-program cache served 22 loads. Six went to disc, three for 5, two for 18 and one for 233. Three other program transfers went to cartridge slots. The earlier whole-fight group 14 layout below reduced the low RAM sequence to a single read of 18 in place of 209.
+
+This is a particularly bad local conflict. Across six public stage 3 recordings (default, 8240, 17100, 23000, 30200, 35000) on the slow model, the drive overlap test above found 15396 refreshes in long picture gaps. Repeated program commands overlapped 789 of them. First game data commands overlapped 5175 and repeated game data commands 1396. Use 4100 for the recording at origin 17100 and 4000 for the others. These measurements include all program classes and do not assign causation.
+
 ## Fighter program placement
 
 `small_fighter.patch` tests a single program group in the standard 4 MiB layout. Apply in a disposable LF maker tree using `git -c core.autocrlf=false apply`. Fighter ID 36 maps to group 14. Its 11,700 bytes transfer in six sectors and the linker allows 12,048 bytes. The test gives it access to the eight 16 KiB cartridge slots instead of the four large low RAM slots. There is no additional memory or pinned slot. Cartridge execution can cost more and the smaller slots can evict other groups.
@@ -97,6 +105,24 @@ Run `python compare.py BASELINE TRIAL --placement --last 4000` on expanded trace
 Stage 3, fighters 18/38/36/40, helpers 16/56, cartridge setting 58. At controller origin 35000, updates 2663 through 2673 took 534 refreshes on public M16 and 295 in the experiment. Program transfers there fell from nine to four. Group 5 went from three reads to none. Across the measured fight, program reads fell from 49 to 39, data misses from 220 to 204, elapsed refreshes from 10615 to 9925 and elapsed after step 600 from 9429 to 8739. The longest closed hold moved from 228 at update 2666 to 226 at update 516. Late effects increased from 53 to 57. Both runs missed one request for clip 422. Two adjacent clip requests changed order. At origin 30200 the fighter program was never loaded, yet the longest hold rose from 142 to 160 and the first recorded music start moved from field 7835 to 7846. Keep this experiment out of releases.
 
 At origin 8240 we recorded 4100 updates and measured the same 5 to 4000 interval. The slow-drive runs matched all 4101 gameplay records and all 978 data requests in that interval. Elapsed refreshes fell from 8077 to 7602, longest hold from 137 to 115 and program reads from 31 to 27. This is diagnostic only. A cache write was unfinished at update 4100, and the final picture gap at that boundary was open. The fast-drive pair matched gameplay but data requests differed, including two half-sector reads replaced by full-sector reads. The strict comparison rejected it. Do not attribute a timing gain to that pair.
+
+### Testing a change on demand
+
+In Ymir, apply `demand_pick.inc` to the private instruction recorder for the unmodified M16 image. At master PC 0x060145d4, the slot selector has read the required size and memory kind. The return address 0x06016992 identifies the demand caller. For group 14 only, change the kind in r6 to 1 with `DEMAND57=on`. Leave the group number, size, original table, asynchronous picker and all other registers alone. Leave the setting off for a control. This measures the placement decision with zero guest cost for the extra condition. It is a different test from changing the group table for the entire game.
+
+Use the same stage 3 lineup and standard cartridge setting as above. Compare with `compare.py --placement` on the Ymir slow model. Use 4100 updates at origin 17100 and 4000 elsewhere. All timing windows run from step 5 to 4000. For picture changes per thousand refreshes, divide the length of `compare.picture_changes` by the elapsed refreshes and multiply by 1000.
+
+| Origin | First demand | Program reads | Data reads | Elapsed | From step 600 | Time in long holds | Longest hold | Picture changes per 1000 | Late effects | Missing starts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 35000 | 517 | 49 to 39 | 220 to 204 | 10615 to 9916 | 9429 to 8730 | 4468 to 3818 | 228 to 177 | 129.2 to 138.1 | 53 to 56 | 1 to 1 |
+| 8240 | 988 | 31 to 27 | 117 to 94 | 8077 to 7637 | 7167 to 6727 | 1975 to 1863 | 137 to 137 | 149.9 to 157.9 | 37 to 39 | 1 to 1 |
+| 17100 | 2256 | 46 to 43 | 110 to 108 | 8284 to 7903 | 7430 to 7049 | 2311 to 2251 | 133 to 124 | 149.7 to 153.4 | 48 to 48 | 3 to 1 |
+
+The selector changed once per input. Initial RAM, prior step records, prior drive commands, fighter hashes and data request order matched. Each trial loaded group 14 into a 16384-byte slot instead of a 42992-byte slot. At origin 35000 the 2663 to 2674 interval took 300 refreshes, with one low RAM replacement and four program reads in total. Its longest overlapping picture hold fell from 228 to 95. The worst remaining hold was at 2626. The final thousand updates still took 1891 refreshes against 1805 in the original. Counts of displayed picture changes over the whole window fell slightly on all three inputs despite the higher rates.
+
+Keep this experimental. Track order matched and the underrun counter did not increase. Clip 612 regained two starts at origin 17100. At origin 35000 clips 18 and 611 traded request order, and summed lateness rose from 803 to 910. The first request for clip 125 at update 543 waited 48 game ticks instead of seven. Its five-sector read at SND06 sector 13 started at field 8400 instead of 8332. In the trial, music sector 63, two game data reads and a different sound read all moved ahead of it. This identifies a scheduling difference. It does not prove that delaying music would be safe. No listening, pixel comparison or physical Saturn test was performed.
+
+With the switch off at origin 35000, all 4001 step records, all drive commands and all original recorder streams matched. At origin 8240 the trial made no saved-program stores. The optional store log was absent. Both the binary cache log and the text lookup log confirmed zero stores and 46 paired lookups.
 
 ## Full program slots
 
