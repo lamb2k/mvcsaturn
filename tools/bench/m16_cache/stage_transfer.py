@@ -47,7 +47,72 @@ def window(read):
     return start, stop, times
 
 
-def report(read, drive):
+def opening_transfer(read, records, close, fields, extended=False, unused=False):
+    """Check opening_read.c through the first key-on of each requested effect."""
+    require(not unused or extended, "Only the extended plan loads 611")
+    trace = "opening117.tsv" if extended else "opening113.tsv"
+    start, end, step, cursor, *addresses = map(int, read(trace).split())
+    target = [207872, 212188, 217176] if extended else [207872, 212188]
+    require(close == start < end < fields[1] and step == 1 and addresses == target
+            and cursor == (14668 if extended else 9304), "Invalid opening handoff")
+    rows = [r for line in read("ldchk.tsv").splitlines()
+            if start < int((r := line.split())[0]) <= end]
+    parts = [(b"2", b"5", b"10240")]
+    if extended:
+        parts.append((b"7", b"7", b"14336"))
+    require(len(rows) == len(parts), "Wrong number of opening reads")
+    loaded = start
+    for row, part in zip(rows, parts):
+        require(len(row) == 9 and row[1:8] == [b"S", b"read", b"SND06.BIN", *part, b"same"]
+                and loaded <= int(row[0]), "Wrong opening read")
+        loaded = int(row[0])
+    commands = [r for r in records if start <= int(r[0]) < loaded]
+    require(len(commands) == len(parts), "Wrong number of opening commands")
+    for command, (sector, count, _) in zip(commands, parts):
+        require(command[3] == ("seek" if sector == b"2" else "next") and
+                int(command[5]) == 13784 + int(sector) and int(command[6]) == int(count)
+                and command[15] == "done" and start < int(command[14]) <= end,
+                "Wrong opening drive command")
+    expected = [b"0:481:207872:4316", b"1:422:212188:4988"]
+    if extended:
+        expected.append(b"2:611:217176:5364")
+    waiting = {481: addresses[0], 422: addresses[1]}
+    if extended and not unused:
+        waiting[611] = addresses[2]
+    starts = {}
+    snapshot = False
+    pending = None
+    for line in read("voices.tsv").splitlines():
+        row = line.split()
+        require(row and row[0] in (b"Q", b"K", b"C"), "Unknown voice record")
+        if row[0] == b"C":
+            if int(row[1]) == end+1:
+                require(not snapshot and list(map(int, row[2:6])) == [1, 207872, 218112, cursor]
+                        and row[16:] == expected, "Incorrect opening cache contents")
+                snapshot = True
+            continue
+        f, _, ptr, clip, due, born, now, address = map(int, row[1:9])
+        require(not unused or clip != 611, "Unexpected request for 611")
+        if clip in waiting:
+            limit = 600 if clip == 611 else 120
+            require(fields[5] <= f < fields[limit] and address == waiting[clip] and now == due,
+                    "Late or displaced opening sound")
+            key = (ptr, clip, due, born)
+            if row[0] == b"Q":
+                require(pending is None, "Repeated opening check")
+                pending = key, f
+            else:
+                require(pending and pending[0] == key and pending[1] <= f,
+                        "Unpaired opening key-on")
+                pending = None
+                starts[clip] = f
+                del waiting[clip]
+    require(snapshot and not waiting, "Missing opening snapshot or key-on")
+    return dict(close=start, loaded=loaded, returned=end, starts=starts)
+
+
+def report(read, drive, *, opening=False, extended=False, unused=False):
+    require(not unused or extended, "Unused effect check requires extended plan")
     start, stop, times = window(read)
     fields, _ = step_records(read("step.tsv"), 4000)
     records = [row.split() for row in drive]
@@ -64,11 +129,18 @@ def report(read, drive):
     advanced = int(following[4])-int(cmd[5])
     require(following[3] == "seek" and int(following[0]) >= int(cmd[14])
             and 58 <= advanced <= 150, "Unexpected final drive position")
-    return dict(start=start, seek=int(cmd[0]), reads=times, returned=stop,
-                drive_end=int(cmd[14]), extra_sectors=advanced-58,
-                retired=retired(read("ranks.bin"), start, stop),
-                read_fields=times[-1]-times[0], verification_fields=stop-times[-1],
-                through_step_one=fields[1]-fields[0])
+    # The first cache snapshot after the stage call is taken when the
+    # final close returns, including any opening transfer at that site.
+    sound = opening_transfer(read, records, stop, fields, extended, unused) if opening or extended else None
+    snapshot = sound["returned"] if sound else stop
+    result = dict(start=start, seek=int(cmd[0]), reads=times, returned=stop,
+                  drive_end=int(cmd[14]), extra_sectors=advanced-58,
+                  retired=retired(read("ranks.bin"), start, snapshot),
+                  read_fields=times[-1]-times[0], verification_fields=stop-times[-1],
+                  through_step_one=fields[1]-fields[0])
+    if sound:
+        result["opening"] = sound
+    return result
 
 
 if __name__ == "__main__":
@@ -79,6 +151,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trial", type=Path)
     parser.add_argument("drive", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--opening", action="store_true", help="verify the two-effect preload")
+    mode.add_argument("--extended", action="store_true", help="verify the three-effect preload")
+    parser.add_argument("--unused-611", action="store_true", help="require no requests for 611 on 23000")
     args = parser.parse_args()
     with args.drive.open() as stream:
-        print(json.dumps(report(lambda name: (args.trial/name).read_bytes(), stream), indent=2))
+        print(json.dumps(report(lambda name: (args.trial/name).read_bytes(), stream,
+                                opening=args.opening, extended=args.extended,
+                                unused=args.unused_611), indent=2))

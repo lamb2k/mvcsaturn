@@ -727,6 +727,56 @@ The request snapshots show 422 and 481 together from field 7397 through 7469. MX
 
 A separate instrumented replay of 30200 sampled the eight request slots, clip addresses, bounce capacity and cache directory on entry to step_demand at slave PC 0x0028e844. The step, opening RAM, sound, voice, visible, delivery and loader check logs matched the delivered recording byte for byte. At field 7473 only 481 and 466 were queued, with the demand cache empty. At 11732 slots 1 and 2 held 570 and 301, both without addresses and with no partial read. Their ten sectors exactly fit the 20480-byte buffer. All 24 sample slots were occupied. The original 570 started 89 ticks late against a limit of 90. A combined read would need a second safe slot and could put that start at risk. Test the opening preload separately.
 
+#### Reading two opening sounds on the SH-2
+
+This private experiment adds a separate seek to the delivered matchup bank above. Build opening_read.c with the same SH-2 flags as stage_read.c, replacing the checksum definition with `-DTRIAL4_OPENING`. Use the following linker script with entry _opening_read and extract .text as a flat binary. The combined allocation is 544 bytes for the padded stage routine plus 404 for the sound routine, within the 1024-byte gap.
+
+```
+SECTIONS { . = 0x027f3e20; .text : { *(.text*) *(.rodata*) . = ALIGN(4); } }
+```
+
+At the verified stage gate the fixture first checks and clears the one tag overlapping the gap (logical key 1089, units 0x33dc to 0x33df exclusive). Abort on an unexpected layout. This fixture step and dispatch are uncharged. Upon a successful delivery at update zero, intercept the slave's final gran_poll close at 0x0600fc42. Check the instruction pair 0x410b and 0x0009, R1 equal to 0x0601f080, and R8 and R9 both zero. Redirect R1 to 0x227f3e20 for this one call. The adapter executes the original close, checks the standard empty demand cache and uses the game's snd_open, snd_seek, snd_read, snd_close and scsp_copy on the unchanged sound file. The normal disc, sample transfer and CPU costs occur inside the measured interval. No new audio command or change to the playback deadline.
+
+On return at 0x0600fc46 require success and the original stack pointer. Check both entry IDs and compare all 9304 SCSP bytes to the bounce buffer starting at byte 814, with zero at relative byte 4315. Write opening113.tsv with the dispatch field, return field, one-based step, cursor and addresses for 481 then 422. Run `python stage_transfer.py DIR DRIVE.dsk --opening` to check the transfer and both timely starts in addition to the stage read. Compile test_opening_read.c with assertions enabled to check the guards, failed reads, padding and publication order using synthetic data. The private harness stops on rejection. A shipping version would also need to keep normal demand loading available on any failure and qualify rematch transitions.
+
+The five-sector transfer began at field 7223, completed at 7236 and returned at 7237. The first update moved from 7259 to 7272. Stage registration moved from 7237 to 7250. The snapshot of 108 surviving tags now comes on return from the extended close. The first two effects (422 then 481) started on time at 7375 and 7409. Their previous delays were a missing start and 90 ticks. The third (466) fell from 67 to 49 ticks late. All timing here is on slow-model Ymir, with the same stage and one team.
+
+Compare the delivered stage alone (left) with the same stage plus the two opening sounds (right). Full elapsed time and total drive commands include setup from update zero. Fight measures use the existing update 5 through 4000 window.
+
+| Measure | 3948 diagnostic | 23000 | 30200 |
+| --- | ---: | ---: | ---: |
+| Full elapsed fields | 7480 → 7534 | 6027 → 6031 | 5549 → 5564 |
+| Total drive commands | 285 → 285 | 209 → 212 | 176 → 177 |
+| Fight fields | 7134 → 7175 | 5681 → 5672 | 5203 → 5205 |
+| Fight game-data reads | 72 → 72 | 32 → 32 | 24 → 24 |
+| Fight effects reads | 64 → 62 | 49 → 51 | 46 → 45 |
+| Holds of 30 fields or more | 32 → 37 | 20 → 19 | 15 → 14 |
+| Fields in those holds | 1407 → 1539 | 883 → 865 | 605 → 599 |
+| Longest hold | 97 → 96 | 105 → 95 | 63 → 64 |
+| Picture changes | 1272 → 1286 | 1420 → 1417 | 1349 → 1339 |
+| Hitch increments | 918 → 927 | 624 → 623 | 660 → 677 |
+| First music from update zero | 1107 → 1083 | 959 → 946 | 887 → 888 |
+| Late delay in ticks | 1226 → 1021 | 887 → 815 | 990 → 939 |
+| Missing starts | 2 → 1 | 2 → 0 | 4 → 3 |
+
+The 3948 trial produced updates 4000 and 4001 on field 14476. The strict harness rejected this extra update. For diagnostic comparison only, verify 4002 consecutive updates with step_records(raw, 4001), require the last two fields to match, then omit the last step row in memory and keep all other inputs intact. The capture stays unqualified. The other two trials ended at update 4000.
+
+Through update 4000 all three comparisons matched opening RAM, input, gameplay, 41 fighter samples, program order and effect request order. Replay reproduced 1967, 1212 and 741 expansions respectively. No music underruns were logged. Fetches without upload went from 293 to 221 with no additional misses by key, though uploads differed. The meter remained active and its worst counter rose from 298 to 312. The report screen, rendered pixels, audible result and physical Saturn remain unchecked.
+
+**Keep the two-sound preload experimental.** On 23000 all 283 requested effects started, including 329. On 30200 the lost start of 301 came back, but the third occurrence of 611 was lost. The recording shows cancellation at field 8026 before the SND06 response at 8030. The existing stage-only comparison had two missed 611 starts. On 3948 the first 611 was still missing, and time in long holds increased by 132 fields. All three paid more elapsed time including setup. No game-data read was removed by this sound change.
+
+#### Extending the opening read for effect 611
+
+This is a targeted diagnostic on 30200, selected after observing the third missed start. Build both opening_read.c and its host test with `-DOPENING_EXTENDED` as well. Move the sound routine and its dispatch address back four bytes to 0x027f3e1c and 0x227f3e1c. The 540-byte stage routine and the 484-byte sound routine use the entire gap. The adapter copies the first two samples before reusing the buffer for sectors 7 through 13. It publishes all three only after the second transfer succeeds. There is no additional open or explicit seek between the reads. The retained samples take 14668 bytes and three demand slots.
+
+Check all bytes in SCSP RAM against the original SND06 file at offsets 4910, 9226 and 22594, including zero padding for samples 481 and 611. Use opening117.tsv with the additional address 217176 for effect 611. Verify with `python stage_transfer.py DIR DRIVE.dsk --extended` on the 30200 recording.
+
+The extra drive command started at 7237 and finished at 7250. The drive log marks it as sequential. The entire operation still took 27 fields. The first cache snapshot after return must have the exact three entries and cursor. Effects 422, 481 and 611 started on time at fields 7389, 7423 and 7984. All 13 requests for 611 started without delay. Of 260 requested effects, all started, 33 late. Effects 570 and 301 started 70 and 79 ticks late. The first music came 893 fields after update zero, the same as the original control. No stream underruns were logged.
+
+Compared with the stage-only experiment on 30200, long holds fell from 15 to 12 and the time in them from 605 to 550 fields. The fight took 5193 fields instead of 5203. Setup raised the full cost from 5549 to 5566 fields. The meter counted 639 hitch increments versus 660, but its worst counter rose from 298 to 325. Game-data reads stayed at 24. The opening, 4001 updates of gameplay and input, 41 fighter samples, program and effect request order matched the original control. All 3817 mappings registered. Cold replay matched the 741 expansions. Tile misses by key matched the original, while uploads still differed.
+
+For another input that never requests 611, use `--extended --unused-611` only after independently checking that absence on its control. This mode requires the correct loaded entry and fails on any request for 611.
+
 ## Disc activity during long pauses
 
 Run `python drive_overlap.py DIR RECORDING.dsk IMAGE.iso --last 4000` from this directory with the expanded recording, its full drive log from boot and its matching 2,048-byte sector image. Check the recording and image identity separately. Use 3600 for A. For the retained cg4 and Trial 4 traces use `--last 3000 --updates`. Those recordings lack the presentation counter.
