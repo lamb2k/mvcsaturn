@@ -172,6 +172,8 @@ PADS = {
     23000: "36d2d433d11a183015e3a6058e1c9d5cc438f18be51a31adda8bc069a8db71e4",
     30200: "e274561a58a3fbd17676c5a629310230cdfab91dcbb23792b2bfcd6098f246b4",
     39600: "076bc37d03960834b7991c7d64ae1dec04cefadc06e3cd1fc1bbd24366d6dc2a",
+    45000: "473e27b63df3a66bd72f9a61e3ea1f3aabd3ed54d01a41c3364d10bb3347777b",
+    55000: "2a60b3bbe26674df6492ab2c54f5dca86f2cd7f85477ba3932e335af547a8a3e",
 }
 
 
@@ -183,7 +185,7 @@ def check_origin(rows, origin):
 
 
 def compare_partner(before, after, recorded, *, direct=False, mixed=False, origin=3948,
-                    opening_plan=None):
+                    opening_plan=None, borrow=False):
     """Check a stage intervention at update zero separately from reader-only timing."""
     from compare import GAME, measure, picture_changes
     from effect_delays import changes, effects
@@ -246,7 +248,7 @@ def compare_partner(before, after, recorded, *, direct=False, mixed=False, origi
                 "Different direct placement recording")
     else:
         require(calls["first_step"] == 279, "Reader started at a different step")
-    calls["front"] = front_stats(after("full86.tsv"), calls, 4000)
+    calls["front"] = front_stats(after("full86.tsv"), calls, 4000, borrow=borrow)
     return dict(origin=origin, control=control, trial=trial, first_different_row=first,
                 reader_opening_unchanged=not (direct or mixed) and
                 (first is None or first >= calls["first_step"]),

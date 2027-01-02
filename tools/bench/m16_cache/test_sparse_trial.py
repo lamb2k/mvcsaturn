@@ -6,6 +6,16 @@ from sparse_trial import (FILL, LONG, PIECE, cadence, consumers, counters, eligi
 
 
 class ReaderTrialTest(unittest.TestCase):
+    def test_borrowed_refill_addresses(self):
+        for p in (0x27f8000, 0x27f8bc0):
+            raw = f"100 161 {p}\n".encode()
+            self.assertEqual(front_stats(raw, dict(hit=1), 4000, borrow=True)["fills"], 1)
+            with self.assertRaises(ValueError):
+                front_stats(raw, dict(hit=1), 4000)
+        for p in (0x273f090, 0x27f7fc0, 0x27f8001, 0x27f8c00):
+            with self.assertRaises(ValueError):
+                front_stats(f"100 161 {p}\n".encode(), dict(hit=1), 4000, borrow=True)
+
     def test_music_counter(self):
         data = b"field s6\n10 1\n11 1\n12 2\n13 3\n"
         self.assertEqual(underruns(data, 10, 12), 1)

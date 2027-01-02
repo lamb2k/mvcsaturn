@@ -1,11 +1,34 @@
 import unittest
 
-from match_working_set import restore_groups, working_set
+from match_working_set import rebalance, restore_groups, working_set
 from sparse_replay import bank
 from stage_transfer import WORKING_SET, results
 
 
 class WorkingSetTest(unittest.TestCase):
+    def test_exchange_preserves_original_and_crossing_keys(self):
+        data = bytes([1])*2048+bytes(2048)
+        def pack(raw):
+            return raw if any(raw) else b"x"
+        keys = set(range(26))
+        history = [(keys, [(63, 2)], [(64, 1)]*3+[(192, 1)], {})]
+        stage, selected, stats = rebalance(data, [[31, 32]], {31}, keys, history, pack, 1)
+        self.assertEqual(stage, [3, 31])
+        self.assertEqual(selected, (keys-{3}) | {32})
+        self.assertEqual((stats["before"], stats["after"], stats["swaps"]), (2084, 2032, 1))
+        for resident, observed in [({31, 32}, history),
+                                   ({31}, [(keys, [(2047, 2)], [], {})])]:
+            with self.assertRaisesRegex(ValueError, "No fit"):
+                rebalance(data, [[31, 32]], resident, keys, observed, pack, 1)
+
+    def test_no_swap_if_different_page_or_already_fits(self):
+        data = bytes(12288)
+        keys = set(range(26))
+        with self.assertRaisesRegex(ValueError, "No fit"):
+            rebalance(data, [[64]], set(), keys, [], lambda b: b, 1)
+        stage, selected, report = rebalance(data, [[64]], set(), keys, [], lambda b: b, 2)
+        self.assertEqual((stage, selected, report["swaps"]), ([64], keys, 0))
+
     def test_whole_groups_with_fixed_scratch(self):
         romd = bytes(64*6144)
         full = set(range(41*32))

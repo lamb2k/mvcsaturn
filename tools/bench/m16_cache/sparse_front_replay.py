@@ -28,21 +28,27 @@ def interval_counts(expansions, ranges):
 
 
 def replay(read, last, data, chosen, blocks, library, wide=False, verify_front=False, ranges=(),
-           shared=False, reserve_pages=None):
+           shared=False, reserve_pages=None, borrow=False):
     require(not shared or wide, "Shared scratch requires the wide adapter")
+    require(not borrow or (shared and verify_front), "Borrow needs verified shared replay")
     raw = read("sparse85.tsv")
     calls = returns(raw, last, helpers=True, split=read("split88.tsv"))
-    original = front_stats(read("full86.tsv"), calls, last)
+    full = read("full86.tsv")
+    original = front_stats(full, calls, last, borrow=borrow)
+    if borrow:
+        from dual_partner import STOP, PAGE
+        recorded = iter((s, p) for _, s, p in (map(int, line.split()) for line in full.splitlines())
+                        if s <= 4000)
     mode = "shared" if shared else "main" if wide else "tail"
     pages, _ = bank(blocks, mode, reserve_pages=reserve_pages)
-    reader = Reader(library, pages)
+    reader = Reader(library, pages, borrow=borrow)
     for k in range(65536):
         check(reader, data, chosen, k*64, 64, 0)
     if wide:
         require(reader.get(min(chosen)*64, 1, 1) is None, "IRQ admitted")
     # Start the timed sequence cold after the exhaustive byte check.
     pages, used = bank(blocks, mode, reserve_pages=reserve_pages)
-    reader = Reader(library, pages)
+    reader = Reader(library, pages, borrow=borrow)
     tags = [None]*(32 if wide else 8)
     stats = Counter()
     expansions = {}
@@ -63,11 +69,15 @@ def replay(read, last, data, chosen, blocks, library, wide=False, verify_front=F
             stats["direct"] += 1
         else:
             hit = check(reader, data, chosen, key*64, 64, 0)
+            if borrow:
+                pointer = STOP-PAGE+64*reader.slot if hit else 0
+                require(next(recorded, None) == (step, pointer), "Different borrowed cache line")
             if hit:
                 tags[slot] = key
             stats["fills" if hit else "misses"] += 1
         require(hit == (fields[2] == b"hit"), "Recorded result disagrees")
         expansions[step] = int.from_bytes(pages[0][12:16], "big")
+    require(not borrow or next(recorded, None) is None, "Unexpected line refill")
     require(max(expansions.values()) > 0, "Use a counted reader with compressed data")
     if verify_front:
         require(all(stats[k] == n for k, n in original.items()), "Different front-cache behavior")

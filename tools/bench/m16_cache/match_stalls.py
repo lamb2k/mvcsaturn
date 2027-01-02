@@ -136,12 +136,48 @@ def data_reads(intervals, fields, base):
     return rows
 
 
-def drive_report(read, stream, files, table):
+def display_gaps(frames, intervals, begin, end):
+    """Separate closed display gaps from the live meter and both open edges."""
+    bins = {name: dict(count=0, fields=0, drive=0)
+            for name in ("1-2", "3-9", "10-29", "30+")}
+    for left, right in zip(frames, frames[1:]):
+        size = right-left
+        row = bins["1-2" if size < 3 else "3-9" if size < 10 else "10-29" if size < 30 else "30+"]
+        row["count"] += 1
+        row["fields"] += size
+        row["drive"] += sum(max(0, min(right, b)-max(left, a)) for a, b, *_ in intervals)
+    return dict(bins=bins, opening=frames[0]-begin, trailing=end-frames[-1])
+
+
+def windows(fields, intervals):
+    for k in range(500, 4000, 10):
+        left, right = fields[k], fields[k+10]
+        kinds = {label.split("_", 1)[1] for a, b, label, _ in intervals
+                 if a < right and (b > left or a == left)}
+        yield right-left, kinds
+
+
+def paired_windows(control, trial):
+    """A window is quiet only if neither run had drive activity in those updates."""
+    result = {name: dict(windows=0, control=0, trial=0) for name in ("idle", "audio", "other")}
+    for (a, x), (b, y) in zip(control, trial, strict=True):
+        kinds = x | y
+        row = result["idle" if not kinds else "audio" if kinds <= {"music", "effects"} else "other"]
+        row["windows"] += 1
+        row["control"] += a
+        row["trial"] += b
+    return result
+
+
+def drive_report(read, stream, files, table, *, spans=None):
     fields, _ = step_records(read("step.tsv"), 4000)
     log = list(stream)
     disk = measure(read, iter(log), files, 4000, 5, {})
     frames = picture_changes(read("visible.bin"), fields[5], fields[-1])
     intervals = list(commands(log, files, fields[0]-60))
+    if spans is not None:
+        spans.extend(windows(fields, intervals))
+    gaps = display_gaps(frames, intervals, fields[5], fields[-1])
     base, = (a for a, _, n in files if n == "OVL.BIN")
     holds = overlap(frames, intervals)
     events = programs(intervals, holds, fields, base, table)
@@ -151,11 +187,29 @@ def drive_report(read, stream, files, table):
     require(len(events) == disk["by_file_type"]["program"], "Program count mismatch")
     return dict(total_fields=fields[-1]-fields[0], commands=disk["commands"],
                 by_file=disk["by_file_type"], repeated_data=disk["repeated_sectors"]["data"],
-                holds=pressure(fields, holds), programs=events, data_reads=reads)
+                holds=pressure(fields, holds), programs=events, data_reads=reads, display=gaps)
+
+
+def check_lineup(read):
+    """Reject other teams even if the same four tables fit at the same addresses."""
+    ram = read("ram0.bin")
+    require(len(ram) == 65536 and struct.unpack_from(">4H", ram, 0x40b0) == (18, 36, 38, 40)
+            and ram[0x4113] == 3 and struct.unpack_from(">2H", ram, 0x40d8) == (16, 56),
+            "Different fighters, stage or assists")
+    entries = []
+    for line in read("gran67.tsv").splitlines():
+        row = line.split()
+        if row[2:3] == [b"enter"]:
+            require(len(row) == 8, "Malformed table registration")
+            if int(row[4]) == 0:
+                entries.append(int(row[3]))
+    require(entries == [63, 18, 38, 51], "Different registered tables")
 
 
 def plan(romg, romd, readers):
     check_training(readers)
+    for read in readers:
+        check_lineup(read)
     lineup = dict(roster=[18, 36, 38, 40], stage=3)
     history = [matched_trace(read, n, lineup)
                for read, n in zip(readers, (4000, 4000, 4100), strict=True)]
@@ -165,15 +219,19 @@ def plan(romg, romd, readers):
 
 
 def check(before, after, logs, files, origin, romg, romd, profile, library, pack, table, *,
-          six=False, working=False):
+          six=False, working=False, borrow=False):
+    require(not borrow or (working and six), "Borrow requires the six-input working set")
     before, a = scope(before, origin)
     after, b = scope(after, origin)
+    check_lineup(before)
+    check_lineup(after)
     baseline, trial = (effects(r, 4000) for r in (before, after))
     mode = sound_mode(baseline)
     require(sound_mode(trial) == mode, "Different first use of effect 611")
     with logs[1].open(encoding="ascii") as log:
         if six:
-            transfer = delivery(after, log, six=mode, layout="working" if working else "base")
+            layout = "borrow" if borrow else "working" if working else "base"
+            transfer = delivery(after, log, six=mode, layout=layout)
         else:
             transfer = delivery(after, log, extended=True, unused=mode == "unused", later=mode == "later")
     history, trained, stage, keys = profile
@@ -186,18 +244,22 @@ def check(before, after, logs, files, origin, romg, romd, profile, library, pack
         observed = b""
     inline = consumed(after("sparse85.tsv"), observed, allow_misses_only=True)
     bank = replay(after, 4000, romd, keys, packed_groups(romd, keys, pack), library,
-                  wide=True, shared=True, verify_front=True, reserve_pages=21 if working else None)
+                  wide=True, shared=True, verify_front=True, reserve_pages=21 if working else None,
+                  borrow=borrow)
     demand = audit(after, catalog(romg)[0], stage, keys)
-    comparison = compare_partner(before, after, recorded, direct=True, origin=origin)
+    comparison = compare_partner(before, after, recorded, direct=True, origin=origin, borrow=borrow)
     require(ownership["installed_update"] == comparison["calls"]["first_step"], "Reader activation")
+    spans = []
     for label, read, log in zip(("control", "trial"), (before, after), logs, strict=True):
+        spans.append([])
         with log.open(encoding="ascii") as stream:
-            disk = drive_report(read, stream, files, table)
+            disk = drive_report(read, stream, files, table, spans=spans[-1])
         row = comparison[label]
         fields, _ = step_records(read("step.tsv"), 4000)
         row["meter_peak"] = peak_window(read("visible.bin"), fields, row["meter"]["worst"])
         require(row["held_fields_30"] == disk["holds"]["held"], "Incomplete hold attribution")
         row["drive"] = disk
+    comparison["paired_windows"] = paired_windows(*spans)
     return dict(comparison=comparison, boundaries=[a, b], opening=transfer, effect_611=mode,
                 starts=starts(baseline, trial), stage=recorded, ownership=ownership, inline=inline,
                 bank=bank, demand=demand)
@@ -209,10 +271,12 @@ def main():
     parser.add_argument("library", type=Path)
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
-    parser.add_argument("--origin", type=int, required=True, choices=(3948, 23000, 30200, 39600))
+    parser.add_argument("--origin", type=int, required=True,
+                        choices=(3948, 23000, 30200, 39600, 45000, 55000))
     parser.add_argument("--logs", type=Path, nargs=2, required=True)
     parser.add_argument("--six", action="store_true", help="verify the six-effect opening instead")
     parser.add_argument("--batches", action="store_true", help="verify larger fighter sound reads with --six")
+    parser.add_argument("--borrow", action="store_true", help="check the borrowed-line reader and DLL")
     parser.add_argument("--working", type=Path, nargs=3, metavar=("DIR3948", "DIR23000", "DIR30200"),
                         help="rebuild the measured six-input bank with --six --batches")
     parser.add_argument("--train", type=Path, nargs=3, required=True,
@@ -222,6 +286,8 @@ def main():
         parser.error("--batches requires --six")
     if args.working and not args.batches:
         parser.error("--working requires --batches")
+    if args.borrow and not args.working:
+        parser.error("--borrow requires --working")
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"maker/data"))
     from romd_blk import pack
     def reader(path):
@@ -259,7 +325,7 @@ def main():
         profile = (*profile[:-1], keys)
     result = check(reader(args.before), reader(args.after), args.logs, files, args.origin,
                    romg, romd, profile, args.library.resolve(), pack, table,
-                   six=args.six, working=bool(args.working))
+                   six=args.six, working=bool(args.working), borrow=args.borrow)
     if args.batches:
         result["batches"] = service
     print(json.dumps(result, indent=2))

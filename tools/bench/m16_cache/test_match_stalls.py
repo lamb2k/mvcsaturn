@@ -2,9 +2,44 @@ import struct
 import unittest
 
 from match_stalls import data_reads, peak_window, pressure, programs, program_window, sound_mode, starts
+from match_stalls import check_lineup, display_gaps, paired_windows, windows
 
 
 class MatchTest(unittest.TestCase):
+    def test_identical_registration_different_partner_or_assist(self):
+        ram = bytearray(65536)
+        struct.pack_into(">4H", ram, 0x40b0, 18, 36, 38, 40)
+        struct.pack_into(">2H", ram, 0x40d8, 16, 56)
+        ram[0x4113] = 3
+        data = {"ram0.bin": ram, "gran67.tsv": b"".join(
+            f"1 1 enter {entry} {offset} 1 2 3\n".encode()
+            for entry, offset in [(63, 0), (18, 0), (18, 384), (38, 0), (51, 0)])}
+        check_lineup(data.__getitem__)
+        for i in (0x40b7, 0x40d9, 0x40db, 0x4113):
+            original, ram[i] = ram[i], 2
+            with self.assertRaisesRegex(ValueError, "Different fighters"):
+                check_lineup(data.__getitem__)
+            ram[i] = original
+        data["gran67.tsv"] = data["gran67.tsv"].replace(b"enter 38", b"enter 40")
+        with self.assertRaisesRegex(ValueError, "registered tables"):
+            check_lineup(data.__getitem__)
+
+    def test_display_edges_and_busy_fields(self):
+        gaps = display_gaps([4, 6, 9, 18, 28, 57, 87], [(5, 10, "cut_music", ())], 2, 91)
+        self.assertEqual((gaps["opening"], gaps["trailing"]), (2, 4))
+        self.assertEqual(gaps["bins"]["3-9"], dict(count=2, fields=12, drive=4))
+        self.assertEqual([v["fields"] for v in gaps["bins"].values()], [2, 12, 39, 30])
+        self.assertEqual(sum(v["drive"] for v in gaps["bins"].values()), 5)
+
+    def test_windows_include_carry_cut_and_instant_commands(self):
+        a = windows(range(4001), [(499, 501, "first_music", ()), (510, 510, "cut_data", ()),
+                                  (520, 530, "repeat_effects", ())])
+        b = windows(range(0, 8001, 2), [(1059, 1060, "first_program", ())])
+        groups = paired_windows(a, b)
+        self.assertEqual(groups["idle"], dict(windows=347, control=3470, trial=6940))
+        self.assertEqual(groups["audio"], dict(windows=1, control=10, trial=20))
+        self.assertEqual(groups["other"], dict(windows=2, control=20, trial=40))
+
     def test_data_window(self):
         fields = [10, 12, 14, 16, 18, 20, 24, 30]
         commands = [(12, 20, "first_data", (100, 4)), (18, 21, "cut_data", (104, 3)),

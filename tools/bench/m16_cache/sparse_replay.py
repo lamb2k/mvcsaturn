@@ -63,8 +63,10 @@ def bank(blocks, cache=False, *, reserve_pages=None):
 
 
 class Reader:
-    def __init__(self, library, pages):
+    def __init__(self, library, pages, *, borrow=False):
         version = pages[0][3]
+        require(not borrow or version == 5, "Borrow requires shared scratch")
+        self.borrow = borrow
         require(2 <= len(pages) <= 32 and all(len(p) == PAGE for p in pages[:-2])
                 and len(pages[-2]) == (2048 if version == 5 else PAGE)
                 and version in (1, 2, 3, 4, 5)
@@ -82,9 +84,19 @@ class Reader:
 
     def get(self, address, size, context=0):
         ptr = self.function(self.table, address, size, context)
+        self.slot = None
         if not ptr:
             return None
-        require(ptr == self.base+144+68*context+address%4, "Wrong return address")
+        if self.borrow and size == 64 and address%64 == 0:
+            slot, offset = divmod(ptr-self.table[-1], 64)
+            key = address//64
+            require(context == offset == 0 and slot//6 == ((key ^ (key >> 5) ^ (key >> 10)) & 7),
+                    "Wrong borrowed line")
+            tag = self.table[-1]+3072+slot*4
+            require(ct.string_at(tag, 3) == key.to_bytes(2, "big")+b"\1", "Wrong borrowed tag")
+            self.slot = slot
+        else:
+            require(ptr == self.base+144+68*context+address%4, "Wrong return address")
         return ct.string_at(ptr, size)
 
 

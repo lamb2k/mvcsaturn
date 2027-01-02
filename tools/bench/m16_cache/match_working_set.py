@@ -10,7 +10,7 @@ from drive_overlap import directory
 from granule_budget import packed_groups
 from granule_profile import checked_tables
 from match_reads import matched_trace
-from match_stalls import plan
+from match_stalls import check_lineup, plan
 from partner_preload import check_origin
 from sparse_replay import Reader, bank, check, select
 from sparse_trial import returns
@@ -45,6 +45,7 @@ def expand(romg, profile, additional):
     histories = list(base)
     lineup = dict(roster=[18, 36, 38, 40], stage=3)
     for origin, read in zip(ORIGINS, additional, strict=True):
+        check_lineup(read)
         check_origin(step_records(read("step.tsv"), 4000)[1], origin)
         histories.append(matched_trace(read, 4000, lineup))
     tables = checked_tables(romg, (991, 194, 458)) + [stage]
@@ -175,13 +176,125 @@ def rotations(romg, romd, profile, stock, recorded, pack):
     return trials
 
 
+def rebalance(romd, tables, resident, chosen, histories, pack, reserve=21):
+    """Trade single keys within existing pages. Never move a known crossing or duplicate."""
+    from functools import lru_cache
+    from granule_budget import unit
+    from sparse_replay import PREFIX, ENTRY
+
+    stage = set(tables[-1])
+    direct = set().union(*tables)
+    require(resident <= direct and len(stage) == len(tables[-1]), "Invalid direct layout")
+    counts = Counter()
+    fixed = set()
+    for _, samples, fills, _ in histories:
+        for address, size in samples + fills:
+            key, offset = divmod(address, 64)
+            counts[key] += 1
+            if offset + size > 64:
+                fixed.update((key, key+1))
+    pages = {k//64 for k in direct}
+    outgoing = stage-resident-fixed-chosen
+    incoming = {k for k in chosen-direct-fixed if k//64 in pages}
+    entries = {}
+    for k in chosen:
+        entries.setdefault(k//32, set()).add(k)
+
+    @lru_cache(None)
+    def cost(group):
+        if not group:
+            return 0
+        raw = b"".join(unit(romd, k) for k in sorted(group))
+        return ENTRY.size + ((min(len(pack(raw)), len(raw))+3) & ~3)
+
+    def saving(k):
+        block = frozenset(entries.get(k//32, ()))
+        return cost(block)-cost(block ^ {k})
+
+    def size():
+        return (PREFIX+sum(cost(frozenset(block)) for block in entries.values())+3) & ~3
+
+    original = size()
+    swaps = 0
+    while True:
+        if size() <= reserve*4096-2048:
+            selected = set().union(*entries.values())
+            try:
+                _, used = bank(packed_groups(romd, selected, pack), "shared", reserve_pages=reserve)
+            except ValueError as exc:
+                if str(exc) not in ("Last payload page has no room for scratch", "Invalid page reservation"):
+                    raise
+            else:
+                break
+        require(outgoing and incoming, "No fit without moving protected keys")
+        a = max(outgoing, key=lambda k: (saving(k), -counts[k], -k))
+        outgoing.remove(a)
+        entries.setdefault(a//32, set()).add(a)
+        stage.remove(a)
+        b = max(incoming, key=lambda k: (saving(k), counts[k], -k))
+        incoming.remove(b)
+        entries[b//32].remove(b)
+        stage.add(b)
+        swaps += 1
+
+    updated = [*tables[:-1], sorted(stage)]
+    mapped = set().union(*updated)
+    require(len(stage) == len(tables[-1]) and {k//64 for k in mapped} <= pages and resident <= mapped
+            and (mapped | selected) == (direct | chosen) and used == size(), "Changed coverage or budget")
+    require(working_set(updated, selected, histories) <= selected, "Uncovered read after placement")
+    return updated[-1], selected, dict(swaps=swaps, before=original, after=used, keys=len(selected),
+                                     pages=len({k//64 for k in mapped}),
+                                     moved_out=sum(counts[k] for k in set(tables[-1])-stage),
+                                     moved_in=sum(counts[k] for k in stage-set(tables[-1])))
+
+
+def combined(romg, romd, profile, stock, pack, library):
+    """Retrospective fit only. All nine histories influence selection."""
+    from partner_preload import catalog
+    base, _, stage, old = profile
+    tables = checked_tables(romg, (991, 194, 458)) + [stage]
+    directory, _ = catalog(romg)
+    resident = set().union(*(directory[i] for i in (63, 18, 38, 51)))
+    histories = list(base)
+    for origin, read in zip((*ORIGINS, 39600, 45000, 55000), stock, strict=True):
+        check_lineup(read)
+        check_origin(step_records(read("step.tsv"), 4000)[1], origin)
+        histories.append(matched_trace(read, 4000, dict(roster=[18, 36, 38, 40], stage=3)))
+    initial = working_set(tables, old, histories[:6])
+    missing = [len(h[0]-set().union(*tables)-initial) for h in histories[6:]]
+    chosen = working_set(tables, old, histories)
+    new_stage, selected, report = rebalance(romd, tables, resident, chosen, histories, pack)
+    pages, _ = bank(packed_groups(romd, selected, pack), "shared", reserve_pages=21)
+    reader = Reader(library, pages)
+    for k in range(65536):
+        check(reader, romd, selected, k*64, 64, 0)
+    require(reader.get(min(selected)*64, 1, 1) is None, "IRQ admitted")
+    updated = [*tables[:-1], new_stage]
+    mapped = set().union(*updated)
+    require(all(h[0] <= mapped | selected for h in histories), "Missing observed key")
+    locations = {k: (i, j) for i, table in enumerate(updated) for j, k in enumerate(table)}
+    ranges = {pair for _, samples, fills, _ in histories for stream in (samples, fills) for pair in stream}
+    fallback = 0
+    for address, size in sorted(ranges):
+        left, right = address//64, (address+size-1)//64
+        if left in locations:
+            i, j = locations[left]
+            if locations.get(right) == (i, j+right-left):
+                continue
+        require(check(reader, romd, selected, address, size, 0), "Missing range in packed bank")
+        fallback += 1
+    return dict(initial_missing=missing, ranges=len(ranges), packed_ranges=fallback, **report)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("library", type=Path)
     parser.add_argument("--module", type=Path, help="check expected loader sums against the SH-2 module")
     parser.add_argument("--training", type=Path, nargs=6, required=True)
-    parser.add_argument("--dispatch", type=Path, nargs=4, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dispatch", type=Path, nargs=4)
+    mode.add_argument("--combine", type=Path, nargs=3, metavar=("STOCK39600", "STOCK45000", "STOCK55000"))
     parser.add_argument("--rotate", type=Path, metavar="STOCK39600",
                         help="omit each of the four extra inputs from selection in turn")
     args = parser.parse_args()
@@ -200,6 +313,12 @@ def main():
         romg, romd = get("ROMG.BIN"), get("ROMD.BIN")
     training = [reader(p) for p in args.training]
     profile = plan(romg, romd, training[:3])
+    if args.combine:
+        if args.module or args.rotate:
+            parser.error("--combine is a separate host fit without --module or --rotate")
+        print(json.dumps(combined(romg, romd, profile, training[3:]+[reader(p) for p in args.combine],
+                                  pack, args.library.resolve()), indent=2))
+        return
     old, chosen = expand(romg, profile, training[3:])
     sums = None
     if args.module:

@@ -94,12 +94,15 @@ def counters(raw, start, end):
     return dict(samples=b[3]-a[3], hitch_increments=b[7]-a[7], worst=b[6])
 
 
-def front_stats(data, calls, last):
+def front_stats(data, calls, last, *, borrow=False):
     """Count full reader calls after the eight-line lookup."""
+    if borrow:
+        from dual_partner import STOP, PAGE
     fills = misses = previous = 0
     for line in data.splitlines():
         field, step, result = map(int, line.split())
-        require(field >= previous and 161 <= step <= last+1 and result in (0, 0x273f090),
+        valid = (result in range(STOP-PAGE, STOP-PAGE+3072, 64) if borrow else result == 0x273f090)
+        require(field >= previous and 161 <= step <= last+1 and (not result or valid),
                 "Invalid full-reader result")
         previous = field
         if step <= 4000:

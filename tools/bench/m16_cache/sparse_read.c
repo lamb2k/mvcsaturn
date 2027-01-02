@@ -9,8 +9,14 @@
  * at least 2048 unused bytes for scratch. A separate page holds the cache.
  * One caller per context, no recursion. A successful pointer expires on the
  * next successful read in that context. Never publish it as a full fill slot.
+ * M16_SPARSE_BORROW is only for the shared assembly adapter. It consumes
+ * a full line immediately, before ANY subsequent call (including a miss).
  */
 typedef unsigned char byte;
+
+#if defined(M16_SPARSE_BORROW) && !defined(M16_SPARSE_SHARED)
+#error Borrowed lines require the single-caller shared adapter
+#endif
 
 #if defined(M16_SPARSE_PAIR) && !defined(M16_SPARSE_MAIN)
 #error The second scratch half belongs to IRQ readers outside main-only mode
@@ -186,6 +192,11 @@ const byte *sparse_read(byte *const *pages, unsigned address, unsigned n, unsign
         k == 0x5500 || (n > first && k+1 == 0x5500)) return 0;
     p = cached(pages, k, context);
     if (!p) return 0;
+#ifdef M16_SPARSE_BORROW
+    /* afterread copies this pinned cache line to its own direct slot.
+       Partial and crossing requests still need the stable header result. */
+    if (!offset && n == 64) return p;
+#endif
     p += offset;
     result = head + 144 + context*68 + (address & 3);
     if (n > first) {

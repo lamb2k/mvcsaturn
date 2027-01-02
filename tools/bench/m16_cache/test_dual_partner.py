@@ -7,6 +7,26 @@ from dual_partner import addresses, check_reservation, frequent, install, placem
 from sparse_replay import PREFIX, Reader, bank
 
 
+@unittest.skipUnless(os.environ.get("M16_BORROW_LIB"), "Set M16_BORROW_LIB to the borrowed-line reader")
+class BorrowTest(unittest.TestCase):
+    def test_whole_lines_only(self):
+        pages, _ = bank([(0, 3, bytes(range(128)))], "shared")
+        reader = Reader(Path(os.environ["M16_BORROW_LIB"]), pages, borrow=True)
+        pages[0][144:208] = bytes([177])*64
+        self.assertEqual(reader.get(64, 64), bytes(range(64, 128)))
+        self.assertEqual(reader.slot, 6)
+        self.assertEqual(pages[0][144:208], bytes([177])*64)
+        self.assertIsNone(reader.get(0, 64, 1))
+        self.assertEqual(reader.get(63, 64), bytes(range(63, 127)))
+        self.assertIsNone(reader.slot)
+        self.assertEqual(reader.get(0, 63), bytes(range(63)))
+        before = pages[0][144:212]
+        self.assertIsNone(reader.get(127, 2))
+        self.assertEqual(pages[0][144:212], before)
+        with self.assertRaisesRegex(ValueError, "Wrong return"):
+            Reader(Path(os.environ["M16_BORROW_LIB"]), pages).get(0, 64)
+
+
 class PlacementTest(unittest.TestCase):
     def test_pins_consume_capacity_and_page_budget_first(self):
         traces = [(set(), [], [(8192, 1)]*4+[(4096, 1)]*2+[(64, 1)], {})]

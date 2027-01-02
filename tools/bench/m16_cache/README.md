@@ -1164,6 +1164,46 @@ Use `drive.data_reads` and `demand.identified_sites` to locate the remaining cal
 
 **Benchmark only.** All three successful inputs influenced selection. The fourth illustrates the risk of relying on these actions alone. Keep the original fallback, the effect-order check and the meter. Resolve the remaining caller and interrupt cases and test independent inputs before considering integration.
 
+##### Two more inputs with frozen contents
+
+Use the preceding smaller-bank command with `--origin 45000` or `--origin 55000`. Neither input was used for placement. Both are disjoint portions of the same controller recording, on the same matchup. Keep the six training inputs, stage 3, fighters 18/36/38/40 and assists 16/56 fixed. The host checker now also requires the registration order 63/18/38/51. This guards analysis only. Any runtime selector needs to check confirmed picks before substituting data and fall back on a mismatch. Changing only the last fighter to 2 gave the same registration list but left 413 of 2555 observed stock keys uncovered, compared with 0 of 2491 on the original 3948 input.
+
+* **45000** passed the request-order check. Stock → smaller bank in the slow-drive model gave 236 → 51 ROMD commands, 280 → 5 repeated sectors, 10229 → 7066 fight fields and 7125 → 4705 after update 1500. Closed holds of at least 30 fields fell from 80 to 31 (4349 → 1568 fields). The worst closed hold grew from 139 to 172. The latter started at update 2716 with 85 fields of ROMD, 30 music, 25 program, 12 effects and 20 outside commands.
+* Both runs requested 296 effects. The probe restored 422 but lost 612 at update 284, the third 611 at 2077 and 434 at 2860. Their final checks still had no sample after 31, 31 and 91 ticks. Late ticks increased from 983 to 1152. Music started at 848 versus 1301 fields, with zero underruns. No extra missed tile fetches were recorded, but the upload sets differed. The meter maximum rose from 266 to 316. Reject this trade.
+* **55000** reversed the requests for 471 and 311 around updates 964–966. The strict comparison rejects it even though all 253 effects started on the probe. No speed credit.
+
+`drive.display` separates adjacent displayed changes from the live meter. The meter counts increments for gaps of at least three ticks, including long holds. Closed gaps of 3–9 fields occupied 3032 → 3822 fields on 3948, 1898 → 2535 on 23000, 2248 → 2508 on 30200 and 3066 → 3495 on 45000. Both open edges are separate. `comparison.paired_windows` partitions updates 500–4000 in groups of ten. An overlap or a command starting in either run counts, including cuts. Across the three original comparisons, the 292 windows with neither drive active took 3166 → 3382 fields (+6.8%). On 45000 the 64 quiet windows took 779 → 844. This measures elapsed fields on matching updates. CPU time, picture count and cause cannot be inferred from drive inactivity alone.
+
+##### Can the nine observed inputs fit together?
+
+Run the following with the original counted version 5 library and stock histories.
+
+```
+python match_working_set.py IMAGE LIBRARY --training TRAIN35000 TRAIN8240 TRAIN17100 STOCK3948 STOCK23000 STOCK30200 --combine STOCK39600 STOCK45000 STOCK55000
+```
+
+The six-input plan left 84, 152 and 159 observed keys uncovered on the last three inputs. Combining all nine took 87552 bytes including directory and padding, exceeding 21 pages less 2048 bytes of scratch by 3584. Trade one supplemental direct key for one compressed key on an existing mapped page at a time. Recompute each group's byte cost, skip original mappings, duplicates and both sides of known crossing reads, and stop at the first placement that actually packs. This retained 484 stage entries and all observed keys in 84 swaps, with 290 mapping pages and 2283 compressed-bank keys occupying 83948 of 83968 bytes. The host checked all 65536 possible aligned reads against source data or the expected miss.
+
+Of 6607 distinct address and size pairs from sample and fill logs, 3000 mapped directly. The host reader returned the expected bytes on the other 3607, including noncontiguous crossings. This checks coverage independent of dispatch eligibility.
+
+This is a retrospective fit. All nine inputs now inform placement. Match-start selection, executable delivery and performance are untested for this layout. The outgoing keys accounted for 1774 recorded request starts versus 554 incoming, counting both sample and fill logs. That can increase reader work. The unused space in the six-input plan is spent here and cannot also hold a program.
+
+##### Removing one full-line copy
+
+This is a separate private slow-drive test with the six-input bank unchanged. Build the version 5 C reader with `M16_SPARSE_MAIN`, `M16_SPARSE_SHARED` and `M16_SPARSE_BORROW`. Add `M16_SPARSE_COUNT` only on the host. Use the same wide shared crossing adapter. Pass the counted library to the earlier `match_stalls.py` command and add `--borrow`. Set `M16_BORROW_LIB` to that library for tests. The SH-2 module grows from 1484 to 1516 bytes and the stage sum becomes `ff27a026`.
+
+Only a complete aligned 64-byte read can return a cache line. The adapter copies it immediately into the direct slot before another call. No other caller can rely on the pointer surviving a lookup. Split and partial reads still return the header result. Replay checks the host line tag, bytes and exact SH-2 slot or miss at each recorded refill, including the update number. The standard reader still requires the original header address.
+
+| Input | Fight fields, copy → borrow | After 1500 | Long holds | Held fields | Longest hold | Meter hitches | Late ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 6313 → 6208 | 4006 → 3923 | 11 → 12 | 503 → 544 | 80 → 82 | 986 → 966 | 1005 → 1055 |
+| 23000 | 5371 → 5306 | 3496 → 3472 | 12 → 11 | 600 → 546 | 102 → 114 | 698 → 692 | 853 → 906 |
+| 30200 | 4841 → 4830 | 3080 → 3067 | 7 → 7 | 269 → 266 | 64 → 64 | 696 → 689 | 896 → 904 |
+
+All three matched probes started every requested effect with zero music underruns, no extra missed tile fetches against stock and the same 316 meter peak. On the 390 ten-update windows quiet in both reader versions, fields fell from 4565 to 4532. This small difference leaves the larger quiet-window gap against stock open. The longest hold increased on two inputs and late ticks increased on all three.
+
+On 45000 the probe reversed 471 and 311 at update 3329. The third 611 started 31 ticks late, and 612 and 434 still failed to start. Reject the comparison. Do not promote the change on the strength of aggregate timing alone.
+
 #### Selecting the first sound read by matchup
 
 Use `python opening_effects.py IMAGE.iso --train DIR_35000 4000 --train DIR_8240 4000 --train DIR_17100 4100 --test DIR_23000 4000 --test DIR_3948 4000 --test DIR_30200 4000`. Supply the three slow training recordings from the granule budget and the three delivered runs above. Use the expanded ram0.bin, voices.tsv and step.tsv. The tool requires identical opening RAM. Check the stage and distinct input origins independently.
