@@ -34,6 +34,8 @@ class ProfileTest(unittest.TestCase):
             rows, skipped = requests(self.data.__getitem__, 6, misses_only=True)
             self.assertEqual(rows, [(6152, 2, 1)])
             self.assertEqual(skipped, {"cache_hit": 1})
+            spans, _ = requests(self.data.__getitem__, 6, misses_only=True, intervals=True)
+            self.assertEqual(spans, [(6152, 2, 15, 16)])
         for tail in (row(3, 16, LOAD, 4, 0), row(3, 15, PUT, 4, 0), row(4, 16, PUT, 4, 0), b"x"):
             self.data["ranks.bin"] = pair + tail
             with self.assertRaises(ValueError):

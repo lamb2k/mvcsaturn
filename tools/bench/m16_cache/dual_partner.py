@@ -93,12 +93,13 @@ def check_reservation(programs, owners, top):
             and programs.isdisjoint(range(620, 638)), "Lost two-partner reservation")
 
 
-def verify_ownership(read, last, *, carry=False, early_eight=False):
+def verify_ownership(read, last, *, carry=False, early_eight=False, predicted=False):
     """Check the field-change stream and independent program cache samples."""
     from compare import step_records
     from evictions import ownership
     from preload_replay import POOL as pool_map, residency
     require(not early_eight or carry, "Wrong early sound experiment")
+    require(not (predicted and carry), "Incompatible reader reservations")
     fields, _ = step_records(read("step.tsv"), last)
     init = read("sparse85.tsv").splitlines()[0].split()
     require(len(init) == 4 and init[2] == b"init" and 161 <= int(init[1]) <= 4000,
@@ -110,7 +111,7 @@ def verify_ownership(read, last, *, carry=False, early_eight=False):
     try:
         read("delivery110.tsv")
     except (FileNotFoundError, KeyError):
-        require(not carry, "Carry requires stage delivery evidence")
+        require(not (carry or predicted), "Missing stage delivery evidence")
     else:
         from stage_transfer import window
         # All verified layouts own exactly the same pages and arena.
@@ -122,7 +123,10 @@ def verify_ownership(read, last, *, carry=False, early_eight=False):
         # before entry and the full reservation appears one field after.
         # With early eight-sector service the last ordinary claim is
         # sampled at entry itself. The full claim is still at first+1.
-        if carry:
+        if predicted:
+            require(first == 7148, "Unexpected prediction start")
+            start, first_reserved = 7009, first+1
+        elif carry:
             start = first if early_eight else first-1
             first_reserved = first+1
         else:
@@ -135,7 +139,7 @@ def verify_ownership(read, last, *, carry=False, early_eight=False):
     for field, row in residency(read("residency25.bin"), start, end):
         if field == start and start < int(init[0]):
             _, programs, owners, top = ownership(row, mapping)[0]
-            require(top == 252160 and not any(owners[620:638])
+            require(top == (220160 if predicted else 252160) and not any(owners[620:638])
                     and programs.isdisjoint(range(620, 638)), "Busy before stage claim")
             observed_before = True
         if start < field <= end:
@@ -144,6 +148,10 @@ def verify_ownership(read, last, *, carry=False, early_eight=False):
             changes += 1
     samples = 0
     for field, programs, owners, top in ownership(read("rk.bin"), mapping):
+        if predicted and start < field < first_reserved:
+            require(not any(owners[620:638]) and programs.isdisjoint(range(620, 638)),
+                    "Program used pending reader pages")
+            continue
         if start < field <= end:
             check_reservation(programs, owners, top)
             samples += 1

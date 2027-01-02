@@ -1197,6 +1197,42 @@ The same command counts how many histories touched each of the 2283 selected key
 
 Keep key 45628 for now. It alone had no range requiring a packed copy, but the 17100 history includes a two-byte fill at 2920230 served by the direct map in this model. These observations explain why discarding rare keys is risky even with the lineup fixed. They cannot establish coverage of unplayed moves. For a transfer test, freeze the prediction before trying 18/36/38/2 with helpers 16/56 on stage 3 at origin 39600. This changes one partner from the stage 3 training case while retaining the same controller input. Keep unknown lineups on their ordinary load path.
 
+##### Changing one partner on stage 3
+
+Freeze the prediction before running the two passive tests. The target is 18/36/38/2 with assists 16/56. Use three recordings, in order.
+
+* Stage 3, last partner 40, input 39600.
+* Stage 3, last partner 2, input 3948.
+* Stage 0, last partner 2, input 39600.
+
+Run `python match_prediction.py IMAGE LIBRARY CONTROL1 CONTROL2 CONTROL3` with the counted version 5 host reader. Use the union of sampled reads and attributed fills. Keep the original direct tables covered and replace 314 redundant stage entries. First assign 40 slots by fill frequency, then rank groups by bytes saved per new direct slot, counting alignment and directory entries. Recheck crossings against the final table order. The 484-entry stage maps 294 distinct pages together with the preceding tables. The 2114 packed keys use 83940 of 83968 bytes. The host checked every aligned key and 2839 packed ranges out of 5263 distinct training ranges. Both key lists are pinned by their hashes in the checker.
+
+Add `--score PASSIVE --origin 39600` or use 65000. The original Trial 4 slow Ymir recordings used the same assists, stage and lineup. Input 39600 tests transfer across matches. Input 65000 had no part in selecting these lists. Count each complete byte range once in the first column, including requests that cross keys. The other columns count events.
+
+| Input | Distinct ranges covered | Eligible fills covered | Confirmed misses covered | Fields waiting on uncovered misses | Of those, in closed holds of 30+ fields |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 39600 | 2321/2321 | 681/681 | 125/125 | 0 | 0 |
+| 65000 | 1664/1723 | 255/277 | 24/28 | 51 | 12 |
+
+These are coverage estimates on fixed requests. Miss windows are the intervals between the cache call and its answer, which can include other work. Exclude hits and the seven opening misses in each run. The reader cannot automatically intercept every covered request. Across the 59 uncovered ranges on 65000, 53 keys were absent, including 46 missing from the entire catalog. Neither partner table supplied any of the 53. A separate look at stage 3 with partner 40 and the same input found all 59 exact ranges there. That recording was outside the frozen prediction.
+
+##### Running the frozen prediction
+
+**Keep this experiment private.** Two paired slow-drive Ymir runs show fewer long freezes. Both add missed tile fetches by key and increase cumulative late sound ticks. The independent input also records more meter hitches. The test does not verify visible parity, audible parity, the parked report screen or physical Saturn performance.
+
+Use the stage-only version 5 reader without changes to the sound plan or cartridge timing. The private harness checks both teams, assists and stage at activation and at the read site. Replace the second stage 3 read in memory only. Load the proposed direct and compressed data through the existing 16/35/7 sector adapter with expected sum `0x0f991f20`. The SH-2 reads and verifies the bytes, while routing and harness checks are uncharged. On both recordings the last preceding cache snapshot was at field 7121. The transfer ran at 7148–7197, the next cache snapshot confirmed retirement of exactly 34 tags, and all 3817 registrations checked at field 7211. The reservation appeared at 7149 after the last ordinary allocation snapshot at 7009. Account for 295 live mapping pages at registration.
+
+Add `--trial TRIAL --logs PASSIVE.dsk TRIAL.dsk` to the scoring command. The diagnostic prints both streams before the strict comparison. Check all 4001 gameplay rows, opening RAM, 41 fighter samples, program order, drive commands, effects and meter. Control and trial use the same 150 ms seek and 150 sectors per second. Fight duration runs from update 5 through 4000. Update 5 itself arrived 31 fields later in both trials.
+
+| Input | Game-data commands | Program commands | Fight fields | Fields after 1500 | Closed holds ≥30 | Held fields | Longest | Meter hitches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 39600 | 128 → 6 | 52 → 49 | 8678 → 6510 | 5975 → 4495 | 57 → 26 | 3039 → 1129 | 156 → 98 | 811 → 782 |
+| 65000 | 31 → 6 | 10 → 10 | 5367 → 4980 | 3241 → 3234 | 15 → 5 | 552 → 231 | 63 → 63 | 705 → 717 |
+
+* On 39600 the strict comparison rejects the first-check order of effects 311 and 350 at positions 282–283. They started together on the control and one field apart on the trial. Both had zero recorded delay. All four runs lacked the first start of 422 and recorded zero music underruns. Late ticks rose from 1370 to 1587 and from 628 to 747. First music moved from 1373 to 1340 and from 1057 to 1052 fields after the start.
+* On both inputs missed fetches fell from 295 to 241. Counting differences by key gives 73 fewer and 19 extra. The meter maximum rose from 313 to 343 in both pairs. The strict comparison on 65000 completes but that alone cannot qualify the change.
+* Both runs fetched four bytes at 1938372 at update 15 before the compressed reader was active. After activation the five remaining requests on 39600 were all present in the bank. Three came through caller `0x060815f4`. Investigate dispatch eligibility there before spending more memory. On 65000 the five remaining requests were absent, including a one-byte read at 1681854 that did not trigger a confirmed miss on the passive stream. Simply adding the partner-40 history at 65000 to the frozen placement costs 86448 bytes. A retrospective attempt grouping crossings and ranking marginal savings reached 84212 bytes, still 244 over budget. The subsequent within-page exchange found no fit with crossings protected. This does not establish a lower bound.
+
 ##### Gameplay with the nine-input preload
 
 Use the smaller bank command with both `--working STOCK3948 STOCK23000 STOCK30200` and `--combine STOCK39600 STOCK45000 STOCK55000`. Keep `--six --batches`, the original three training inputs and the standard version 5 reader without borrowing. This rebuilds both key sets. The checker requires all three changed transfers (16, 35 and 7 sectors), the unchanged selection load and exact stage contents. The stage sum is `25941c9d`. The runs use the private slow-drive Ymir model with standard cartridge timings. They do not qualify hardware performance.

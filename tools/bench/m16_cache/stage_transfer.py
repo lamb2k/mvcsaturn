@@ -16,8 +16,10 @@ WORKING_SET = (SLICES[0], (896, 35, b"1b2306a640568230"), (931, 7, b"ba4a60d3a01
 BORROW = (SLICES[0], (896, 35, b"f8f817409cc2f77a"), WORKING_SET[2])
 COMBINED = ((880, 16, b"94942545bea8f603"), (896, 35, b"c50f4883b2b91ec7"),
             (931, 7, b"954b2b87d1539094"))
+PREDICTED = ((880, 16, b"8522eff5a03ecd39"), (896, 35, b"560513bb46dbb39a"),
+             (931, 7, b"b83b6c26f6ea2695"))
 LAYOUTS = {"base": SLICES, "recurring": RECURRING, "follow": FOLLOW, "working": WORKING_SET,
-           "borrow": BORROW, "combined": COMBINED}
+           "borrow": BORROW, "combined": COMBINED, "predicted": PREDICTED}
 
 
 def results(raw, start, stop, *, layout="base"):
@@ -167,6 +169,14 @@ def report(read, drive, *, opening=False, extended=False, unused=False, layout="
                 "Conflicting opening plans")
         sound = transfer(read, records, stop, fields, six, pin_pair=pin_pair)
     snapshot = sound["returned"] if sound else stop
+    prior = start
+    if layout == "predicted":
+        # Partner 2 has no cache call at the read site. The final preceding
+        # return and first post-load call must still be adjacent records.
+        prior = 7121
+        require((start, stop) == (7148, 7197) and not any(
+            row[3] == b"ROMD.BIN" and prior < int(row[0]) <= stop
+            for row in map(bytes.split, read("ldchk.tsv").splitlines())), "Interrupted prediction")
     if carry:
         # The prefix and a program now run before the next ROMD call.
         # The adjacent snapshots still have to prove exact tag retirement.
@@ -180,7 +190,7 @@ def report(read, drive, *, opening=False, extended=False, unused=False, layout="
                 "Missing or interrupted carry snapshot")
     result = dict(start=start, seek=int(cmd[0]), reads=times, returned=stop,
                   drive_end=int(cmd[14]), extra_sectors=advanced-58,
-                  retired=retired(read("ranks.bin"), start, snapshot),
+                  retired=retired(read("ranks.bin"), prior, snapshot),
                   read_fields=times[-1]-times[0], verification_fields=stop-times[-1],
                   through_step_one=fields[1]-fields[0])
     if sound:

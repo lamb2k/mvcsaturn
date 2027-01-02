@@ -48,7 +48,7 @@ def fill_ranks(raw, first, stop):
             if active and key[2] != 4160]
 
 
-def requests(read, last, *, before=None, misses_only=False):
+def requests(read, last, *, before=None, misses_only=False, intervals=False):
     fields, _ = step_records(read("step.tsv"), last)
     answers = []
     for line in read("answers.tsv").splitlines():
@@ -94,7 +94,7 @@ def requests(read, last, *, before=None, misses_only=False):
         elif address // 64 <= 0x5500 <= (address + size - 1) // 64:
             rejected["title"] += 1
         else:
-            eligible.append((address, size, hi - lo))
+            eligible.append((address, size, lo, hi) if intervals else (address, size, hi-lo))
     return eligible, rejected
 
 
