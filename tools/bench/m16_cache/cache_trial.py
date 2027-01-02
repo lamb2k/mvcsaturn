@@ -1,4 +1,4 @@
-"""Assemble the two M16 cache experiments. Work on copies of link sections only."""
+"""Assemble M16 cache experiments. Work on copies of link sections only."""
 import argparse
 import os
 from hashlib import sha256
@@ -11,8 +11,10 @@ HERE = Path(__file__).resolve().parent
 TRIALS = {
     "epoch": (0x0603E310, "entry", "3d36a59660a7198b2e118032179363fc13f1b43afd1176ade6ed374ae670096f"),
     "save": (0x0600F1C0, "redirect", "3236761540fb6ee52309c889b5a145c7d43e4d79541b96614b15fa1b6f14efdc"),
+    "cost": (0x06026B84, "entry", "3a0cfc7d02d22e1eab631491bbbe403000527edeaca56e3f20ff3b0a7458a87b"),
+    "guard": (0x06026B84, "entry", "8e8ce84039cd78f30e6f3c3e19136f9aefbadbff92669b33cff4821cf8d5c5ef"),
 }
-# Both trials use the original release layout, including the data counters.
+# All trials use the original release layout, including the data counters.
 SYMBOLS = {
     "_keep_ctr": 0x002D5018, "_rk_ctr": 0x002D4D34,
     "_keep_store": 0x0600F5A0, "_rk_room": 0x0603E2E8,
@@ -28,7 +30,11 @@ def assemble(name, compiler):
     with TemporaryDirectory() as tmp:
         def run(tool, *args):
             subprocess.run([tools / (tool + ".exe"), *args], cwd=tmp, env=env, check=True)
-        run("as", "-big", "--isa=sh2", "-o", "trial.o", HERE / (name + ".s"))
+        source, flags = name, []
+        if name in ("cost", "guard"):
+            source = "turn"
+            flags = ["--defsym", "ENABLE=" + str(int(name == "guard"))]
+        run("as", "-big", "--isa=sh2", *flags, "-o", "trial.o", HERE / (source + ".s"))
         run("ld", "-Ttext=" + hex(address), "-e", entry, "-o", "trial.elf", "trial.o")
         run("objcopy", "-j", ".text", "-O", "binary", "trial.elf", "text.bin")
         code = (Path(tmp) / "text.bin").read_bytes()
@@ -58,6 +64,23 @@ def experiment(sections, symbols, name, compiler):
         # Drop the assembler alignment nop. The original literal pool stays in place.
         start = 0x0603E312 - origin
         result[".hw"] = origin, runtime[:start] + code[2:] + runtime[start + 28:]
+    elif name in ("cost", "guard"):
+        # Reuse the duplicate keep_ctr literal for the call target. The delay
+        # slot clears r3. The helper either returns to the normal placement
+        # path or jumps to the counter store with RK_BAD still in r5.
+        buf = bytearray(runtime)
+        address = TRIALS[name][0]
+        for pc, before, after in (
+            (address, bytes(88), code),
+            (0x0603E336, bytes.fromhex("d214"), bytes.fromhex("d213")),
+            (0x0603E344, bytes.fromhex("e30022316593"), bytes.fromhex("d010400be300")),
+            (0x0603E388, symbols["_keep_ctr"].to_bytes(4, "big"), address.to_bytes(4, "big")),
+        ):
+            start = pc - origin
+            if len(before) != len(after) or buf[start:start + len(before)] != before:
+                raise ValueError(f"Unexpected instruction or data at {pc:#x}")
+            buf[start:start + len(after)] = after
+        result[".hw"] = origin, bytes(buf)
     else:
         # Place the handler in the reserved padding. Never copy the .org fill bytes.
         buf = bytearray(block)
