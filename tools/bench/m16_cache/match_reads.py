@@ -1,5 +1,6 @@
 """Compare observed game-data requests to the selected team's preload tables."""
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import struct
@@ -8,6 +9,24 @@ from compare import require
 from drive_overlap import directory
 from partner_preload import catalog, cold
 from sparse_replay import select, trace
+
+
+def membership(tables, plan, recording):
+    """Count overlapping catalog labels without assigning a key to a single owner."""
+    a, b, c, d = plan["roster"]
+    roles = {"common": set(tables[63]), "point": set(tables[a]) | set(tables[c]),
+             "partner": set(tables[b]) | set(tables[d]), "stage": set(tables[48+plan["stage"]])}
+    seen, _, fills, _ = recording
+
+    def label(key):
+        return "+".join(name for name, keys in roles.items() if key in keys) or "outside"
+
+    def request(address, size):
+        # Check both halves before assigning one label to a crossing request.
+        labels = {label(k) for k in range(address//64, (address+size+63)//64)}
+        return labels.pop() if len(labels) == 1 else "mixed"
+
+    return dict(keys=Counter(map(label, seen)), fills=Counter(request(a, n) for a, n in fills))
 
 
 def classify(tables, plan, recording, supplements=None):
@@ -75,6 +94,10 @@ if __name__ == "__main__":
             extras = dict(wide=bank, one=bank | first, both=both | first,
                           partner_slots=first, frequent_slots=set(mapped)-set().union(*loaded),
                           mixed_slots=set(mixed)-set().union(*loaded))
-    checks = [classify(tables, plan, matched_trace(lambda f: (Path(d)/f).read_bytes(), int(n), plan), extras)
-              for d, n in args.check]
+    checks = []
+    for d, n in args.check:
+        recording = matched_trace(lambda f: (Path(d)/f).read_bytes(), int(n), plan)
+        report = classify(tables, plan, recording, extras)
+        report["membership"] = membership(tables, plan, recording)
+        checks.append(report)
     print(json.dumps(dict(plan=plan, checks=checks), indent=2))

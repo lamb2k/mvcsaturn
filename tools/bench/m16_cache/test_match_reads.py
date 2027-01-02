@@ -1,9 +1,18 @@
 import unittest
 
-from match_reads import classify, matched_trace
+from match_reads import classify, matched_trace, membership
 
 
 class MatchReadTest(unittest.TestCase):
+    def test_shared_stage_keys_and_crossing_fills(self):
+        tables = {63: [0], 18: [0, 1], 38: [1], 36: [1, 2], 40: [2], 51: [1, 3]}
+        plan = dict(roster=[18, 36, 38, 40], stage=3)
+        recording = (set(range(5)), [], [(64, 2), (127, 2), (192, 4), (256, 2)], {})
+        self.assertEqual(membership(tables, plan, recording), dict(
+            keys={"common+point": 1, "point+partner+stage": 1, "partner": 1,
+                  "stage": 1, "outside": 1},
+            fills={"point+partner+stage": 1, "mixed": 1, "stage": 1, "outside": 1}))
+
     def test_overlap_and_whole_request(self):
         tables = {63: [0], 18: [0, 1], 36: [1, 2], 40: [2, 3], 22: [3, 4]}
         plan = dict(loaded=[63, 18], skipped=[36, 40])

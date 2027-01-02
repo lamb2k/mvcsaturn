@@ -456,6 +456,23 @@ Both new recordings passed checks for all 4001 gameplay rows, opening RAM, 41 fi
 
 Both longest holds now surround updates 3026 to 3034. Of seven attributed data misses at update 3026 (one-based reader count 3027), three keys occur in entry 40, one in 36 and three in none of the standard ROMG lists. Membership is evidence for preload selection, not proof that a particular fighter caused the request. Test budget sharing between both partners and common data before spending more space on gaps for the first partner.
 
+#### What belongs to the stage and the fighters?
+
+Run the command below on the four passive Trial 4 slow-model recordings. The membership counts preserve overlapping labels. Point covers the two starting fighters, partner covers both reserves, common is entry 63 and stage is entry 51. Outside means absent from these six tables. Each eligible fill request gets one label combination, or mixed if it crosses between combinations. Fills include cache hits and repeated requests. They cannot be treated as drive commands.
+
+```
+python match_reads.py IMAGE.iso --roster 18 36 38 40 --stage 3 --check DIR3948 4000 --check DIR23000 4000 --check DIR30200 4000 --check DIR39600 4000
+```
+
+| Input | Observed stage keys | Also in fighter tables | Partner-only fills | Outside fills | Mixed fills | All eligible fills |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3948 | 400 | 391 | 1288 | 585 | 20 | 1901 |
+| 23000 | 402 | 393 | 815 | 269 | 21 | 1116 |
+| 30200 | 414 | 405 | 342 | 240 | 24 | 618 |
+| 39600 | 419 | 410 | 79 | 547 | 28 | 682 |
+
+Only nine observed stage keys in each recording have no fighter label. To test attribution, keep 3948 fixed and change just the last partner from 40 to 2. Both lineups retain the same four cold tables. Separately change the original lineup's stage to 0. Predict the combined change before inspecting its recording, and count whole requests, including both halves of crossing reads. These are proposed controls. The four histories above all use the original team.
+
 #### How much does the matchup predict?
 
 Run `python match_reads.py IMAGE.iso --roster 18 36 38 40 --stage 3 --train DIR35000 DIR8240 DIR17100 --check DIR3948 4000 --check DIR23000 4000 --check DIR30200 4000`. Use the passive 3948 recording and the two earlier stage-slot recordings. Without training the tool can inspect other four-fighter lineups. Supply the recorded stage. The tool checks the roster against opening RAM and uses the cold model for placement. It counts distinct observed 64-byte keys through the field before update 4000. Each key is assigned once in order of precedence, even if several tables contain it.
