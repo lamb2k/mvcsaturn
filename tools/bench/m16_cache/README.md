@@ -142,6 +142,18 @@ For matchup A, inspect the reads of 829 at steps 626, 1789 and 2650. The same fi
 
 `lead829.patch` selects the first row in a test copy of the Trial 4 maker. From that copy's repository root use `git apply --check tools/bench/m16_cache/lead829.patch` before applying it. The resulting list has SHA-256 `90cb10003d30c3279d391cdbc223e070237296db05a85f73661df187eb200ae4`. Only the 8192-byte block at sector 4716 of ROMD should change. The timing comparison requires identical inputs through the first delivery of that block.
 
+## Which packed reads finished during a freeze?
+
+Run `python -B tools/bench/m16_cache/holds.py DIR --last 3600 --limit 10` on an M16 capture containing `step.tsv`, `visible.bin`, `ranks.bin` and `ldchk.tsv`. Use the recorded last update, either 3600, 4000 or 4100. The 4100 run is scored through 4000. The report orders closed gaps between changes in the shown picture counter, starting at update 5. A transfer belongs to a gap if it completed after the earlier presentation and by the later one.
+
+The tag state describes the requested sector at the lookup that led to the packed read.
+
+* `unseen` means the recorded cache never held this tag through the lookup. The recording starts in the fight and cannot rule out earlier use during loading.
+* `removed` means the tag was present in an earlier snapshot and has since disappeared. Its old storage may already be occupied.
+* `present` means the lookup missed despite the tag. Check ownership and the data checksum.
+
+`repeat` separately tracks earlier requests covering that sector, including multi-sector requests. An earlier preload can leave a tag for a sector that has never been requested. The output excludes raw reads, program loads and audio. A completion during a gap does not measure how many fields a different layout would save.
+
 ## Which displaced sectors were requested again?
 
 Run `python -B tools/bench/m16_cache/evictions.py DIR` on a Trial 4 diagnostic directory with `step.tsv`, `ranks.bin`, `rk.bin` and `rkpg.bin`. Supply `--last 3600` for the shorter A recording or `--last 4100` for an extended run. The window starts at step 5 and ends before step 4000 or the earlier final step. Synthetic checks run with `python -B tools/bench/m16_cache/test_evictions.py`.

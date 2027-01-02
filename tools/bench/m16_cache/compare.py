@@ -33,7 +33,7 @@ def step_records(data, last):
     return fields, rows
 
 
-def picture_gaps(data, begin, end):
+def picture_changes(data, begin, end):
     # This recorder wrote its binary stream through Windows text mode.
     raw = data.replace(b"\r\n", b"\n")
     require(raw.replace(b"\n", b"\r\n") == data and len(raw) % 72 == 0,
@@ -50,6 +50,11 @@ def picture_gaps(data, begin, end):
         previous = serial
     require(len(changes) >= 2 and max(changes[0] - begin, end - changes[-1]) < 30,
             "Long open interval at comparison boundary")
+    return changes
+
+
+def picture_gaps(data, begin, end):
+    changes = picture_changes(data, begin, end)
     return [b - a for a, b in zip(changes, changes[1:])]
 
 
