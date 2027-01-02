@@ -2,6 +2,16 @@
 
 Development branch only. The release build does not import these tools.
 
+## Tile lookup experiment
+
+Run `python tile_index.py CAPTURE --last 4000` from this directory with the original 8,192-head recorder's `step.tsv` and `slots.bin`. Use 3600 for the shorter route. The replay warms both indexes from startup, counts from update 5 up to the last update (capped at 4000), and preserves every recorded upload and replacement.
+
+Halving the index would leave 8 KiB available in high work RAM. Both variants have 3,584 texture slots. `added_find_calls` counts original inline hits displaced from the front of a merged chain. Each such lookup checks the head and starts the search again. Probe totals include recorded inline hits and searches inside the lookup routine, including prefetch. They exclude memo hits and failed caller checks before ordinary searches. Unlink totals count entries inspected during replacement. These counts cannot predict frame times on their own.
+
+`tile_index.trial(sections, symbols)` returns the offset within the original low RAM section and the old and new bytes for the initialization count. Apply only to a separate benchmark copy and recompute startup checks. Keep the unused upper half reserved to isolate lookup cost. Verify 4,096 heads at initialization, compare matched gameplay and sound on both drive models, and check tile placements before considering any reuse of that memory.
+
+## Program and data cache
+
 These SH-2 experiments study the competition between cached program sections and data reads. When a data allocation fails repeatedly, the game can give up a saved program section. If the next move needs it again, another disc read can stall the fight.
 
 * **epoch** restarts the count on the next failed placement after a successful program save or reuse. This affects the allocation failure path throughout a fight.
