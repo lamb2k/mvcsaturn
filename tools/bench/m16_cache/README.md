@@ -536,6 +536,36 @@ On 39600, the passive capture stops 172 fields into a hold starting at update 39
 
 **Do not promote this layout.** Both trials added two closed long holds. The worst in-game meter reading increased from 346 to 363 in both tests. Music had no recorded underruns. With each matched input the opening, gameplay columns, 41 fighter samples, program and effect request order and tile misses by key agreed. The different uploads and missed starts still require visual and sound checks. No game build changed.
 
+#### Combined program and data read
+
+Run `python action_trial.py IMAGE.iso CONTROL TRIAL --logs CONTROL.dsk TRIAL.dsk --origin 39600` from this directory on expanded paired recordings. Use the original trial 4 image. The program recreates a temporary transfer in host memory for verification. It writes no disc files. The 39600 pair uses 4100 updates and follows pending starts and picture holds across the 4000 boundary.
+
+The private slow-drive Ymir adapter waits for a request for 14 after 207 on the same update. At a normal low slot lookup it checks capacity, temporarily supplies a duplicate extent at OVL sector 246, and requests 19 sectors on the original seek. The adapter restores the original mapping after the transfer. A real disc would need separate space for the combined extent. This test does not include the change to disc placement.
+
+The first six sectors contain 14, the next nine contain 209, then the seven half sectors in ascending order and a KiB reserved for the test. In that last KiB two short SH-2 routines call keep_copy on the slave. The first returns the byte count to the program reader so the original program check and relocation still run. The second services a normal cache miss in the next eight updates, returning success only after copying the requested KiB. Eligibility, address selection, dispatch and independent byte verification run on the host without a time charge. The drive transfer and copies run in the emulator. Standard cartridge timing, unchanged audio scheduling and no new permanent cache reservation.
+
+Check the combined read against the original program and game data, the recorded transfer digest, the drive command and the source and destination slots. Match the separate in-slot delivery of 209 to its program call. Verify each data return against the cache call and a byte-checked fill answer. The program cache lookup for 209 still misses. Count physical commands in the emulated drive log separately from lookups.
+
+For the stage 3 training histories, use `--origin 3948`, `--origin 8240` and `--origin 35000` on 4000-update recordings without a follow-up tail. Require the same controller input, gameplay, fighter samples, ordered program calls, data requests including update and range, and effect order. The action column is the elapsed field count across eight updates from the trigger. The later column spans the rest of the fight through the start of update 4000. Each pair has identical time before the action. Holds last at least 30 fields.
+
+| Input | Action | Later | Total from 5 | Commands | Repeat data misses | Long holds | Held fields | Peak |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 39600 | 246 → 116 | 8870 → 9057 | 10970 → 11027 | 528 → 533 | 97 → 101 | 75 → 83 | 4140 → 4429 | 174 → 212 |
+| 3948 | 267 → 174 | 6738 → 6737 | 9287 → 9193 | 416 → 409 | 24 → 22 | 67 → 66 | 3350 → 3315 | 172 → 129 |
+| 8240 | 227 → 98 | 6344 → 6348 | 8077 → 7952 | 310 → 306 | 26 → 30 | 42 → 44 | 1975 → 1856 | 137 → 79 |
+
+The first 107 commands from update 5 up to the new read match at 39600. The drive transfers the 19 sectors in 18 fields. Program 209 copies in one observed field. All seven data deliveries match the original bytes. Even so, the 989 matched cache requests gained 37 hits and lost 37. Sector 2644, normally carried with 2127, missed on the same update. Sector 310 needed another read at 943. A program copy became a disc read for 18 at 1734, 209 at 2103 and 233 at 3842. The original 130-field saving was smaller than the later loss of 187 fields. Reject this layout for release.
+
+At 3948 and 8240 the action was shorter and the later window changed by at most four fields. The 8240 fight still had two more long holds. Neither lost an effect start, though total late delay rose from 857 to 868 and 720 to 728 ticks respectively. At 39600 the first start of 502 returned. Across these three comparisons tile misses by key agreed, uploads differed, the worst in-game reading was unchanged and there were no music underruns. Visual and listening checks remain open.
+
+The fourth input, 35000, fails the effect order check. Of 317 requests the zero-based positions 241 and 242 switched from 18 then 611 to 611 then 18. Both runs missed only the first start of 422. Exclude the timing pair.
+
+#### Keeping the neighbours in two reads
+
+Add `--full-blocks` to the same comparison. Instead of servicing individual ranges, extend both program reads with the exact original four-sector blocks starting at 3996, 4788, 4812, 4500, 7268, 8888 and 4408 in ROMD.BIN. The seven blocks contain 29 distinct sectors. If the first slot has room for 53248 bytes, attach five blocks to 14 and two to 209. Otherwise attach three and four. Check the actual capacity of both slots. This uses 26 + 17 sectors or 18 + 25 sectors.
+
+On a request for one of those blocks, the private adapter checks the source slot and the eight-update window. The SH-2 copies the whole 8192 bytes to the normal buffer. The game runs the original block checksum, decode, answer and cache insertions, including the neighbours and their ordering. The copy routine uses unused padding outside each program's declared size. Cache misses still count even when this replaces a drive command. Compare program and data drive commands separately. The same temporary mapping and host timing limitations apply.
+
 #### Keeping programs from the first read of a move
 
 Run `python burst_retention.py IMAGE.iso CONTROL TRIAL --logs CONTROL.dsk TRIAL.dsk --groups 33 40` or supply only the tested group. Both recordings need 4101 step rows through update 4100. The control repeats the stage 0 passive run with partner 2 at input 39600. Its steps, fighter samples and visible serial stream reproduce the earlier recording through its cutoff. Use `--focus 845` or `--focus 1059` to examine earlier stalls.

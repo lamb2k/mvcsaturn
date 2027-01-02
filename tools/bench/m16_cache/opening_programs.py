@@ -28,7 +28,12 @@ def requests(raw, loader, table):
         group, sectors = table[int(row[4])]
         require(len(row) == 9 and row[2] == b"read" and row[7] == b"same"
                 and int(row[5]) == sectors and int(row[6]) == 2048*sectors, "Bad program transfer")
-        transfers.append((int(row[0]), group))
+        transfers.append((int(row[0]), group, "disc"))
+    return match_transfers(raw, transfers)
+
+
+def match_transfers(raw, transfers):
+    """Match explicit, already verified completions to the nested program calls."""
     stack, events = [], []
     i = 0
     for line in raw.splitlines():
@@ -57,13 +62,15 @@ def requests(raw, loader, table):
                     require(i < len(transfers) and transfers[i][1] == g
                             and transfers[i][0] >= field, "Missing program read")
                     current[6] = transfers[i][0]
+                    current[5] = transfers[i][2]
+                    require(current[5] in ("disc", "bundle"), "Unknown program delivery")
                     i += 1
             continue
         require(dst == current[3] and status != "pending", "Incomplete program load")
         pages = [tuple(map(int, x.split(b":"))) for x in row[19].split()]
         owned = [p for p in pages if p[0] == g]
         require(len(owned) <= 1 and all(len(p) == 5 and p[2] > 0 for p in owned), "Bad run pages")
-        if status == "disc":
+        if status in ("disc", "bundle"):
             require(current[6] <= field, "Late program transfer")
         if status is None:
             require(owned, "No matching in-place program")

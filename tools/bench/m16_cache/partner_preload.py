@@ -166,6 +166,8 @@ def verify(romg, romd, trained, read, last, *, gaps=False, direct_histories=None
 
 # Space-separated pad columns for steps 0..4000 from the original input histories.
 PADS = {
+    8240: "9fdab2f9a0d421909577e5fb6c8d530fa5bac426833edda1a6b15bc820976272",
+    35000: "0fed22de2167ae01fb4af5122853aa80d24bee9127b5516f18baee35c537a4ef",
     3948: "6eca446b4b06ac3032b4b6a628291cd1ea6b132f98c5a7d8c4713bf431d2cf72",
     23000: "36d2d433d11a183015e3a6058e1c9d5cc438f18be51a31adda8bc069a8db71e4",
     30200: "e274561a58a3fbd17676c5a629310230cdfab91dcbb23792b2bfcd6098f246b4",
