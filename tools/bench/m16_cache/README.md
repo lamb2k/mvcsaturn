@@ -20,3 +20,13 @@ Compare identical inputs, fighter state and read requests before comparing elaps
 `preload.c` contains the independent reader experiment. Its directory and packed slices share a 35-page budget. A caller must verify the complete immutable block, serialize lookups with changes of ownership and revoke each page before reusing it. A lost directory invalidates the entire block. A partial answer is scratch data. On failure, discard it and use the ordinary reader. The runtime still needs its own ownership and integrity checks.
 
 Run the host test in a temporary directory using a C compiler. For example, in a Visual Studio developer prompt, run `cl /W4 /WX /O2 PATH_TO_TEST_PRELOAD_C` and then `test_preload.exe`. The test constructs its input in memory. It checks slice bounds, compressed references, multi-sector reads, damaged data and page reuse. It does not require a disc or measure gameplay speed.
+
+## Compare two emulator runs
+
+Use `python -B tools/bench/m16_cache/compare.py BASELINE TRIAL` with two unpacked M16 diagnostic directories. Both must come from the same scenario and drive model. This is an offline tool for the instrumented Ymir recorder. The on-disc fight report does not generate these files.
+
+Each directory supplies `step.tsv`, `visible.bin`, `ranks.bin`, `keep.tsv` and `voices.tsv`. The reader expects steps 0 through 4000. For two extended runs, supply `--last 4100`. It verifies all steps and the complete ordered data and program requests, including any extension. A change in pad input, combat columns or fighter hashes stops the comparison.
+
+Elapsed time covers steps 5 to 4000 in refreshes. The second time window starts at step 600. The tool counts closed intervals of at least 30 refreshes between changes of the displayed picture. Cache misses and sound events use the first window, excluding its end. Late sounds started more than one tick after their due time. The output reports clip order and full sound schedule separately. Whole-memory hashes can differ even when the fighter hashes match. A successful comparison does not certify identical graphics or audio.
+
+Run `python -B tools/bench/m16_cache/test_compare.py` for synthetic regression tests.

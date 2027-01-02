@@ -1,0 +1,167 @@
+"""Compare two complete M16 cache traces without packaging any capture data."""
+import argparse
+import json
+from pathlib import Path
+import struct
+
+STEP = "n field gf upd tick rng1 rng2 count timer pad p1 p3 p2 p4 hfight hall queued dropped".split()
+GAME = [STEP.index(k) for k in "gf upd rng1 rng2 count timer pad p1 p3 p2 p4 hfight".split()]
+LOAD = 0x06010C20
+PUT = 0x0601091C
+RECORD = 338 * 4
+
+
+def require(test, message):
+    if not test:
+        raise ValueError(message)
+
+
+def steps(data, last):
+    lines = data.decode("ascii").splitlines()
+    require(lines and lines[0].split() == STEP, "Unexpected step columns")
+    rows = [line.split() for line in lines[1:]]
+    require(last >= 4000 and len(rows) == last + 1, "Unexpected step count")
+    require(all(len(row) == len(STEP) and int(row[0]) == i for i, row in enumerate(rows)),
+            "Incomplete step sequence")
+    fields = [int(row[1]) for row in rows]
+    require(fields[0] >= 1 and fields == sorted(fields), "Invalid refresh sequence")
+    return fields, rows
+
+
+def picture_gaps(data, begin, end):
+    # This recorder wrote its binary stream through Windows text mode.
+    raw = data.replace(b"\r\n", b"\n")
+    require(raw.replace(b"\n", b"\r\n") == data and len(raw) % 72 == 0,
+            "Invalid visible stream")
+    rows = list(struct.iter_unpack("<18I", raw))
+    require(end <= len(rows) and all(v[0] == i for i, v in enumerate(rows, 1)),
+            "Incomplete visible stream")
+    previous = rows[begin - 1][1]
+    changes = []
+    for field, serial, *_ in rows[begin:end]:
+        require(0 <= serial - previous <= 2, "Invalid shown serial")
+        if serial != previous:
+            changes.append(field)
+        previous = serial
+    require(len(changes) >= 2 and max(changes[0] - begin, end - changes[-1]) < 30,
+            "Long open interval at comparison boundary")
+    return [b - a for a, b in zip(changes, changes[1:])]
+
+
+def requests(data, begin, end):
+    require(data and len(data) % (2 * RECORD) == 0, "Incomplete cache calls")
+    order, misses = [], 0
+    for i, offset in enumerate(range(0, len(data), 2 * RECORD), 1):
+        left = struct.unpack_from(">10I", data, offset)
+        right = struct.unpack_from(">10I", data, offset + RECORD)
+        require(left[0] == right[0] == i and left[1] <= right[1] and
+                left[3] in (LOAD, PUT) and right[3] == 0 and left[4] == right[4],
+                "Invalid cache call pair")
+        if left[3] == LOAD:
+            require(right[8] in (0, 1) and left[6] > 0, "Invalid load result")
+            order.append(left[4:7])
+            if begin <= left[1] < end and not right[8]:
+                misses += 1
+    require(order, "No data requests")
+    return order, misses
+
+
+def program_requests(data, begin, end):
+    order, misses = [], 0
+    pending = None
+    for line in data.splitlines():
+        fields = line.split()
+        if len(fields) < 8:
+            raise ValueError("Short program cache record")
+        if fields[2] != b"load":
+            continue
+        field, returning, section, hit = (int(fields[i]) for i in (0, 3, 4, 7))
+        if returning == 0:
+            require(pending is None, "Nested program request")
+            pending = (field, section)
+        else:
+            require(returning == 1 and pending is not None and pending[1] == section
+                    and field >= pending[0] and hit in (0, 1), "Invalid program return")
+            order.append(section)
+            if begin <= pending[0] < end and not hit:
+                misses += 1
+            pending = None
+    require(order and pending is None, "Incomplete program requests")
+    return order, misses
+
+
+def voices(data, begin, end):
+    queued = {}
+    for line in data.splitlines():
+        parts = line.split()
+        require(parts and parts[0] in (b"C", b"Q", b"K"), "Invalid sound record")
+        if parts[0] == b"C" or not begin <= int(parts[1]) < end:
+            continue
+        clip, due, born, now = map(int, parts[4:8])
+        key = (clip, due, born)
+        if parts[0] == b"Q":
+            queued.setdefault(key, None)
+        else:
+            require(key in queued and queued[key] is None and now >= due,
+                    "Unpaired sound start")
+            queued[key] = now - due
+    require(queued, "No sound requests")
+    late = [delay for delay in queued.values() if delay is not None and delay > 1]
+    return list(queued), {
+        "requests": len(queued),
+        "missing": sum(v is None for v in queued.values()),
+        "late": len(late),
+        "late_sum": sum(late),
+    }
+
+
+def measure(read, last):
+    fields, rows = steps(read("step.tsv"), last)
+    begin, end = fields[5], fields[4000]
+    gaps = picture_gaps(read("visible.bin"), begin, end)
+    long = [gap for gap in gaps if gap >= 30]
+    order, misses = requests(read("ranks.bin"), begin, end)
+    programs, program_misses = program_requests(read("keep.tsv"), begin, end)
+    sounds, audio = voices(read("voices.tsv"), begin, end)
+    metrics = {
+        "elapsed_fields": end - begin,
+        "fields_after_step_600": end - fields[600],
+        "closed_holds_30": len(long),
+        "held_fields_30": sum(long),
+        "longest_hold": max(gaps),
+        "data_requests_full_trace": len(order),
+        "data_misses": misses,
+        "program_requests_full_trace": len(programs),
+        "program_misses": program_misses,
+        "sound": audio,
+    }
+    return rows, order, programs, sounds, metrics
+
+
+def compare(before, after, last=4000):
+    a, loads_a, programs_a, audio_a, baseline = measure(before, last)
+    b, loads_b, programs_b, audio_b, trial = measure(after, last)
+    for step, (x, y) in enumerate(zip(a, b)):
+        for i in GAME:
+            require(x[i] == y[i], f"Different {STEP[i]} at step {step}")
+    require(loads_a == loads_b, "Different data request sequences")
+    require(programs_a == programs_b, "Different program request sequences")
+    return {
+        "checked_steps": len(a),
+        "same_clip_order": [x[0] for x in audio_a] == [x[0] for x in audio_b],
+        "same_sound_schedule": audio_a == audio_b,
+        "whole_ram_hash_differences": sum(x[15] != y[15] for x, y in zip(a, b)),
+        "baseline": baseline,
+        "trial": trial,
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("baseline", type=Path)
+    parser.add_argument("trial", type=Path)
+    parser.add_argument("--last", type=int, default=4000, help="Expected final step of both captures")
+    args = parser.parse_args()
+    result = compare(lambda name: (args.baseline / name).read_bytes(),
+                     lambda name: (args.trial / name).read_bytes(), args.last)
+    print(json.dumps(result, indent=2))
